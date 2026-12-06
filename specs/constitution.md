@@ -54,3 +54,18 @@
 - Record significant changes to approved specifications.
 - Review the impact of changes before implementation.
 - Never silently override established project principles.
+
+## 11. Feasibility-First Development
+- Validate high-risk technical requirements before developing dependent components.
+- Prioritize live packet capture and feature extraction compatibility.
+- Do not introduce workarounds that misrepresent actual system capabilities.
+
+## 12. Reproducibility
+- Maintain consistent training and inference dependencies.
+- Record dataset versions, feature definitions and experimental configurations.
+- Ensure trained model artifacts can be transferred from Google Colab and executed locally.
+
+## 13. Academic Integrity
+- Ensure students can understand, reproduce and explain the implementation.
+- Clearly distinguish actual experimental results from illustrative examples.
+- Document technical limitations and comply with institutional academic requirements.
