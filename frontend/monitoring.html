@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Real-Time Monitoring · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="monitoring" data-title="Real-Time Monitoring"
+      data-subtitle="Live capture is opt-in and must run on an authorized network interface.">
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+
+      <div class="alert warn">
+        <strong>Experimental representation.</strong> The live extractor reproduces the documented
+        46 CICIoT2023 feature definitions, but parity with the extractor that produced the
+        training CSVs has <em>not</em> been proven yet. Treat live categories as investigative
+        signals until a PCAP/CSV parity experiment passes.
+      </div>
+
+      <section class="grid grid-3">
+        <div class="card stat total">
+          <div class="label">Capture status</div>
+          <div class="value" id="mon-status" style="font-size:1.1rem">idle</div>
+          <div class="hint" id="mon-interface">No interface</div>
+        </div>
+        <div class="card stat normal">
+          <div class="label">Packets captured</div>
+          <div class="value" id="mon-packets">0</div>
+          <div class="hint" id="mon-windows">0 windows processed</div>
+        </div>
+        <div class="card stat anomaly">
+          <div class="label">Anomalies in last 60</div>
+          <div class="value" id="mon-anomalies">0</div>
+          <div class="hint" id="mon-attacks">0 classified as attacks</div>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-header">
+          <h2>Capture control</h2>
+          <span class="badge muted" id="auth-badge">checking authorization…</span>
+        </div>
+        <div class="toolbar">
+          <div class="field" style="flex:1;min-width:240px">
+            <label for="interface">Network interface</label>
+            <input id="interface" type="text" placeholder="e.g. eth0" autocomplete="off">
+          </div>
+          <button class="btn" id="start-btn">Start monitoring</button>
+          <button class="btn danger" id="stop-btn" disabled>Stop</button>
+          <button class="btn secondary" id="refresh-btn">Refresh</button>
+        </div>
+        <div class="field hint" style="margin-top:10px">
+          The interface is pre-filled from <code>IIOT_CAPTURE_INTERFACE</code>. Starting capture
+          also requires <code>IIOT_CAPTURE_AUTHORIZED=true</code>.
+        </div>
+        <div id="mon-alert" class="alert hidden" style="margin-top:6px"></div>
+      </section>
+
+      <section class="grid grid-sidebar" style="margin-top:18px">
+        <div class="card">
+          <div class="card-header">
+            <h2>Live reconstruction error</h2>
+            <span class="badge muted">last 60 windows</span>
+          </div>
+          <div class="chart-box tall"><canvas id="live-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>Latest windows</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Status</th><th>Class</th><th>Confidence</th></tr></thead>
+              <tbody id="live-body"><tr><td colspan="4" class="empty">No captured traffic yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-header">
+          <h2>Attack detection timeline</h2>
+          <span class="badge muted">normal vs anomalous windows per minute</span>
+        </div>
+        <div class="chart-box"><canvas id="timeline-chart"></canvas></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/vendor/chart.umd.min.js"></script>
+  <script src="/assets/js/common.js"></script>
+  <script src="/assets/js/monitoring.js"></script>
+</body>
+</html>

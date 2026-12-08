@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="dashboard" data-title="Detection Dashboard"
+      data-subtitle="Aggregated results from stored detections only — no sample values are shown.">
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+
+      <div id="alert-box" class="hidden"></div>
+
+      <section class="grid grid-4">
+        <div class="card stat total">
+          <div class="label">Analyzed records</div>
+          <div class="value" id="stat-total">—</div>
+          <div class="hint" id="stat-batches">0 batches</div>
+        </div>
+        <div class="card stat normal">
+          <div class="label">Normal records</div>
+          <div class="value" id="stat-normal">—</div>
+          <div class="hint">At or below the anomaly threshold</div>
+        </div>
+        <div class="card stat anomaly">
+          <div class="label">Anomalies</div>
+          <div class="value" id="stat-anomaly">—</div>
+          <div class="hint">Anomaly rate <strong id="stat-anomaly-rate">—</strong></div>
+          <div class="hint">Unclassified anomalies <strong id="stat-unclassified">—</strong></div>
+        </div>
+        <div class="card stat attack">
+          <div class="label">Predicted attacks</div>
+          <div class="value" id="stat-attacks">—</div>
+          <div class="hint">Anomalies classified as a non-benign category</div>
+        </div>
+      </section>
+
+      <section class="grid grid-sidebar" style="margin-top:18px">
+        <div class="card">
+          <div class="card-header">
+            <h2>Analyzed records over time</h2>
+            <span class="badge muted" id="last-update">waiting…</span>
+          </div>
+          <p class="hint">Prediction processing time (UTC) · 24 hours through the latest prediction</p>
+          <div class="chart-box tall">
+            <canvas id="traffic-chart" role="img" aria-label="Analyzed records by processing hour and detection outcome"></canvas>
+            <p id="traffic-empty" class="empty hidden">No analyzed records yet.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>System status</h2></div>
+          <dl class="kv">
+            <dt>Model bundle</dt><dd id="model-status">—</dd>
+            <dt>Live capture</dt><dd id="monitor-status">—</dd>
+            <dt>Classification threshold</dt><dd id="threshold">—</dd>
+            <dt>Feature count</dt><dd id="feature-count">—</dd>
+          </dl>
+          <div class="alert info" style="margin-top:16px">
+            Detections store model output only. Network details appear when the source
+            (CSV metadata or capture) provides them.
+          </div>
+          <div class="btn-row">
+            <a class="btn small" href="/monitoring">Open monitoring</a>
+            <a class="btn small secondary" href="/upload">Upload CSV</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid grid-2" style="margin-top:18px">
+        <div class="card">
+          <div class="card-header">
+            <h2>Predicted attack categories</h2>
+            <span class="badge muted">Suspected intrusions</span>
+          </div>
+          <div class="chart-box">
+            <canvas id="category-chart" role="img" aria-label="Predicted attack category counts"></canvas>
+            <p id="category-empty" class="empty hidden">No predicted attacks yet.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Recent alerts</h2>
+            <a class="btn small secondary" href="/history">View history</a>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Status</th><th>Category</th><th>Error</th><th>Confidence</th></tr></thead>
+              <tbody id="recent-body"><tr><td colspan="5" class="empty">No detections yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/vendor/chart.umd.min.js"></script>
+  <script src="/assets/js/common.js"></script>
+  <script src="/assets/js/dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="about" data-title="About the Project"
+      data-subtitle="Deep Learning-Based Anomaly Detection and Intrusion Identification in IIoT Networks">
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+
+      <section class="grid grid-2">
+        <div class="card">
+          <h2>What this system does</h2>
+          <p>
+            Network traffic is summarised into CICIoT2023 feature vectors. An autoencoder trained
+            only on benign traffic reconstructs each vector; a high reconstruction error marks the
+            window as anomalous. The eight-class ANN scores only anomalies and can assign
+            either an attack category or BENIGN. An anomaly assigned BENIGN remains unclassified.
+          </p>
+          <p>
+            Results are shown per window with the reconstruction error, the frozen threshold, the
+            predicted category and ANN score when available. The app assigns BENIGN to normal
+            records without running the ANN.
+          </p>
+          <div class="alert info">
+            The app analyzes feature rows from CSV files and supports authorized live capture
+            on a configured interface.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Model architecture</h2>
+          <dl class="kv">
+            <dt>Stage 1</dt><dd>Autoencoder, trained on benign traffic only</dd>
+            <dt>Anomaly rule</dt><dd class="mono">error &gt; threshold</dd>
+            <dt>Stage 2</dt><dd>ANN classifier, 8 classes, softmax</dd>
+            <dt>Dataset</dt><dd>CICIoT2023</dd>
+            <dt>Features</dt><dd>46 numerical features, fixed order</dd>
+            <dt>Training</dt><dd>Google Colab / Kaggle, CPU inference locally</dd>
+            <dt>Backend</dt><dd>Python + Flask + SQLite</dd>
+            <dt>Frontend</dt><dd>HTML, CSS and JavaScript</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <h2>Class mapping</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Model class</th><th>Dataset labels</th></tr></thead>
+            <tbody>
+              <tr><td>BENIGN</td><td class="mono">BenignTraffic</td></tr>
+              <tr><td>RECON</td><td class="mono">Recon-*, VulnerabilityScan</td></tr>
+              <tr><td>DOS</td><td class="mono">DoS-*</td></tr>
+              <tr><td>DDOS</td><td class="mono">DDoS-*</td></tr>
+              <tr><td>SPOOFING</td><td class="mono">MITM-ArpSpoofing, DNS_Spoofing</td></tr>
+              <tr><td>MIRAI</td><td class="mono">Mirai-*</td></tr>
+              <tr><td>WEB</td><td class="mono">SqlInjection, XSS, Backdoor_Malware, …</td></tr>
+              <tr><td>BRUTEFORCE</td><td class="mono">DictionaryBruteForce</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="grid grid-2" style="margin-top:18px">
+        <div class="card">
+          <h2>Known limitations</h2>
+          <ul class="list">
+            <li><span>Live feature parity</span><span class="badge warn">unverified</span></li>
+            <li><span>CSV upload is offline analysis</span><span class="badge info">never live</span></li>
+            <li><span>Threshold optimises anomaly F1, not a target FPR</span><span class="badge muted">documented</span></li>
+            <li><span>Benchmark accuracy ≠ production accuracy</span><span class="badge muted">documented</span></li>
+            <li><span>No unknown-attack generalisation claim</span><span class="badge muted">documented</span></li>
+          </ul>
+          <p style="margin-top:12px;font-size:0.82rem">
+            Live capture must only be run on networks you are authorized to monitor. The server
+            also requires <code>IIOT_CAPTURE_AUTHORIZED=true</code> before capture can start.
+          </p>
+        </div>
+        <div class="card">
+          <h2>Running the application</h2>
+          <pre class="mono" style="font-size:0.78rem;white-space:pre-wrap;color:var(--muted)">python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+.venv/bin/python -m backend.app
+# open http://127.0.0.1:5001
+
+# live capture (authorized network only)
+export IIOT_CAPTURE_INTERFACE=eth0
+export IIOT_CAPTURE_AUTHORIZED=true</pre>
+          <p style="margin-top:12px">
+            Trained artifacts belong in <code>backend/models/</code>; evaluation outputs in
+            <code>results/</code>. The dashboard reports missing artifacts instead of inventing
+            results.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/js/common.js"></script>
+</body>
+</html>

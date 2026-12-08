@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attack Detection · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="detection" data-title="Attack Detection / Prediction"
+      data-subtitle="Per-window model output. Unlabelled live traffic has no ground truth, so correctness is never claimed.">
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Detection feed</h2>
+          <a class="btn small secondary" href="/api/detections/export.csv">Export CSV</a>
+        </div>
+        <div class="toolbar">
+          <div class="field">
+            <label for="filter-status">Traffic status</label>
+            <select id="filter-status">
+              <option value="">All</option>
+              <option value="NORMAL">Normal</option>
+              <option value="ANOMALY">Anomaly</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-category">Category</label>
+            <select id="filter-category">
+              <option value="">All categories</option>
+              <option value="BENIGN">BENIGN</option>
+              <option value="RECON">RECON</option>
+              <option value="DOS">DOS</option>
+              <option value="DDOS">DDOS</option>
+              <option value="SPOOFING">SPOOFING</option>
+              <option value="MIRAI">MIRAI</option>
+              <option value="WEB">WEB</option>
+              <option value="BRUTEFORCE">BRUTEFORCE</option>
+            </select>
+          </div>
+          <button class="btn secondary" id="feed-refresh">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th><th>Detected</th><th>Status</th><th>Category</th><th>Detection result</th>
+                <th>Error</th><th>Threshold</th><th>Confidence</th><th>Source</th><th>Dest.</th><th>Protocol</th>
+              </tr>
+            </thead>
+            <tbody id="feed-body"><tr><td colspan="11" class="empty">No detections yet.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="btn-row" style="margin-top:14px">
+          <button class="btn secondary small" id="older">Older</button>
+          <span class="badge muted" id="page-indicator">page 1</span>
+          <button class="btn secondary small" id="newer">Newer</button>
+        </div>
+      </section>
+
+      <section class="grid grid-2" style="margin-top:18px">
+        <div class="card">
+          <div class="card-header"><h2>Selected detection</h2></div>
+          <dl class="kv" id="detail-panel">
+            <dt>Status</dt><dd>Select a row to inspect the stored prediction.</dd>
+          </dl>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>How to read this page</h2></div>
+          <ul class="list">
+            <li><span>Normal</span><span class="badge ok">below threshold</span></li>
+            <li><span>Anomaly, classified</span><span class="badge warn">suspected intrusion</span></li>
+            <li><span>Anomaly, ANN says BENIGN</span><span class="badge info">needs investigation</span></li>
+            <li><span>Confidence</span><span>max softmax probability, not proven correctness</span></li>
+          </ul>
+          <div class="alert warn" style="margin-top:14px">
+            CSV rows and captured windows are different inputs. Never describe stored CSV
+            predictions as live network detection.
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/js/common.js"></script>
+  <script src="/assets/js/detection.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model Evaluation · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="evaluation" data-title="Model Evaluation"
+      data-subtitle="Every number and graph below is read from the training run's saved outputs.">
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+
+      <div id="eval-alert" class="alert info">Loading evaluation outputs…</div>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Held-out performance</h2>
+          <div class="btn-row">
+            <button class="btn small secondary" id="refresh-eval">Refresh</button>
+            <a class="btn small" id="report-download" href="/api/evaluation/report.csv">Download report (CSV)</a>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>System</th><th>Accuracy</th><th>Macro precision</th><th>Macro recall</th>
+                <th>Macro F1</th><th>False positive rate</th><th>ROC-AUC (binary)</th>
+              </tr>
+            </thead>
+            <tbody id="metrics-body">
+              <tr><td colspan="7" class="empty">No metrics available yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-header">
+          <h2>Class-wise performance</h2>
+          <select id="model-select" style="max-width:220px">
+            <option value="ann">ANN classifier</option>
+            <option value="hybrid">Hybrid pipeline</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead>
+            <tbody id="classwise-body"><tr><td colspan="5" class="empty">No classification report yet.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-header">
+          <h2>Training and evaluation graphs</h2>
+          <span class="badge muted" id="graph-count">0 graphs</span>
+        </div>
+        <div class="graph-grid" id="graph-grid"></div>
+        <div class="empty hidden" id="graph-empty">No generated graphs found in results/graphs yet.</div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-header"><h2>Run provenance</h2></div>
+        <dl class="kv" id="provenance"><dt>Status</dt><dd>Waiting for model_metadata.json</dd></dl>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/js/common.js"></script>
+  <script src="/assets/js/evaluation.js"></script>
+</body>
+</html>

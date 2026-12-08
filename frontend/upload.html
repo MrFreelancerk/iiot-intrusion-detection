@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dataset Upload · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="upload" data-title="Dataset Upload &amp; Offline Prediction"
+      data-subtitle="Run the trained autoencoder + ANN over a CICIoT2023-format CSV file.">
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+
+      <div id="page-alert" class="alert warn hidden"></div>
+
+      <section class="grid grid-upload">
+        <div class="card">
+          <div class="card-header">
+            <h2>Upload a CSV file</h2>
+            <span class="badge info">offline prediction</span>
+          </div>
+          <p>
+            Include the exact feature column names used during training. The app analyzes
+            uploaded rows offline and saves the predictions to detection history.
+          </p>
+          <form id="upload-form">
+            <div class="field">
+              <label for="csv-file">CSV file</label>
+              <div class="file-drop" id="file-drop">
+                <input id="csv-file" name="file" type="file" accept=".csv,text/csv" required class="visually-hidden-input">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+                <div class="file-drop-title" id="file-drop-title">Choose a CSV file</div>
+                <div class="file-drop-sub" id="file-drop-sub">or drag and drop it here</div>
+                <button type="button" class="file-clear hidden" id="file-clear">Remove file</button>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="upload-submit" type="submit">Upload and predict</button>
+              <a class="btn secondary" href="/history">View stored results</a>
+            </div>
+          </form>
+          <div id="upload-status" class="alert info hidden" style="margin-top:16px"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>CSV inputs and results</h2></div>
+          <dl class="kv">
+            <dt>Required features</dt><dd id="schema-count">Loading model…</dd>
+            <dt>Optional metadata</dt><dd class="mono">source_ip, destination_ip, protocol</dd>
+            <dt>Possible results</dt><dd>Normal, suspected intrusion, or unclassified anomaly</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section id="results" class="hidden" style="margin-top:18px">
+        <div class="grid grid-4">
+          <div class="card stat total"><div class="label">Rows predicted</div><div class="value" id="res-rows">—</div><div class="hint" id="res-time"></div></div>
+          <div class="card stat normal"><div class="label">Normal</div><div class="value" id="res-normal">—</div><div class="hint">At or below threshold</div></div>
+          <div class="card stat anomaly"><div class="label">Anomalous</div><div class="value" id="res-anomaly">—</div><div class="hint">Above threshold</div></div>
+          <div class="card stat attack"><div class="label">Predicted attacks</div><div class="value" id="res-attacks">—</div><div class="hint">Anomalies assigned an attack category</div></div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="card-header">
+            <h2>Prediction preview</h2>
+            <div class="btn-row">
+              <a class="btn small secondary" id="download-predictions" href="#">Download predictions CSV</a>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Detection outcome</th><th>Predicted category</th><th>Error</th><th>Threshold</th><th>ANN score</th><th>Source</th><th>Destination</th></tr>
+              </thead>
+              <tbody id="preview-body"></tbody>
+            </table>
+          </div>
+          <div class="hint" id="preview-note" style="margin-top:10px"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/js/common.js"></script>
+  <script src="/assets/js/upload.js"></script>
+</body>
+</html>

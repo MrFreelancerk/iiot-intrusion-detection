@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body class="auth" data-page="login">
+  <main class="auth-card card">
+    <div class="brand">
+      <div class="brand-mark">II</div>
+      <div class="brand-text">IIoT Intrusion Detection<small>Autoencoder + ANN · CICIoT2023</small></div>
+    </div>
+    <h1>Sign in</h1>
+    <p class="lede">Monitor authorized IIoT traffic and review detected intrusions.</p>
+
+    <div id="auth-alert" class="alert error hidden" role="alert"></div>
+
+    <form id="auth-form" autocomplete="on">
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" required minlength="3" maxlength="32"
+               autocomplete="username" placeholder="analyst" autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="password-field">
+          <input id="password" name="password" type="password" required minlength="8"
+                 autocomplete="current-password" placeholder="At least 8 characters">
+          <button class="password-toggle" type="button" data-target="password"
+                  aria-label="Show password" aria-pressed="false">Show</button>
+        </div>
+      </div>
+      <button class="btn" id="auth-submit" type="submit" style="width:100%">Sign in</button>
+    </form>
+
+    <div class="auth-footer">
+      No account yet? <a href="/register">Create one</a>
+    </div>
+  </main>
+
+  <script src="/assets/js/common.js"></script>
+  <script src="/assets/js/auth.js"></script>
+</body>
+</html>
