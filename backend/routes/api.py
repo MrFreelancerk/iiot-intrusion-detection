@@ -177,7 +177,7 @@ def detections_export():
 def monitoring_status():
     settings, _, monitor = _parts()
     status = monitor.status()
-    status["recent"] = db.timeline(settings.database_path, 60)
+    status["recent"] = db.live_timeline(settings.database_path, 60)
     status["stats"] = db.live_monitor_stats(settings.database_path)
     return jsonify(status)
 

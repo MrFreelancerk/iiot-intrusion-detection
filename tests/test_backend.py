@@ -238,6 +238,31 @@ class BackendTests(unittest.TestCase):
         self.assertIn("interface", self.client.post(
             "/api/monitoring/start", json={"interface": ""}).get_json()["error"].lower())
 
+    def test_monitoring_panels_ignore_uploaded_csv_batches(self):
+        """Uploaded CSV rows are offline predictions, never captured windows."""
+        self.register()
+        path = self.app.extensions["iiot"]["settings"].database_path
+        owner = db.find_user(path, "analyst")["id"]
+
+        def record(gate, category):
+            return dict(traffic_status=gate, predicted_category=category, detection_status="fixture",
+                        reconstruction_error=2.0, detection_threshold=1.0, confidence=0.9,
+                        timestamp="2026-12-07T00:00:00+00:00")
+
+        csv_batch = db.create_batch(path, owner, "csv", "audit.csv")
+        db.insert_detections(path, csv_batch, [record("ANOMALY", "DOS")])
+        offline = self.client.get("/api/monitoring/status").get_json()
+        self.assertEqual(offline["recent"], [])
+        self.assertEqual(offline["stats"], {"window": 0, "anomalies": 0, "attacks": 0})
+
+        live_batch = db.create_batch(path, owner, "live", None)
+        db.insert_detections(path, live_batch, [record("ANOMALY", "DOS")])
+        captured = self.client.get("/api/monitoring/status").get_json()
+        self.assertEqual(len(captured["recent"]), 1)
+        self.assertEqual(captured["recent"][0]["predicted_category"], "DOS")
+        self.assertEqual(captured["recent"][0]["confidence"], 0.9)
+        self.assertEqual(captured["stats"], {"window": 1, "anomalies": 1, "attacks": 1})
+
     def test_evaluation_reports_missing_outputs_without_inventing_metrics(self):
         self.register()
         body = self.client.get("/api/evaluation").get_json()

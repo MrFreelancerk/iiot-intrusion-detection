@@ -248,7 +248,7 @@ def all_matching(path, category=None, status=None):
 
 
 def timeline(path, limit=60):
-    """Most recent detections, oldest first, for the live traffic chart."""
+    """Most recent detections of any source, oldest first, for the dashboard chart."""
     with connection(path) as con:
         rows = con.execute(
             "SELECT id, traffic_status, predicted_category, reconstruction_error,"
@@ -257,12 +257,29 @@ def timeline(path, limit=60):
     return [dict(row) for row in reversed(rows)]
 
 
-def live_monitor_stats(path, window=60):
-    """Counts over the most recent rows, used for the monitoring header."""
+def live_timeline(path, limit=60):
+    """Most recent captured windows, oldest first, for the monitoring charts.
+
+    Only rows whose batch was recorded in `live` mode are returned: uploaded CSV
+    batches are offline predictions and must never be shown as captured traffic.
+    """
     with connection(path) as con:
         rows = con.execute(
-            "SELECT traffic_status, predicted_category FROM detections ORDER BY id DESC LIMIT ?",
-            (window,),
+            "SELECT d.id, d.traffic_status, d.predicted_category, d.reconstruction_error,"
+            " d.threshold, d.confidence, d.detected_at FROM detections AS d"
+            " JOIN batches AS b ON b.id = d.batch_id"
+            " WHERE b.mode = 'live' ORDER BY d.id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(row) for row in reversed(rows)]
+
+
+def live_monitor_stats(path, window=60):
+    """Counts over the most recent captured windows, used for the monitoring header."""
+    with connection(path) as con:
+        rows = con.execute(
+            "SELECT d.traffic_status, d.predicted_category FROM detections AS d"
+            " JOIN batches AS b ON b.id = d.batch_id"
+            " WHERE b.mode = 'live' ORDER BY d.id DESC LIMIT ?", (window,),
         ).fetchall()
     anomalies = sum(row["traffic_status"] == "ANOMALY" for row in rows)
     attacks = sum(row["traffic_status"] == "ANOMALY" and row["predicted_category"] != "BENIGN"
