@@ -155,12 +155,12 @@ contract in `specs/model-development.md` §7.
 
 ## 7. Verified / unverified
 
-**Verified in this environment (Python 3.14 venv, stub predictor):**
+**Verified in this environment (Python 3.12.13 venv, real `final-01` bundle, CPU inference):**
 
-- 10 backend tests pass: `python -m unittest tests.test_backend -v`
-- 6 artifact-import tests pass: `python -m unittest tests.test_artifact_import -v`
-  (checksum verification, development-run refusal, zip extraction without the audit cache,
-  flat bundle plus results layout, bundle without results, missing source)
+- 37 tests pass: `.venv/bin/python -m unittest discover -s tests` — 12 backend, 19
+  model-development and 6 artifact-import tests
+- artifact import covers checksum verification, development-run refusal, zip extraction without
+  the audit cache, flat bundle plus results layout, bundle without results, missing source
 - login / registration / logout / session guard / page redirects
 - CSV upload validation (missing columns, empty file, wrong extension), chunked reading,
   persistence, counts, batch download, history filters, CSV export
@@ -173,17 +173,28 @@ contract in `specs/model-development.md` §7.
   fixture rows on CPU, and a 300-row CICIoT2023 sample uploaded through Flask returned real
   predictions (294 anomalies, 196 ms)
 
+- all nine pages rendered in headless Chrome at 1440x1000 against the running server:
+  sidebar/topbar shell, dashboard stat cards and both charts, upload form, evaluation tables
+  and 16 graphs, monitoring panels, detection feed with pagination, history with filters and
+  paging, about page, login and register cards (autofocus lands on the username field)
+- no console error, page error or failed request on any page once `/assets/favicon.svg` was
+  added; the browser no longer requests a missing `/favicon.ico`
+- the monitoring panels show captured windows only: uploaded CSV batches are excluded from
+  `timeline`/`live_monitor_stats` (`test_monitoring_panels_ignore_uploaded_csv_batches`)
+
 **Not verified:**
 
-- Any rendered page in a browser (screenshots were not requested and were not taken)
-- Live capture on a real interface (needs root and an authorized network)
-- Evaluation page rendering with real metrics and graphs (API returns them; the page itself
-  has not been opened in a browser)
+- Live capture on a real interface (needs root and an authorized network); every monitoring
+  panel was rendered with zero captured windows
+- The UI at phone and tablet widths: only 1440x1000 was rendered
+- Interactive flows were exercised through the API, not by clicking the pages: upload and
+  prediction were tested over HTTP, and the pages were only rendered and inspected
 - TensorFlow on the target laptop; the app imports it lazily, so a missing TensorFlow only
   disables prediction
-- Installing the pinned TensorFlow 2.21.0 stack here: the local machine runs Python 3.14, for
-  which TensorFlow publishes no wheels. The pins are copied from the export environment
-  (Python 3.13.18, TensorFlow 2.21.0, Keras 3.13.2), where they demonstrably worked.
+- The pinned stack is installed and exercised here: `.venv` runs Python 3.12.13 with
+  TensorFlow 2.21.0 and Keras 3.13.2, matching the export environment. The system Python 3.14
+  has no TensorFlow wheels, so always call the app and tests through `.venv/bin/python`.
+- Windows: the code paths are written for it but nothing was executed on Windows here.
 
 ## 8. Demonstration checklist (fill in only what actually runs)
 

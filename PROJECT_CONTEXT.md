@@ -3,7 +3,7 @@
 **Purpose:** a single briefing for AI coding assistants. Read this first, then the documents it
 points to. It describes the project as it exists today, including what is *not* verified.
 
-Last updated: 2026-12-07.
+Last updated: 2026-12-08.
 
 ---
 
@@ -86,8 +86,8 @@ Note the dataset's own misspelling **`Magnitue`** — never "fix" it.
 `LABEL_GROUPS` maps every raw CICIoT2023 label spelling to one of these; the audit fails on an
 unmapped label instead of dropping it.
 
-The client abstract says "71 features". That contradicts the approved 46-feature contract; it
-is documented as an open conflict and **must not** be silently implemented. Display aliases
+The project owner confirmed the **46-feature** contract on 2026-12-08. Do not add or fabricate
+features to reach 71. Display aliases
 `SPOOFING -> MITM` and `MIRAI -> MALWARE` are used in the UI for `CATEGORY_ALIASES` but still
 await written client approval (`specs/architecture.md` §6).
 
@@ -187,15 +187,15 @@ improve the model, or tune thresholds around live capture until that experiment 
 
 | Area | State |
 |---|---|
-| Training pipeline code | Implemented; a full `final-01` run is not done here |
+| Training pipeline code | Implemented; the full `final-01` run was executed on Kaggle |
 | Model bundle | `final-01` installed locally (gitignored): 9 files, checksums verified, CPU reload passes |
-| Flask backend, auth, SQLite, APIs | Implemented; full suite (**35** tests) passes on Python 3.12 + TF 2.21 |
+| Flask backend, auth, SQLite, APIs | Implemented; full suite (**37** tests) passes on Python 3.12 + TF 2.21 |
 | Artifact importer | Implemented; **6** tests pass |
 | Model-dev logic tests | Pass (thresholds, gating, validation, inference contract) |
-| Frontend | Implemented; pages/assets served from a live Flask process, **not visually inspected** in a browser |
+| Frontend | Implemented; all nine pages rendered in headless Chrome at 1440x1000 with no console errors; phone/tablet widths not checked |
 | CSV upload prediction | Verified with the real bundle (300-row CICIoT2023 sample) |
-| Live capture | Implemented and authorization-gated; parity **unverified** |
-| Evaluation page | Ready; needs real `results/` outputs |
+| Live capture | Implemented and authorization-gated; parity **unverified**, never run on a real interface (monitoring panels were only rendered empty) |
+| Evaluation API | Verified with the real `results/` (`missing: []`, 16 graphs); the page itself was not opened in a browser |
 
 A `dev-fast-01` practice run existed once (3 epochs → ANN test accuracy ≈ 0.62, degenerate
 autoencoder with FPR 1.0). Those numbers only prove the workflow ran; **never** quote them as
@@ -209,13 +209,15 @@ no TensorFlow wheels — always use `.venv/bin/python`.
 
 `training/notebooks/CICIoT2023_Colab_Training.ipynb` is the standalone notebook: it contains the
 whole pipeline inline (no `backend.*`/`training.*` imports, no Drive mount, no `%%writefile`),
-reads `/kaggle/input/ciciot2023`, writes to `/kaggle/working/iiot_run`, and its final section
+reads `/kaggle/input/ciciot2023`, writes under `OUTPUT_ROOT` (`/content/iiot_run` by default; a
+`/kaggle/working/iiot_run` run is also found), and its final section
 builds a lean zip of `models/<run>` + `results/<run>` + tiny stage JSON files. Kaggle's
 `files.download()` does not work there; the notebook detects `/kaggle/working` and prints
 Output-panel instructions instead. The multi-GB `audit_index.sqlite3` is never zipped.
 
-Run IDs: `dev-fast-01`/`dev-01` for short workflow checks, `final-01` for the report. Development
-runs contain no reportable metrics and the importer refuses them.
+Run IDs: `dev-fast-01`/`dev-01` for short workflow checks, `final-01` for the report (the
+notebook's default is now `final-02`, so set it explicitly when reproducing `final-01`).
+Development runs contain no reportable metrics and the importer refuses them.
 
 ## 10. Rules that must not be broken
 
@@ -234,27 +236,30 @@ runs contain no reportable metrics and the importer refuses them.
 ## 11. Commands
 
 ```bash
-# tests (use a Python 3.12/3.13 venv; the local .venv is 3.14 and lacks TensorFlow)
-python -m unittest tests.test_backend -v
-python -m unittest tests.test_artifact_import -v
-python -m unittest discover -s tests -v
+# tests (`.venv` is Python 3.12.13 with TensorFlow 2.21; the system 3.14 has no TF wheels)
+.venv/bin/python -m unittest tests.test_backend -v
+.venv/bin/python -m unittest tests.test_artifact_import -v
+.venv/bin/python -m unittest discover -s tests -v      # all 35 tests
 
 # run the app
-python -m backend.app                      # http://127.0.0.1:5000
+.venv/bin/python -m backend.app            # http://127.0.0.1:5001
 
 # install an exported training run
-python -m backend.artifacts --bundle ciciot2023_artifacts_final-01.zip
+.venv/bin/python -m backend.artifacts --bundle ciciot2023_artifacts_final-01.zip
 
 # verify reloaded CPU models against the held-out fixture
-python -m training.utils --models backend/models --results results
+.venv/bin/python -m training.utils --models backend/models --results results
 ```
 
 ## 12. Open items and likely next work
 
-1. Finish the `final-01` Kaggle run, download the lean zip, install it, and record real metrics.
-2. **Live-capture feature parity** — the next discussion topic. Needs a paired PCAP + CSV,
+1. **Live-capture feature parity** — needs a paired PCAP + CSV,
    the official extractor, and the per-feature comparison above, especially `IAT`.
-3. Confirm with the client whether the 46-feature contract stands (vs. the abstract's 71) and
-   whether MITM/MALWARE display aliases are approved.
-4. Supply a non-degenerate model bundle, then verify real inference through Flask and the
-   evaluation page.
+2. Confirm whether MITM/MALWARE display aliases are approved, and review the label mapping
+   for malware labels currently grouped under WEB.
+3. Inspect the rendered frontend in a browser and complete a real-interface capture test on an
+   explicitly authorized network after feature parity passes.
+4. Decide which threshold operating point the report quotes (`f1_max` 0.120, `target_fpr` 0.620 or
+   the 95th percentile 0.306) and state the false-positive cost of that choice.
+5. Fill `specs/requirements.md`, `specs/plan.md` and `specs/tasks.md`, which are still empty; the
+   accepted requirements currently live in `specs/model-development.md` and `specs/model-tasks.md`.
