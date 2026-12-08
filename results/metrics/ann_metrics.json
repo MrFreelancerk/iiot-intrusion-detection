@@ -1,0 +1,292 @@
+{
+  "run_id": "final-01",
+  "development": false,
+  "test_rows": 835884,
+  "evaluation_partition": "test",
+  "binary_attack_rule": "ANN argmax is a non-BENIGN class",
+  "binary": {
+    "accuracy": 0.9924738360825186,
+    "macro_precision": 0.9337723322413213,
+    "macro_recall": 0.946784792435228,
+    "macro_f1": 0.9401750299530232,
+    "weighted_f1": 0.9925294447058806,
+    "classes": [
+      "BENIGN",
+      "ATTACK"
+    ],
+    "confusion_matrix": [
+      [
+        24027,
+        2730
+      ],
+      [
+        3561,
+        805566
+      ]
+    ],
+    "class_wise": [
+      {
+        "category": "BENIGN",
+        "precision": 0.8709221400608961,
+        "recall": 0.8979706245094742,
+        "f1": 0.8842395804581838,
+        "support": 26757
+      },
+      {
+        "category": "ATTACK",
+        "precision": 0.9966225244217465,
+        "recall": 0.9955989603609816,
+        "f1": 0.9961104794478625,
+        "support": 809127
+      }
+    ],
+    "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns.",
+    "false_positive_rate": 0.10202937549052585,
+    "false_negative_rate": 0.004401039639018349,
+    "roc_auc": 0.9985541458861221
+  },
+  "gate_diagnostics": null,
+  "test_class_counts": {
+    "BENIGN": 26757,
+    "RECON": 8601,
+    "DOS": 175103,
+    "DDOS": 554787,
+    "SPOOFING": 11901,
+    "MIRAI": 57830,
+    "WEB": 597,
+    "BRUTEFORCE": 308
+  },
+  "limitations": "Within-benchmark evaluation. Capture/session overlap is unknown for merged CSVs without verified group IDs. Unseen-attack and deployment generalization are untested.",
+  "sampling": "No sampling or synthetic balancing. Validation and test follow the split distribution.",
+  "latency": [
+    {
+      "model": "ann",
+      "batch_size": 1,
+      "repetitions": 20,
+      "batch_ms": [
+        5.230430000665365,
+        4.778808999617468,
+        5.010158000004594,
+        4.946474999087513,
+        4.987903999790433,
+        4.4108399997639935,
+        4.7358770007122075,
+        6.016603001626208,
+        4.815488999156514,
+        5.05618000170216,
+        4.608404000464361,
+        5.606906999673811,
+        5.594668999037822,
+        5.3296749993023695,
+        5.246242999419337,
+        4.783295000379439,
+        4.947215000356664,
+        4.903285000182223,
+        5.0957280000147875,
+        4.649442000300041
+      ],
+      "median_batch_ms": 4.967559500073548,
+      "p95_batch_ms": 5.627391799771431,
+      "median_batch_ms_per_row": 4.967559500073548
+    },
+    {
+      "model": "ann",
+      "batch_size": 256,
+      "repetitions": 20,
+      "batch_ms": [
+        6.109863999881782,
+        6.220813000254566,
+        6.348816999889095,
+        6.308349999017082,
+        6.174603000545176,
+        6.026600998666254,
+        6.28524200146785,
+        5.886136001208797,
+        5.89298900013091,
+        5.820525999297388,
+        6.165451999549987,
+        6.132168000476668,
+        6.699947000015527,
+        6.1080429986759555,
+        6.404727000699495,
+        6.061216001398861,
+        6.301105000602547,
+        6.170359998577624,
+        5.726920999222784,
+        6.433442000343348
+      ],
+      "median_batch_ms": 6.167905999063805,
+      "p95_batch_ms": 6.446767250326957,
+      "median_batch_ms_per_row": 0.02409338280884299
+    }
+  ],
+  "multiclass": {
+    "accuracy": 0.9834689980906441,
+    "macro_precision": 0.722337053775337,
+    "macro_recall": 0.7411913466261302,
+    "macro_f1": 0.7287766987312694,
+    "weighted_f1": 0.9836604179485776,
+    "classes": [
+      "BENIGN",
+      "RECON",
+      "DOS",
+      "DDOS",
+      "SPOOFING",
+      "MIRAI",
+      "WEB",
+      "BRUTEFORCE"
+    ],
+    "confusion_matrix": [
+      [
+        24027,
+        1103,
+        0,
+        0,
+        1399,
+        1,
+        166,
+        61
+      ],
+      [
+        1429,
+        6137,
+        12,
+        21,
+        609,
+        6,
+        299,
+        88
+      ],
+      [
+        3,
+        177,
+        173945,
+        915,
+        4,
+        59,
+        0,
+        0
+      ],
+      [
+        2,
+        294,
+        2573,
+        551706,
+        7,
+        205,
+        0,
+        0
+      ],
+      [
+        2004,
+        1032,
+        0,
+        0,
+        8384,
+        0,
+        403,
+        78
+      ],
+      [
+        1,
+        121,
+        17,
+        109,
+        2,
+        57580,
+        0,
+        0
+      ],
+      [
+        85,
+        168,
+        0,
+        0,
+        144,
+        0,
+        192,
+        8
+      ],
+      [
+        37,
+        105,
+        0,
+        0,
+        60,
+        0,
+        11,
+        95
+      ]
+    ],
+    "class_wise": [
+      {
+        "category": "BENIGN",
+        "precision": 0.8709221400608961,
+        "recall": 0.8979706245094742,
+        "f1": 0.8842395804581838,
+        "support": 26757
+      },
+      {
+        "category": "RECON",
+        "precision": 0.6716646601729233,
+        "recall": 0.7135216835251715,
+        "f1": 0.6919607622054347,
+        "support": 8601
+      },
+      {
+        "category": "DOS",
+        "precision": 0.9852617150107337,
+        "recall": 0.9933867495131437,
+        "f1": 0.9893075501208588,
+        "support": 175103
+      },
+      {
+        "category": "DDOS",
+        "precision": 0.9981094561565695,
+        "recall": 0.9944465173120495,
+        "f1": 0.9962746199227476,
+        "support": 554787
+      },
+      {
+        "category": "SPOOFING",
+        "precision": 0.7902724102177396,
+        "recall": 0.7044786152424166,
+        "f1": 0.7449133718347402,
+        "support": 11901
+      },
+      {
+        "category": "MIRAI",
+        "precision": 0.9953155520215726,
+        "recall": 0.9956769842642227,
+        "f1": 0.9954962353368315,
+        "support": 57830
+      },
+      {
+        "category": "WEB",
+        "precision": 0.1792717086834734,
+        "recall": 0.32160804020100503,
+        "f1": 0.2302158273381295,
+        "support": 597
+      },
+      {
+        "category": "BRUTEFORCE",
+        "precision": 0.2878787878787879,
+        "recall": 0.30844155844155846,
+        "f1": 0.29780564263322884,
+        "support": 308
+      }
+    ],
+    "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns.",
+    "roc_auc_ovr_by_class": {
+      "BENIGN": 0.9985541458630274,
+      "RECON": 0.9967948121374048,
+      "DOS": 0.9998228104759801,
+      "DDOS": 0.999833682095236,
+      "SPOOFING": 0.9971347205469859,
+      "MIRAI": 0.9999930979898474,
+      "WEB": 0.9963023551906518,
+      "BRUTEFORCE": 0.9958394514138097
+    },
+    "roc_auc_ovr_macro": 0.998034384464118
+  }
+}

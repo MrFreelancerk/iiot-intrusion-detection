@@ -1,0 +1,129 @@
+{
+  "run_id": "final-01",
+  "development": false,
+  "test_rows": 835884,
+  "evaluation_partition": "test",
+  "binary_attack_rule": "Reconstruction error > frozen threshold",
+  "binary": {
+    "accuracy": 0.9843219872613903,
+    "macro_precision": 0.8581493191153517,
+    "macro_recall": 0.9096166834926772,
+    "macro_f1": 0.8820061314703167,
+    "weighted_f1": 0.9848473863638731,
+    "classes": [
+      "BENIGN",
+      "ATTACK"
+    ],
+    "confusion_matrix": [
+      [
+        22203,
+        4554
+      ],
+      [
+        8551,
+        800576
+      ]
+    ],
+    "class_wise": [
+      {
+        "category": "BENIGN",
+        "precision": 0.7219548676594915,
+        "recall": 0.8298015472586613,
+        "f1": 0.772130548938464,
+        "support": 26757
+      },
+      {
+        "category": "ATTACK",
+        "precision": 0.9943437705712121,
+        "recall": 0.9894318197266931,
+        "f1": 0.9918817140021694,
+        "support": 809127
+      }
+    ],
+    "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns.",
+    "false_positive_rate": 0.1701984527413387,
+    "false_negative_rate": 0.01056818027330691,
+    "roc_auc": 0.9724821495127594
+  },
+  "gate_diagnostics": {
+    "threshold": 0.11999712177065178,
+    "gate_missed_attacks": 8551,
+    "gate_benign_false_alarms": 4554,
+    "anomalies_classified_benign": 4237,
+    "attack_anomalies_classified_benign": 691
+  },
+  "test_class_counts": {
+    "BENIGN": 26757,
+    "RECON": 8601,
+    "DOS": 175103,
+    "DDOS": 554787,
+    "SPOOFING": 11901,
+    "MIRAI": 57830,
+    "WEB": 597,
+    "BRUTEFORCE": 308
+  },
+  "limitations": "Within-benchmark evaluation. Capture/session overlap is unknown for merged CSVs without verified group IDs. Unseen-attack and deployment generalization are untested.",
+  "sampling": "No sampling or synthetic balancing. Validation and test follow the split distribution.",
+  "latency": [
+    {
+      "model": "autoencoder",
+      "batch_size": 1,
+      "repetitions": 20,
+      "batch_ms": [
+        8.473198000501725,
+        10.19926000117266,
+        8.203457000490744,
+        6.8905350017303135,
+        6.212412999957451,
+        6.0813470008724835,
+        6.473299999925075,
+        6.404189000022598,
+        6.496497000625823,
+        6.4410479990328895,
+        5.872592999367043,
+        6.0962740008108085,
+        6.326487000478664,
+        6.955142000151682,
+        6.1220890002005035,
+        6.359935001455597,
+        6.331667000267771,
+        5.875443999684649,
+        5.900371999814524,
+        6.09796799835749
+      ],
+      "median_batch_ms": 6.345801000861684,
+      "p95_batch_ms": 8.559501100535273,
+      "median_batch_ms_per_row": 6.345801000861684
+    },
+    {
+      "model": "autoencoder",
+      "batch_size": 256,
+      "repetitions": 20,
+      "batch_ms": [
+        6.68898399999307,
+        6.6551980016811285,
+        6.576454999958514,
+        7.094635999237653,
+        6.449825999879977,
+        7.283189001100254,
+        7.256486000187579,
+        6.877282001369167,
+        7.1632630006206455,
+        6.845462001365377,
+        6.945385999642895,
+        6.883514999572071,
+        6.893847999890568,
+        6.86134699935792,
+        6.520691998957773,
+        6.6668319996097125,
+        6.723176000377862,
+        6.706383999699028,
+        6.9760260012117215,
+        6.644695999057149
+      ],
+      "median_batch_ms": 6.853404500361648,
+      "p95_batch_ms": 7.257821150233212,
+      "median_batch_ms_per_row": 0.02677111132953769
+    }
+  ]
+}
