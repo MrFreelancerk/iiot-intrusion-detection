@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interactive design preview for the IIoT security monitoring dashboard.">
+<title>Security overview · IIoT Intrusion Detection</title>
+<style>
+:root {color-scheme:dark;--bg:#101316;--side:#14181c;--surface:#191e23;--raised:#20272e;--line:#303840;--text:#eef2f5;--muted:#a8b3bd;--blue:#a9bbdf;--blue-bg:#29364c;--normal:#81b8a0;--review:#e0b87a;--attack:#df9a98;--plot-normal:#507966;--plot-review:#9b753d;--plot-attack:#945f65;font-family:"Segoe UI",system-ui,sans-serif;font-size:14px}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text)} [hidden]{display:none!important}
+a{color:var(--blue)} button,select,textarea{font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line);border-radius:4px}
+button,select{padding:8px 11px} button{cursor:pointer} button:hover:not(:disabled){border-color:var(--blue);background:var(--blue-bg)} button:disabled,select:disabled{opacity:.52;cursor:default}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px} h1,h2,h3,p{margin:0} h1{font-size:1.875rem;letter-spacing:-.04em} h2{font-size:1.05rem;letter-spacing:-.015em} h3{font-size:.92rem}
+p{line-height:1.5} small,.muted{color:var(--muted)} strong,.mono{font-variant-numeric:tabular-nums} .mono{font-family:ui-monospace,Consolas,monospace;font-size:.82rem}
+.skip{position:absolute;top:-100px;left:8px;background:var(--surface);padding:8px;z-index:5}.skip:focus{top:8px}
+.preview-bar{min-height:48px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:7px clamp(12px,2vw,28px);background:#222921;border-bottom:1px solid #444e3b;color:#e6e9d7;font-size:.8rem}
+.preview-bar label{display:flex;align-items:center;gap:8px}.preview-bar select{padding:5px 28px 5px 8px}
+.shell{display:grid;grid-template-columns:214px minmax(0,1fr);min-height:calc(100vh - 48px)} aside{background:var(--side);border-right:1px solid var(--line);padding:23px 13px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px 23px;font-weight:700}.mark{background:var(--blue-bg);color:#d2def5;border:1px solid #495974;width:34px;height:34px;display:grid;place-items:center;font-size:.85rem}
+aside nav{display:grid;gap:4px} aside nav span,aside nav a{display:block;padding:9px 9px;text-decoration:none;color:var(--muted);font-size:.85rem} aside nav a[aria-current]{background:var(--blue-bg);border-left:2px solid var(--blue);padding-left:7px;color:var(--text);font-weight:650}
+main{min-width:0;padding:24px clamp(16px,2.4vw,36px) 32px;max-width:1500px;width:100%;margin-inline:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:17px}.top p,.section-head p{margin-top:4px;color:var(--muted);font-size:.81rem}
+.primary{border-color:#526b97;background:#304263;color:#f1f6ff;font-weight:650}.text-button{background:transparent;border-color:transparent;color:var(--blue);padding:4px 0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:5px;min-width:0}
+.health{display:grid;grid-template-columns:1fr 1fr 1fr auto;align-items:center;gap:14px;padding:12px 15px;margin-bottom:12px}.health label,.controls label{display:block;font-size:.74rem;color:var(--muted)}
+.health strong{display:block;margin-top:4px;font-size:.89rem}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px}.good{color:var(--normal)}.watch{color:var(--review)}.bad{color:var(--attack)}
+.health-actions,.controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.health-actions select{max-width:120px}
+#connection-note{padding:10px 13px;margin-bottom:12px;color:var(--review);background:#2c241b;border:1px solid #60482c}
+.controls{margin-bottom:13px}.controls label{display:grid;gap:4px}.controls select{padding:6px 12px}.scope{margin-left:auto;color:var(--muted);font-size:.76rem;padding:6px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 13px;background:var(--surface);border:1px solid var(--line);border-radius:5px}
+.kpi{padding:13px 14px;text-align:left;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;min-width:0}.kpi:last-child{border-right:0}.kpi span{display:block;color:var(--muted);font-size:.78rem}.kpi strong{display:block;font-size:1.86rem;letter-spacing:-.04em;margin:2px 0}
+.columns{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(245px,1fr);gap:13px;margin-bottom:13px}
+.section-head{display:flex;justify-content:space-between;gap:9px;align-items:baseline;padding:14px 15px 10px}.legend{display:flex;gap:10px;flex-wrap:wrap;list-style:none;margin:0;padding:0 15px 11px;font-size:.73rem;color:var(--muted)}
+.swatch{display:inline-block;width:8px;height:8px;margin-right:5px}.normal{background:var(--plot-normal)}.review{background:var(--plot-review)}.attack{background:var(--plot-attack)}
+.chart{padding:0 15px 12px;min-height:169px}.chart-grid{display:grid;grid-template-columns:2.1rem minmax(0,1fr);gap:8px}
+.scale{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:.69rem;color:var(--muted);height:138px}
+.buckets{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:138px;align-items:end;gap:5px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0,transparent 33px,#303840 34px,#303840 35px)}
+.bucket{height:100%;padding:0 0 1px;display:flex;flex-direction:column-reverse;justify-content:flex-start;border:0;background:transparent;align-items:center}.bucket:hover:not(:disabled){background:#28323f}.bar-part{width:min(65%,32px);min-height:0}
+.axis{display:flex;justify-content:space-between;padding:5px 0 0 2.65rem;font-size:.7rem;color:var(--muted)}
+.ranks{display:grid;gap:0;padding:0 15px 12px}.rank{display:grid;grid-template-columns:80px minmax(12px,1fr) 33px;gap:8px;align-items:center;text-align:left;padding:9px 1px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:.8rem}.rank strong{text-align:right}
+.rank-track{height:5px;background:var(--raised);overflow:hidden}.rank-track i{display:block;background:var(--plot-attack);height:100%}
+.empty{color:var(--muted);padding:22px 10px;text-align:center;font-size:.82rem}
+.table-wrap{overflow-x:auto} table{border-collapse:collapse;width:100%;min-width:735px;font-size:.78rem} th,td{text-align:left;padding:10px 12px;border-top:1px solid var(--line);white-space:nowrap} th{color:var(--muted);font-weight:600} td:first-child,th:first-child{padding-left:15px} .row-id{color:var(--blue);font-weight:650} tbody tr:hover{background:var(--raised)}
+.footer-note{padding:11px 15px;color:var(--muted);font-size:.75rem}
+.toast{position:fixed;right:20px;bottom:20px;width:min(350px,calc(100vw - 32px));background:#252329;border:1px solid #73575b;border-left:3px solid var(--attack);padding:13px;z-index:3;box-shadow:0 12px 26px #08090b80}.toast p{margin:6px 0 9px;font-size:.82rem;color:var(--muted)}.toast-actions{display:flex;gap:7px}
+dialog{width:min(480px,100%);height:100dvh;max-width:100%;max-height:100%;margin:0 0 0 auto;border:0;border-left:1px solid var(--line);color:var(--text);background:var(--surface);padding:0}
+dialog::backdrop{background:#06090cb8}.drawer{display:flex;flex-direction:column;min-height:100%;padding:17px;gap:13px}.drawer header{display:flex;justify-content:space-between;align-items:start;gap:8px}.drawer header p{font-size:.8rem;margin-top:5px;color:var(--muted)}
+.drawer section{border-top:1px solid var(--line);padding-top:13px}.drawer section p{color:var(--muted);margin-top:6px;font-size:.83rem}.drawer dl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 0;font-size:.8rem}.drawer dt{color:var(--muted)}.drawer dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.drawer ul{padding-left:18px;margin:8px 0 0;color:var(--muted);font-size:.8rem}.drawer li{margin-top:6px}.drawer textarea{display:block;width:100%;min-height:64px;padding:7px;margin:6px 0 9px}.drawer footer{display:flex;gap:7px;flex-wrap:wrap}.notification-list button{width:100%;text-align:left;margin-top:7px}.notification-list button span{display:block;color:var(--muted);font-size:.75rem;margin-top:4px}
+@media(max-width:990px){.shell{grid-template-columns:175px minmax(0,1fr)}.health{grid-template-columns:1fr 1fr}.health-actions{justify-content:flex-start}}
+@media(max-width:720px){.shell{display:block}aside{padding:10px;border-right:0;border-bottom:1px solid var(--line)}.brand{padding:0 4px 7px}aside nav{display:flex;flex-wrap:wrap}aside nav span,aside nav a{font-size:.74rem;padding:5px}.columns{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-bottom:1px solid var(--line)}.scope{margin-left:0}.health-actions{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<a href="#main" class="skip">Skip to dashboard</a>
+<div class="preview-bar"><strong>Design preview · Illustrative fixtures · No connection to the live app</strong>
+<label>Preview state <select id="scenario"><option value="active">Monitoring active</option><option value="incoming">Incoming alert</option><option value="investigation">Investigation drawer</option><option value="empty">Empty workspace</option><option value="disconnected">Monitoring disconnected</option></select></label></div>
+<div class="shell">
+<aside><div class="brand"><span class="mark" aria-hidden="true">II</span><span>IIoT Intrusion<br>Detection</span></div>
+<nav aria-label="Workspace"><a href="#main" aria-current="page">Dashboard</a><span>Real-Time Monitoring</span><span>Attack Detection</span><span>Attack History</span><span>Dataset Upload</span><span>Model Evaluation</span><span>About Project</span></nav></aside>
+<main id="main">
+<header class="top"><div><h1>Security overview</h1><p>Capture health, model predictions and alert triage</p></div><button id="open-notifications">Notifications <strong id="unread-count">0</strong></button></header>
+<section class="health panel" aria-label="Monitoring health">
+<div><label>Capture</label><strong id="capture"></strong></div><div><label>Model readiness</label><strong class="good"><span class="dot"></span>Ready</strong></div>
+<div><label>Last successful processing</label><strong id="last-success"></strong></div>
+<div class="health-actions"><label for="interface">Interface<select id="interface"><option>lab0</option><option>loopback</option></select></label><button class="primary" id="capture-control"></button></div>
+</section>
+<p id="connection-note" role="status" hidden></p>
+<div class="controls" aria-label="Prediction filters">
+<label>Time range (UTC)<select id="range"><option value="60">Last 60 minutes</option><option value="30">Last 30 minutes</option></select></label>
+<label>Source<select id="source"><option value="live">Live capture</option><option value="all">All recorded sources</option><option value="csv">CSV upload</option><option disabled>PCAP replay unavailable</option></select></label>
+<label>Outcome<select id="outcome"><option value="all">All outcomes</option><option value="normal">Normal</option><option value="review">Unclassified</option><option value="attack">Predicted attack</option></select></label>
+<label>Category<select id="category"><option value="all">All categories</option><option>RECON</option><option>DDOS</option><option>SPOOFING</option></select></label>
+<span class="scope" id="scope"></span>
+</div>
+<section class="kpis" aria-label="Key metrics">
+<button class="kpi" id="all-records"><span>Analyzed records</span><strong id="total">0</strong><span id="rate">Anomaly rate unavailable</span></button>
+<button class="kpi" id="attack-records"><span>Predicted attacks</span><strong id="attacks" class="bad">0</strong><span>Attack-class predictions</span></button>
+<button class="kpi" id="review-records"><span>Unclassified anomalies</span><strong id="review" class="watch">0</strong><span>AE flagged · ANN BENIGN</span></button>
+<button class="kpi" id="open-alerts"><span>Unreviewed alerts</span><strong id="open-count">0</strong><span>Open investigation queue</span></button>
+</section>
+<div class="columns">
+<section class="panel"><header class="section-head"><div><h2>Analyzed records over time</h2><p>Prediction processing time · UTC</p></div><small>5 min intervals</small></header>
+<ul class="legend"><li><i class="swatch normal"></i>Normal</li><li><i class="swatch review"></i>Unclassified</li><li><i class="swatch attack"></i>Predicted attack</li></ul>
+<div id="activity" class="chart"></div></section>
+<section class="panel"><header class="section-head"><div><h2>Predicted attack categories</h2><p>Count and share of predicted attacks</p></div></header><div id="ranks" class="ranks"></div></section>
+</div>
+<section class="panel" id="queue">
+<header class="section-head"><div><h2>Security alerts</h2><p>Open, acknowledged and closed alert groups</p></div><label><span class="muted">View </span><select id="queue-filter"><option value="all">All statuses</option><option value="Open">Open</option><option>Acknowledged</option><option>Resolved</option><option>Dismissed</option></select></label></header>
+<div class="table-wrap" tabindex="0" aria-label="Security alert results"><table><thead><tr><th scope="col">Alert</th><th scope="col">Last seen (UTC)</th><th scope="col">Prediction</th><th scope="col">Observed endpoints</th><th scope="col">Records</th><th scope="col">Investigation</th><th scope="col">Action</th></tr></thead><tbody id="queue-rows"></tbody></table></div>
+<p class="footer-note">Related predictions are grouped only when capture metadata supports the association.</p>
+</section>
+</main></div>
+<div class="toast" id="toast" hidden><div role="status" id="toast-copy"></div><div class="toast-actions"><button class="primary" id="toast-open">Investigate</button><button id="toast-dismiss">Dismiss notification</button></div></div>
+<dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer"><header><div><h2 id="drawer-title"></h2><p id="drawer-subtitle"></p></div><button id="drawer-close">Close</button></header><div id="drawer-body"></div></div></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const baseCategories = ['RECON','DDOS','SPOOFING'];
+const descriptions = {
+  RECON:'Traffic resembles network discovery or probing. Review the related records and compare them with expected inventory or maintenance activity.',
+  DDOS:'Traffic resembles distributed flooding patterns in the training dataset. Review the observed endpoints and compare with service activity.',
+  SPOOFING:'Traffic resembles ARP or DNS spoofing examples. Review the available network evidence and check for an expected configuration change.'
+};
+const normals = [13,16,14,20,17,14,19,23,18,19,17,20];
+const reviews = [0,0,1,0,0,0,1,0,0,1,0,1];
+const attacks = [
+  {bin:4,category:'DDOS',count:2},{bin:5,category:'DDOS',count:3},
+  {bin:7,category:'RECON',count:2},{bin:8,category:'RECON',count:3},
+  {bin:9,category:'SPOOFING',count:2},{bin:10,category:'DDOS',count:1}
+];
+const evidence = (record, observed, score, error) => ({record, observed, score, error, threshold:0.084});
+const examples = [
+  {id:'AL-103',category:'DDOS',bin:10,time:'10:54:18',source:null,dest:null,status:'Open',read:false,
+   records:[evidence('D-196','10:54:18',.87,.132)]},
+  {id:'AL-102',category:'SPOOFING',bin:9,time:'10:48:03',source:'192.0.2.26',dest:'198.51.100.14',status:'Open',read:false,
+   records:[evidence('D-184','10:46:11',.75,.117),evidence('D-189','10:48:03',.81,.141)]},
+  {id:'AL-101',category:'RECON',bin:8,time:'10:43:41',source:'192.0.2.18',dest:'198.51.100.25',status:'Acknowledged',read:true,
+   records:[evidence('D-146','10:37:55',.82,.109),evidence('D-150','10:39:18',.77,.103),evidence('D-159','10:40:05',.88,.129),evidence('D-169','10:42:12',.9,.136),evidence('D-173','10:43:41',.89,.143)]},
+  {id:'AL-100',category:'DDOS',bin:5,time:'10:28:31',source:'192.0.2.12',dest:'198.51.100.77',status:'Resolved',read:true,
+   records:[evidence('D-84','10:24:56',.93,.121),evidence('D-87','10:25:34',.91,.132),evidence('D-95','10:26:13',.94,.129),evidence('D-98','10:27:20',.91,.148),evidence('D-102','10:28:31',.88,.112)]}
+];
+const incoming = {id:'AL-104',category:'RECON',bin:11,time:'10:58:16',source:'192.0.2.42',dest:'198.51.100.27',status:'Open',read:false,
+  records:[evidence('D-218','10:58:16',.91,.168)]};
+const state = {mode:'active',capture:'active',alerts:[],chartBin:null,selectedAlert:null,selectedRecord:0,returnFocus:null};
+const escapeText = (value) => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function showScenario(mode) {
+  if ($('drawer').open) $('drawer').close();
+  state.mode = mode;
+  state.capture = mode === 'disconnected' ? 'disconnected' : mode === 'empty' ? 'idle' : 'active';
+  const rows = mode === 'empty' ? [] : ['incoming','investigation'].includes(mode) ? [incoming,...examples] : examples;
+  state.alerts = structuredClone(rows).map(alert => ({...alert,history:[
+    'Alert opened from a stored prediction',
+    ...(alert.status === 'Acknowledged' ? ['Acknowledged by analyst'] : alert.status === 'Resolved' ? ['Acknowledged by analyst','Resolved after review'] : [])
+  ]}));
+  state.chartBin=null;
+  $('range').value='60'; $('source').value=state.capture==='idle'?'all':'live';
+  $('outcome').value='all'; $('category').value='all'; $('queue-filter').value='all';
+  $('toast').hidden=true; render();
+  if (mode==='incoming') {
+    $('toast-copy').innerHTML='<strong>New suspected intrusion · RECON</strong><p>Observed 10:58:16 UTC<br>192.0.2.42 → 198.51.100.27</p>';
+    $('toast').hidden=false;
+  }
+  if (mode==='investigation') openAlert(incoming.id);
+}
+function scope() {
+  return {first:$('range').value==='30'?6:0,source:$('source').value,outcome:$('outcome').value,category:$('category').value};
+}
+function pointsFor(filters) {
+  const active = state.mode!=='empty' && filters.source!=='csv';
+  const fullAttacks = ['incoming','investigation'].includes(state.mode) ? [...attacks,{bin:11,category:'RECON',count:1}] : attacks;
+  return normals.map((normal,bin) => {
+    const categories = Object.fromEntries(baseCategories.map(category => [category,fullAttacks.filter(item=>item.bin===bin && item.category===category).reduce((sum,item)=>sum+item.count,0)]));
+    const categoryCounts = Object.fromEntries(Object.entries(categories).filter(([category])=>active && (filters.outcome==='all'||filters.outcome==='attack') && (filters.category==='all'||filters.category===category)));
+    return {bin,normal:active && filters.category==='all' && ['all','normal'].includes(filters.outcome)?normal:0,
+      review:active && filters.category==='all' && ['all','review'].includes(filters.outcome)?reviews[bin]:0,
+      attacks:Object.values(categoryCounts).reduce((sum,count)=>sum+count,0),categories:categoryCounts};
+  }).filter(row=>row.bin>=filters.first);
+}
+function bucketLabel(bin) {return '10:'+String(bin*5).padStart(2,'0');}
+function renderActivity(points) {
+  const total = Math.max(...points.map(row=>row.normal+row.review+row.attacks),0);
+  if (!total) {$('activity').innerHTML='<p class="empty">No analyzed records in this scope.</p>';return;}
+  const max = Math.ceil(total/4)*4;
+  const bars = points.map(row=>{
+    const label = bucketLabel(row.bin)+' UTC · Normal '+row.normal+' · Unclassified '+row.review+' · Predicted attacks '+row.attacks;
+    return '<button class="bucket" data-bin="'+row.bin+'" title="'+label+'" aria-label="'+label+'">'+
+      ['normal','review','attacks'].map((kind,index)=>'<i aria-hidden="true" class="bar-part '+['normal','review','attack'][index]+'" style="height:'+(100*row[kind]/max)+'%"></i>').join('')+'</button>';
+  }).join('');
+  $('activity').innerHTML='<div class="chart-grid"><div class="scale" aria-hidden="true">'+[max,max*.75,max*.5,max*.25,0].map(n=>'<span>'+n+'</span>').join('')+'</div><div class="buckets">'+bars+'</div></div><div class="axis" aria-hidden="true"><span>'+bucketLabel(points[0].bin)+'</span><span>'+bucketLabel(points[Math.floor(points.length/2)].bin)+'</span><span>11:00</span></div>';
+}
+function render() {
+  const filters = scope(), points = pointsFor(filters);
+  const observed = state.capture==='active', disconnected=state.capture==='disconnected';
+  $('capture').innerHTML='<span class="'+(observed?'good':disconnected?'watch':'muted')+'"><i class="dot"></i>'+(observed?'Active':disconnected?'Disconnected':'Idle')+'</span>'+(state.capture!=='idle'?' · '+escapeText($('interface').value):'');
+  $('capture-control').textContent=observed?'Stop capture':disconnected?'Reconnect':'Start capture';
+  $('interface').disabled=observed;
+  $('last-success').textContent=state.mode==='empty'?'No successful prediction yet':(state.mode==='incoming'||state.mode==='investigation'?'10:58:18 UTC':'10:54:20 UTC');
+  $('connection-note').hidden=!disconnected;
+  $('connection-note').textContent='Sensor heartbeat expired. Showing the last recorded data. Live rates are paused.';
+  $('scope').textContent=bucketLabel(filters.first)+'–11:00 UTC'+(disconnected?' · Last recorded view':'');
+  const totals=points.reduce((acc,row)=>[acc[0]+row.normal,acc[1]+row.review,acc[2]+row.attacks],[0,0,0]);
+  const total=totals.reduce((sum,value)=>sum+value,0);
+  $('total').textContent=total; $('review').textContent=totals[1]; $('attacks').textContent=totals[2];
+  $('rate').textContent=total?((totals[1]+totals[2])*100/total).toFixed(1)+'% anomaly rate':'Anomaly rate unavailable';
+  const eligible=state.alerts.filter(alert=>filters.source!=='csv' && alert.bin>=filters.first &&
+    ['all','attack'].includes(filters.outcome) && [alert.category,'all'].includes(filters.category));
+  $('open-count').textContent=eligible.filter(alert=>alert.status==='Open').length;
+  $('unread-count').textContent=state.alerts.filter(alert=>!alert.read).length;
+  renderActivity(points);
+  const rank=baseCategories.map(category=>[category,points.reduce((sum,row)=>sum+(row.categories[category]||0),0)]).filter(([,count])=>count).sort((a,b)=>b[1]-a[1]);
+  $('ranks').innerHTML=rank.length?rank.map(([category,count])=>'<button class="rank" data-category="'+category+'" title="'+count+' predictions · '+(100*count/totals[2]).toFixed(1)+'%"><span>'+category+'</span><span class="rank-track" aria-hidden="true"><i style="width:'+(100*count/totals[2])+'%"></i></span><strong>'+count+'</strong></button>').join(''):'<p class="empty">No predicted attacks in this scope.</p>';
+  const alerts=eligible.filter(alert=>['all',alert.status].includes($('queue-filter').value) && (state.chartBin===null || state.chartBin===alert.bin));
+  $('queue-rows').innerHTML=alerts.length?alerts.map(alert=>'<tr><td class="row-id mono">'+alert.id+'</td><td class="mono">'+alert.time+'</td><td><strong>'+alert.category+'</strong><br><small>Suspected intrusion</small></td><td class="mono">'+(alert.source?alert.source+' → '+alert.dest:'Unavailable')+'</td><td>'+alert.records.length+'</td><td class="'+(alert.status==='Open'?'watch':'')+'">'+alert.status+'</td><td><button class="text-button" data-alert="'+alert.id+'">Investigate</button></td></tr>').join(''):'<tr><td colspan="7" class="empty">No alerts match this view. Adjust the filters or start an authorized capture.</td></tr>';
+  $('queue').querySelector('.footer-note').textContent=state.chartBin===null?'Related predictions are grouped only when capture metadata supports the association.':'Alert groups last observed in the interval starting '+bucketLabel(state.chartBin)+' UTC. Change a filter to clear this interval.';
+}
+function drawAlert() {
+  const alert=state.alerts.find(item=>item.id===state.selectedAlert);
+  const record=alert.records[state.selectedRecord];
+  $('drawer-title').textContent=alert.id+' · '+alert.category;
+  $('drawer-subtitle').textContent='Suspected intrusion · '+alert.status+' · '+alert.records.length+' related record'+(alert.records.length===1?'':'s');
+  $('drawer-body').innerHTML='<section><h3>Observed network</h3><dl><dt>Source</dt><dd>'+(alert.source||'Unavailable')+'</dd><dt>Destination</dt><dd>'+(alert.dest||'Unavailable')+'</dd><dt>Origin</dt><dd>Live capture fixture</dd><dt>Last observed</dt><dd>'+alert.time+' UTC</dd></dl></section>'+
+  '<section><h3>Model evidence</h3><p>'+descriptions[alert.category]+'</p><dl><dt>Reconstruction error</dt><dd>'+record.error.toFixed(3)+' MSE</dd><dt>Frozen threshold</dt><dd>'+record.threshold.toFixed(3)+' MSE</dd><dt>ANN model score</dt><dd>'+(record.score*100).toFixed(0)+'%</dd></dl><p>The error exceeded the threshold. The ANN selected '+alert.category+' among its eight model classes.</p></section>'+
+  '<section><h3>Related detection records</h3><label for="evidence-record" class="muted">Evidence record</label> <select id="evidence-record">'+alert.records.map((item,index)=>'<option value="'+index+'" '+(index===state.selectedRecord?'selected':'')+'>'+item.record+' · '+item.observed+' UTC</option>').join('')+'</select></section>'+
+  '<section><h3>Investigation history</h3><ul>'+alert.history.map(event=>'<li>'+escapeText(event)+'</li>').join('')+'</ul></section>'+
+  (['Resolved','Dismissed'].includes(alert.status)?'':'<section><h3>Investigation actions</h3><label for="reason" class="muted">Reason for resolution or dismissal</label><textarea id="reason"></textarea><p id="action-error" role="status"></p><footer>'+
+   (alert.status==='Open'?'<button class="primary" data-action="Acknowledged">Acknowledge</button>':'<button class="primary" data-action="Resolved">Resolve</button><button data-action="Dismissed">Dismiss alert</button>')+'</footer></section>');
+}
+function openAlert(id, from = document.activeElement) {
+  const alert=state.alerts.find(item=>item.id===id);
+  if (!alert) return;
+  if (!$('drawer').open) state.returnFocus = from?.dataset.alert
+    ? () => $('queue-rows').querySelector('[data-alert="'+id+'"]') : () => $('open-notifications');
+  alert.read=true; state.selectedAlert=id; state.selectedRecord=0;
+  if ($('toast-open').matches(':focus')) $('open-notifications').focus();
+  $('toast').hidden=true; render(); drawAlert();
+  if (!$('drawer').open) $('drawer').showModal();
+  $('drawer-close').focus();
+}
+function openNotifications() {
+  state.returnFocus=()=>$('open-notifications');
+  state.selectedAlert=null;
+  $('drawer-title').textContent='Notifications';
+  $('drawer-subtitle').textContent=$('unread-count').textContent+' unread';
+  $('drawer-body').innerHTML='<section class="notification-list">'+(state.alerts.map(alert=>'<button data-alert="'+alert.id+'">'+(alert.read?'Read':'Unread')+' · '+alert.id+' · '+alert.category+'<span>'+alert.time+' UTC · '+alert.status+'</span></button>').join('')||'<p>No alert notifications yet.</p>')+'</section>';
+  $('drawer').showModal(); $('drawer-close').focus();
+}
+$('scenario').addEventListener('change',event=>showScenario(event.target.value));
+['range','source','outcome','category','queue-filter'].forEach(id=>$(id).addEventListener('change',()=>{state.chartBin=null;render();}));
+$('capture-control').addEventListener('click',()=>{if(state.capture==='active'){state.capture='idle';render();}else if(state.mode==='empty'){state.capture='active';render();}else{showScenario('active');$('scenario').value='active';}});
+$('interface').addEventListener('change',render);
+$('all-records').addEventListener('click',()=>{$('outcome').value='all';$('category').value='all';state.chartBin=null;render();});
+$('attack-records').addEventListener('click',()=>{$('outcome').value='attack';$('category').value='all';state.chartBin=null;render();});
+$('review-records').addEventListener('click',()=>{$('outcome').value='review';$('category').value='all';state.chartBin=null;render();});
+$('open-alerts').addEventListener('click',()=>{$('queue-filter').value='Open';render();$('queue-filter').focus();});
+$('open-notifications').addEventListener('click',openNotifications);
+$('drawer-close').addEventListener('click',()=>$('drawer').close());
+$('drawer').addEventListener('close',()=>{
+  if (state.returnFocus) (state.returnFocus() || $('open-notifications')).focus();
+  state.returnFocus=null;
+});
+$('toast-open').addEventListener('click',()=>openAlert(incoming.id));
+$('toast-dismiss').addEventListener('click',()=>{$('toast').hidden=true;$('open-notifications').focus();});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button');if(!button)return;
+  if(button.dataset.alert) {const id=button.dataset.alert;openAlert(id,button);return;}
+  if(button.dataset.category){$('category').value=button.dataset.category;state.chartBin=null;render();$('category').focus();return;}
+  if(button.dataset.bin){state.chartBin=Number(button.dataset.bin);render();$('queue-filter').focus();return;}
+  if(button.dataset.action){
+    const alert=state.alerts.find(item=>item.id===state.selectedAlert);
+    const next=button.dataset.action, reason=$('reason').value.trim();
+    if(next!=='Acknowledged'&&!reason){$('action-error').textContent='Enter a reason before closing the alert.';$('reason').focus();return;}
+    alert.status=next;alert.history.push(next+' by analyst'+(reason?' · '+reason:''));render();drawAlert();$('drawer-close').focus();
+  }
+});
+$('drawer-body').addEventListener('change',event=>{if(event.target.id==='evidence-record'){state.selectedRecord=Number(event.target.value);drawAlert();$('evidence-record').focus();}});
+showScenario('active');
+</script>
+</body>
+</html>
