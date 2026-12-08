@@ -189,7 +189,7 @@ improve the model, or tune thresholds around live capture until that experiment 
 |---|---|
 | Training pipeline code | Implemented; the full `final-01` run was executed on Kaggle |
 | Model bundle | `final-01` installed locally (gitignored): 9 files, checksums verified, CPU reload passes |
-| Flask backend, auth, SQLite, APIs | Implemented; full suite (**37** tests) passes on Python 3.12 + TF 2.21 |
+| Flask backend, auth, SQLite, APIs | Implemented; full suite (**40** tests) passes on Python 3.12 + TF 2.21 |
 | Artifact importer | Implemented; **6** tests pass |
 | Model-dev logic tests | Pass (thresholds, gating, validation, inference contract) |
 | Frontend | Implemented; all nine pages rendered in headless Chrome at 1440x1000 with no console errors; phone/tablet widths not checked |
@@ -239,7 +239,7 @@ Development runs contain no reportable metrics and the importer refuses them.
 # tests (`.venv` is Python 3.12.13 with TensorFlow 2.21; the system 3.14 has no TF wheels)
 .venv/bin/python -m unittest tests.test_backend -v
 .venv/bin/python -m unittest tests.test_artifact_import -v
-.venv/bin/python -m unittest discover -s tests -v      # all 35 tests
+.venv/bin/python -m unittest discover -s tests -v      # all 40 tests
 
 # run the app
 .venv/bin/python -m backend.app            # http://127.0.0.1:5001
@@ -249,6 +249,9 @@ Development runs contain no reportable metrics and the importer refuses them.
 
 # verify reloaded CPU models against the held-out fixture
 .venv/bin/python -m training.utils --models backend/models --results results
+
+# re-score held-out predictions at every calibrated threshold (writes operating_points.json)
+.venv/bin/python -m training.operating_points
 ```
 
 ## 12. Open items and likely next work
@@ -259,7 +262,9 @@ Development runs contain no reportable metrics and the importer refuses them.
    for malware labels currently grouped under WEB.
 3. Inspect the rendered frontend in a browser and complete a real-interface capture test on an
    explicitly authorized network after feature parity passes.
-4. Decide which threshold operating point the report quotes (`f1_max` 0.120, `target_fpr` 0.620 or
-   the 95th percentile 0.306) and state the false-positive cost of that choice.
+4. ~~Decide the reported threshold operating point.~~ Decided 2026-12-08: the report quotes the
+   shipped `f1_max` point (0.120) and prints the held-out table for the alternatives;
+   `benign_p90` (0.175) is the recommended future export. See `docs/model-development.md`,
+   "Reported operating point", and `results/metrics/operating_points.json`.
 5. Fill `specs/requirements.md`, `specs/plan.md` and `specs/tasks.md`, which are still empty; the
    accepted requirements currently live in `specs/model-development.md` and `specs/model-tasks.md`.

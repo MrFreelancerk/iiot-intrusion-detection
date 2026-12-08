@@ -91,8 +91,51 @@ Supply all required numerical features. Column order may vary. The predictor ign
 
 - The audited disk index compares the model input vectors after parsing to float32 and normalizing signed zero. It counts equality across all three files, excludes invalid records, discards all copies of vectors with conflicting original labels, and keeps the first representative of other duplicates. Source row numbers count CSV data records starting at one. Near duplicates and capture overlap remain possible.
 - The supplied split directories provide source provenance. Their headers contain no capture/session IDs or evidence that those partitions are group-isolated. The full run creates a new stratified 70/15/15 split of unique valid vectors. A separately verified capture/session column enables the group-isolated approach. Group isolation may move actual proportions away from the targets. The stage blocks if any required class is missing.
-- The autoencoder monitors benign validation MSE, then sets its threshold using the full labeled validation partition. Two operating points are always written to `threshold.json`: the anomaly-F1 maximiser (`operating_points.f1_max`) and the lowest threshold whose benign false-positive rate stays at or below 1% (`operating_points.target_fpr`). `THRESHOLD_OBJECTIVE` in `training/config.py` selects which one becomes the frozen `value`; the default is `f1`. The report should quote both against the same held-out evidence, because they trade recall for false alarms rather than one being correct. A row triggers the ANN only when reconstruction error strictly exceeds the threshold. Evaluation reports binary scores for all three methods and eight-class scores for both classifiers. The hybrid has no probability vector for normal rows, so its ROC-AUC is unavailable.
+- The autoencoder monitors benign validation MSE, then sets its threshold using the full labeled validation partition. Two operating points are always written to `threshold.json`: the anomaly-F1 maximiser (`operating_points.f1_max`) and the lowest threshold whose benign false-positive rate stays at or below 1% (`operating_points.target_fpr`). `THRESHOLD_OBJECTIVE` in `training/config.py` selects which one becomes the frozen `value`; the default is `f1`. The trade-off is measured, not argued: see "Reported operating point" below. A row triggers the ANN only when reconstruction error strictly exceeds the threshold. Evaluation reports binary scores for all three methods and eight-class scores for both classifiers. The hybrid has no probability vector for normal rows, so its ROC-AUC is unavailable.
 - The seed is 42 and TensorFlow deterministic operations are enabled. Package versions and training settings are recorded for every model. CPU and GPU numerical results may differ slightly. The reload fixture compares results within a numeric tolerance and checks the gate and class decisions exactly.
+
+## Reported operating point
+
+**Decision (2026-12-08): the report quotes the frozen `f1_max` threshold, 0.119997, as the
+delivered system's operating point, and prints the full alternative table from the same held-out
+rows underneath it.**
+
+Why the shipped point is the one reported:
+
+- The installed bundle, every stored metric and graph, the web application and the held-out
+  fixture all use the frozen value. Quoting a different threshold for the headline numbers would
+  describe a system that was not delivered. `threshold.json` is covered by the manifest
+  checksums, so choosing another objective needs a new Kaggle export, not a local edit.
+- The alternatives are not free. `python -m training.operating_points` re-scores the stored
+  predictions at every calibrated point and writes `results/metrics/operating_points.json`:
+
+| point | threshold | FPR | missed attacks | attack F1 | 8-class macro F1 | rows gated |
+|---|---|---|---|---|---|---|
+| `f1_max` (shipped) | 0.120 | 17.02% | 1.06% | 0.992 | 0.701 | 805,130 |
+| `benign_p90` | 0.175 | 9.94% | 1.33% | 0.992 | 0.689 | 801,058 |
+| `benign_p95` | 0.306 | 5.13% | 7.02% | 0.963 | 0.611 | 753,730 |
+| `benign_p97.5` | 0.407 | 2.55% | 38.15% | 0.764 | 0.475 | 501,167 |
+| `target_fpr` / `benign_p99` | 0.620 | 0.94% | 63.76% | 0.532 | 0.355 | 293,553 |
+| `benign_p99.5` | 0.858 | 0.45% | 77.25% | 0.371 | 0.240 | 184,161 |
+
+- The table is trustworthy because the frozen row reproduces the stored evaluation exactly:
+  gate and hybrid-category agreement are 1.0 and both macro-F1 and accuracy deltas are 0.0.
+- `benign_p90` beats the shipped point on false alarms: it halves the FPR (17.0% → 9.9%) for
+  +0.27 percentage points of missed attacks and 0.012 of 8-class macro F1. It is the recommended
+  operating point for a future export, and the honest answer to "could you reduce the false
+  alarms?" — but it is **not** what the delivered bundle runs, so it is reported as an
+  alternative, never as the system's result.
+- The 1% false-alarm point costs 64% of the attacks. That is a finding about how well this
+  autoencoder separates benign from attack traffic, not a configuration preference: low-FPR
+  operation is not reachable with this model and threshold, and the report should say so rather
+  than quietly quoting the F1-optimal point.
+- Prevalence caveat: 3.2% of the held-out rows are benign, while real IIoT traffic is almost
+  entirely benign. Precision and F1 therefore flatter the gate out of sample, and a 17% false
+  positive rate would be the dominant operational complaint. Print FPR and the missed-attack
+  rate next to every F1, and never quote benchmark precision as expected production precision.
+- The confusable weak classes do not change with the gate: 8-class macro F1 falls as the
+  threshold rises because gated-out attacks become BENIGN, so the gate cannot be tuned to fix
+  WEB (0.230) or BRUTEFORCE (0.298).
 
 ## Live-feature compatibility
 
@@ -100,7 +143,7 @@ The original paper describes averaging packet features over 10- or 100-packet wi
 
 ## Implementation verification
 
-`python -m unittest discover -s tests -v` passes 35 tests in the local Python 3.12.13
+`python -m unittest discover -s tests -v` passes 40 tests in the local Python 3.12.13
 environment with TensorFlow 2.21.0, including the reload test against the installed `final-01`
 bundle. The tests use synthetic records and deterministic model doubles to verify the audit,
 separate dataset and output locations, split, scaling, threshold, gating, evaluation graphs and
@@ -109,5 +152,5 @@ Kaggle for the `final-01` run (50 epochs); its bundle was installed with
 `python -m backend.artifacts`, checked against the held-out fixture on CPU, and exercised
 through a 300-row CSV upload in the web application.
 
-Live feature parity, real interface capture and the final report's operating-point choice
-remain open; see `docs/live-monitoring.md` and `README.md`.
+Live feature parity and real interface capture remain open; see `docs/live-monitoring.md` and
+`README.md`. The reported operating point is decided above.
