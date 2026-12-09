@@ -60,13 +60,15 @@ specs/        Approved requirements, architecture and model specification
 | Flask backend, auth, SQLite, APIs | implemented, unit-tested |
 | Frontend pages and charts | implemented; not yet inspected in a browser |
 | CSV upload prediction | verified with the real `final-01` bundle on a CICIoT2023 sample |
-| Live capture | implemented and authorization-gated; parity with training features **unverified** |
+| Live capture | implemented and authorization-gated; parity measured on one official PCAP (26/39 released columns match; 12 differ), live interface still unverified |
 | Evaluation page | ready; needs real `results/` outputs |
 
 Feature contract: **46** CICIoT2023 numerical features, confirmed by the project owner on
 2026-12-08. The pipeline uses the original dataset columns without inventing additional features.
-Live capture remains experimental until its extracted features pass the paired PCAP/CSV parity
-check documented in `docs/live-monitoring.md`.
+The first paired PCAP/CSV comparison is recorded in `docs/live-monitoring.md` §4a: 26 of the
+39 released columns match, and `IAT`, `Header_Length`, the flag columns, `LLC` and others still
+differ. Live capture remains experimental until those differences are resolved against the
+generator that produced the training CSVs.
 
 ## Tests
 

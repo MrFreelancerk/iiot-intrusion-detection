@@ -176,12 +176,16 @@ Pipeline: Scapy `AsyncSniffer` → non-overlapping window of 10 packets or 5 s �
 `extract_features` (46 values) → `to_schema` (exact saved order; a missing name is a hard error,
 never zero-filled) → the same predictor used for CSV upload → `detections` table.
 
-**Feature parity with training is unverified.** `docs/live-monitoring.md` rates each live feature
-low/medium/high confidence and documents the required parity experiment (official extractor on
-the paired PCAP, aligned against this module, per-feature differences recorded in
-`results/dataset/feature_parity.csv`). `IAT` is the most dangerous: if the released CSVs store
-absolute capture time there, every live window will look anomalous. Do not claim live accuracy,
-improve the model, or tune thresholds around live capture until that experiment passes.
+**Feature parity is measured on one official capture, but incomplete.** The Tier 0 experiment
+(`docs/live-monitoring.md` §4a) replayed the official `Recon-PingSweep` PCAP through this
+pipeline and compared it with the released 39-column CSV: 26 columns match within 1e-9 and 12
+differ (`IAT`, `Header_Length`, the flag columns, `Protocol Type`, `IRC`, `LLC`, `Std`,
+`Variance`). The official extractor reproduced the released CSV to 9.3e-10, so the baseline is
+trustworthy. Differences and per-feature numbers are in `results/dataset/feature_parity.csv`.
+The training CSVs use the paper's 46-column schema, whose generator is not distributed; the
+eight training-only columns therefore cannot be validated against the released extractor, and
+`IAT` (training mean 8.3e7) is still unresolved. Do not claim live accuracy, improve the model,
+or tune thresholds around live capture until parity with the training generator passes.
 
 ## 8. Honest status (as of this file)
 
@@ -189,12 +193,12 @@ improve the model, or tune thresholds around live capture until that experiment 
 |---|---|
 | Training pipeline code | Implemented; the full `final-01` run was executed on Kaggle |
 | Model bundle | `final-01` installed locally (gitignored): 9 files, checksums verified, CPU reload passes |
-| Flask backend, auth, SQLite, APIs | Implemented; full suite (**40** tests) passes on Python 3.12 + TF 2.21 |
+| Flask backend, auth, SQLite, APIs | Implemented; full suite (**48** tests) passes on Python 3.12 + TF 2.21 |
 | Artifact importer | Implemented; **6** tests pass |
 | Model-dev logic tests | Pass (thresholds, gating, validation, inference contract) |
 | Frontend | Implemented; all nine pages rendered in headless Chrome at 1440x1000 with no console errors; phone/tablet widths not checked |
 | CSV upload prediction | Verified with the real bundle (300-row CICIoT2023 sample) |
-| Live capture | Implemented and authorization-gated; parity **unverified**, never run on a real interface (monitoring panels were only rendered empty) |
+| Live capture | Implemented and authorization-gated; parity measured on one official PCAP (26/39 released columns match; `IAT`, `Header_Length`, flags, `LLC` differ). Never run on a real interface, so live inference remains unverified |
 | Evaluation API | Verified with the real `results/` (`missing: []`, 16 graphs); the page itself was not opened in a browser |
 
 A `dev-fast-01` practice run existed once (3 epochs → ANN test accuracy ≈ 0.62, degenerate
@@ -239,7 +243,7 @@ Development runs contain no reportable metrics and the importer refuses them.
 # tests (`.venv` is Python 3.12.13 with TensorFlow 2.21; the system 3.14 has no TF wheels)
 .venv/bin/python -m unittest tests.test_backend -v
 .venv/bin/python -m unittest tests.test_artifact_import -v
-.venv/bin/python -m unittest discover -s tests -v      # all 40 tests
+.venv/bin/python -m unittest discover -s tests -v      # all 48 tests
 
 # run the app
 .venv/bin/python -m backend.app            # http://127.0.0.1:5001
@@ -256,8 +260,11 @@ Development runs contain no reportable metrics and the importer refuses them.
 
 ## 12. Open items and likely next work
 
-1. **Live-capture feature parity** — needs a paired PCAP + CSV,
-   the official extractor, and the per-feature comparison above, especially `IAT`.
+1. ~~First live-capture feature parity pass.~~ Done 2026-12-08 on the official
+   `Recon-PingSweep` PCAP: 26/39 released columns match, 12 differ, 8 training-only columns
+   cannot be compared (see `docs/live-monitoring.md` §4a). Remaining: obtain the generator
+   for the 46-column training CSVs (or a PCAP whose CSV used it), resolve `IAT`, then repeat
+   on a captured interface.
 2. Confirm whether MITM/MALWARE display aliases are approved, and review the label mapping
    for malware labels currently grouped under WEB.
 3. Inspect the rendered frontend in a browser and complete a real-interface capture test on an

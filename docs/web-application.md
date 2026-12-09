@@ -157,8 +157,8 @@ contract in `specs/model-development.md` §7.
 
 **Verified in this environment (Python 3.12.13 venv, real `final-01` bundle, CPU inference):**
 
-- 40 tests pass: `.venv/bin/python -m unittest discover -s tests` — 12 backend, 19
-  model-development, 6 artifact-import and 3 operating-point tests
+- 48 tests pass: `.venv/bin/python -m unittest discover -s tests` — 15 backend, 19
+  model-development, 6 artifact-import, 3 operating-point and 5 feature-parity tests
 - artifact import covers checksum verification, development-run refusal, zip extraction without
   the audit cache, flat bundle plus results layout, bundle without results, missing source
 - login / registration / logout / session guard / page redirects

@@ -143,7 +143,7 @@ The original paper describes averaging packet features over 10- or 100-packet wi
 
 ## Implementation verification
 
-`python -m unittest discover -s tests -v` passes 40 tests in the local Python 3.12.13
+`python -m unittest discover -s tests -v` passes 48 tests in the local Python 3.12.13
 environment with TensorFlow 2.21.0, including the reload test against the installed `final-01`
 bundle. The tests use synthetic records and deterministic model doubles to verify the audit,
 separate dataset and output locations, split, scaling, threshold, gating, evaluation graphs and
@@ -152,5 +152,6 @@ Kaggle for the `final-01` run (50 epochs); its bundle was installed with
 `python -m backend.artifacts`, checked against the held-out fixture on CPU, and exercised
 through a 300-row CSV upload in the web application.
 
-Live feature parity and real interface capture remain open; see `docs/live-monitoring.md` and
-`README.md`. The reported operating point is decided above.
+Live feature parity was measured on one official PCAP (26/39 released columns match; see
+`docs/live-monitoring.md` §4a), but agreement with the generator behind the 46-column training
+CSVs and real interface capture remain open. The reported operating point is decided above.
