@@ -6,7 +6,13 @@ committed. Everything else is derived from the repository layout.
 
 import os
 import secrets
+from datetime import timedelta
 from pathlib import Path
+
+# Session lifetimes: 8 hours by default, 30 days when the user checks
+# "Keep me signed in" on the login page.
+SESSION_LIFETIME = timedelta(hours=8)
+REMEMBER_SESSION_LIFETIME = timedelta(days=30)
 
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BACKEND_DIR.parent

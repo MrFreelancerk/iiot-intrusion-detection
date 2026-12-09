@@ -63,8 +63,10 @@ specs/        Approved requirements, architecture and model specification
 | Live capture | implemented and authorization-gated; parity with training features **unverified** |
 | Evaluation page | ready; needs real `results/` outputs |
 
-Feature contract: **46** CICIoT2023 features. The client abstract's "71 features" contradicts the
-approved implementation and is documented as an open conflict, not silently implemented.
+Feature contract: **46** CICIoT2023 numerical features, confirmed by the project owner on
+2026-12-08. The pipeline uses the original dataset columns without inventing additional features.
+Live capture remains experimental until its extracted features pass the paired PCAP/CSV parity
+check documented in `docs/live-monitoring.md`.
 
 ## Tests
 

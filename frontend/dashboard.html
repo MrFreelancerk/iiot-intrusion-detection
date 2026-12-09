@@ -9,49 +9,60 @@
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
 <body data-page="dashboard" data-title="Detection Dashboard"
-      data-subtitle="Aggregated results from stored detections only — no sample values are shown.">
+      data-subtitle="Detection results from CSV analysis and live capture.">
   <div class="shell">
     <aside class="sidebar" id="sidebar"></aside>
     <main class="main">
       <header class="topbar" id="topbar"></header>
 
       <div id="alert-box" class="hidden"></div>
+      <div id="anomaly-alert" class="alert alarm hidden" role="alert"></div>
 
       <section class="grid grid-4">
         <div class="card stat total">
           <div class="label">Analyzed records</div>
           <div class="value" id="stat-total">—</div>
-          <div class="hint" id="stat-batches">0 batches</div>
+          <div class="hint" id="stat-batches">—</div>
         </div>
         <div class="card stat normal">
-          <div class="label">Normal records</div>
-          <div class="value" id="stat-normal">—</div>
-          <div class="hint">At or below the anomaly threshold</div>
-        </div>
-        <div class="card stat anomaly">
-          <div class="label">Anomalies</div>
-          <div class="value" id="stat-anomaly">—</div>
-          <div class="hint">Anomaly rate <strong id="stat-anomaly-rate">—</strong></div>
-          <div class="hint">Unclassified anomalies <strong id="stat-unclassified">—</strong></div>
-        </div>
-        <div class="card stat attack">
           <div class="label">Predicted attacks</div>
           <div class="value" id="stat-attacks">—</div>
-          <div class="hint">Anomalies classified as a non-benign category</div>
+          <div class="hint">ANN assigned an attack category</div>
+        </div>
+        <div class="card stat anomaly">
+          <div class="label">Unclassified anomalies</div>
+          <div class="value" id="stat-unclassified">—</div>
+          <div class="hint">Autoencoder flagged · ANN predicted BENIGN</div>
+        </div>
+        <div class="card stat attack">
+          <div class="label">Anomaly rate</div>
+          <div class="value" id="stat-anomaly-rate">—</div>
+          <div class="hint" id="stat-anomaly-detail">Share of analyzed records flagged</div>
         </div>
       </section>
 
       <section class="grid grid-sidebar" style="margin-top:18px">
         <div class="card">
           <div class="card-header">
-            <h2>Analyzed records over time</h2>
-            <span class="badge muted" id="last-update">waiting…</span>
+            <h2>Detection outcomes</h2>
+            <span class="badge muted" id="last-update">Waiting for results</span>
           </div>
-          <p class="hint">Prediction processing time (UTC) · 24 hours through the latest prediction</p>
-          <div class="chart-box tall">
-            <canvas id="traffic-chart" role="img" aria-label="Analyzed records by processing hour and detection outcome"></canvas>
-            <p id="traffic-empty" class="empty hidden">No analyzed records yet.</p>
+          <p class="hint">How the autoencoder and classifier handled all analyzed records.</p>
+          <div id="outcomes" class="hidden">
+            <div class="outcome-bar" aria-hidden="true">
+              <span class="normal"></span><span class="unclassified"></span><span class="attack"></span>
+            </div>
+            <ul id="outcome-list" class="outcome-list"></ul>
           </div>
+          <p id="outcome-empty" class="empty hidden">No analyzed records yet.</p>
+          <details class="processing-history" id="processing-history">
+            <summary>View prediction processing history</summary>
+            <p id="processing-note" class="hint">Prediction processing time (UTC) · 24 hours through the latest prediction.</p>
+            <div class="chart-box tall">
+              <canvas id="traffic-chart" role="img" aria-label="Analyzed records by UTC processing hour and detection outcome"></canvas>
+              <p id="traffic-empty" class="empty hidden">No analyzed records yet.</p>
+            </div>
+          </details>
         </div>
 
         <div class="card">
@@ -77,26 +88,29 @@
         <div class="card">
           <div class="card-header">
             <h2>Predicted attack categories</h2>
-            <span class="badge muted">Suspected intrusions</span>
           </div>
-          <div class="chart-box">
-            <canvas id="category-chart" role="img" aria-label="Predicted attack category counts"></canvas>
-            <p id="category-empty" class="empty hidden">No predicted attacks yet.</p>
-          </div>
+          <p class="hint" id="category-note">Share of records assigned an attack category after the autoencoder flagged them.</p>
+          <ul id="category-rank" class="monitoring-rank" aria-label="Predicted attack categories by record count"></ul>
+          <p id="category-empty" class="empty hidden">No predicted attacks yet.</p>
         </div>
 
-        <div class="card">
+        <section class="card suspicious-panel" aria-labelledby="suspicious-title">
           <div class="card-header">
-            <h2>Recent alerts</h2>
+            <h2 id="suspicious-title">Recent suspicious activity</h2>
             <a class="btn small secondary" href="/history">View history</a>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Time</th><th>Status</th><th>Category</th><th>Error</th><th>Confidence</th></tr></thead>
-              <tbody id="recent-body"><tr><td colspan="5" class="empty">No detections yet.</td></tr></tbody>
-            </table>
+          <p class="suspicious-note">Up to 10 flagged records · Processing times in UTC</p>
+          <div class="suspicious-filters" id="suspicious-filters" role="group" aria-label="Filter by detection outcome">
+            <button type="button" class="btn small secondary" data-outcome="all" aria-pressed="true" disabled>All flagged <span></span></button>
+            <button type="button" class="btn small secondary" data-outcome="attack" aria-pressed="false" disabled>Predicted attacks <span></span></button>
+            <button type="button" class="btn small secondary" data-outcome="unclassified" aria-pressed="false" disabled>Unclassified <span></span></button>
           </div>
-        </div>
+          <p id="suspicious-status" class="suspicious-note hidden" role="status"></p>
+          <div id="suspicious-list" class="suspicious-list" role="region"
+               aria-label="Flagged records" tabindex="0" aria-busy="true">
+            <p class="empty">Loading flagged records…</p>
+          </div>
+        </section>
       </section>
     </main>
   </div>

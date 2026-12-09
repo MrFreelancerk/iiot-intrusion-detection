@@ -23,7 +23,7 @@ _PORT_PROTOCOLS = {"HTTP": 80, "HTTPS": 443, "DNS": 53, "Telnet": 23, "SMTP": 25
 
 
 def _flag_counts(packets):
-    names = ("fin", "syn", "rst", "psh", "ack", "ece", "cwr")
+    names = ("fin", "syn", "rst", "psh", "ack", "urg", "ece", "cwr")
     return {name: int(sum(bool(packet.get("flags", {}).get(name)) for packet in packets))
             for name in names}
 
@@ -89,8 +89,13 @@ def extract_features(packets):
     mean_in = float(in_lengths.mean()) if in_lengths.size else 0.0
     var_out = float(out_lengths.var()) if out_lengths.size else 0.0
     var_in = float(in_lengths.var()) if in_lengths.size else 0.0
-    covariance = (float(np.cov(out_lengths, in_lengths)[0, 1])
-                  if out_lengths.size > 1 and in_lengths.size > 1 else 0.0)
+    # The reference extractor aligns directional lengths by position (zip) and
+    # divides by the outbound sample count, so unequal direction counts are
+    # valid. `np.cov` cannot be used here: it requires equal-length arrays and
+    # only yields the sample covariance (n-1), not the reference formula.
+    covariance = (float(sum((a - mean_out) * (b - mean_in)
+                            for a, b in zip(out_lengths, in_lengths)))
+                  / out_lengths.size) if out_lengths.size else 0.0
     iat = float(np.mean(np.diff(stamps)) * 1e6) if len(stamps) > 1 else 0.0
 
     features = {
@@ -112,10 +117,10 @@ def extract_features(packets):
         "Tot size": float(lengths.mean()),
         "IAT": iat,
         "Number": float(len(packets)),
-        "Magnitue": float(np.hypot(mean_out, mean_in)),
+        "Magnitue": float(np.sqrt(mean_out + mean_in)),
         "Radius": float(np.sqrt(var_out + var_in)),
         "Covariance": covariance,
-        "Variance": float(var_out / var_in) if var_in > 0 else var_out,
+        "Variance": float(var_in / var_out) if var_out > 0 else var_in,
         "Weight": float(out_count * in_count),
     }
     return features

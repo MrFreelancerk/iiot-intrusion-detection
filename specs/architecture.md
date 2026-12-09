@@ -122,8 +122,8 @@ Changes require explicit project owner approval before implementation.
 
 - Live packet feature extraction and training compatibility (still open; the live
   representation is explicitly experimental until a PCAP/CSV parity experiment passes).
-- Final feature subset, if required.
-- Final class mapping based on available dataset labels.
+- Confirm the intended display taxonomy for malware-related dataset labels currently grouped
+  under WEB.
 - Whether the client-approved display names MITM and MALWARE may be shown as aliases for
   SPOOFING and MIRAI (pending written client approval).
 
@@ -167,3 +167,17 @@ Approved by the project owner in the request dated 2026-12-07.
    evaluation and artifact/manifest requirements are unaffected.
 
 Approved by the project owner in the request dated 2026-12-08.
+
+## 9. Recorded Decision: 46-feature contract confirmed
+
+1. **Reason:** The project owner confirmed that the intended CICIoT2023 input contract is the
+   existing 46 numerical features, not 71.
+2. **Affected modules:** Documentation only. `training/config.py`, the exported feature schema,
+   models and inference code already use the same 46 source columns.
+3. **Benefits and risks:** Removes ambiguity and prevents fabricated or incompatible inputs.
+   The live extractor still needs parity validation against the dataset-producing extractor.
+4. **Impact on existing specifications:** The 46-feature list in
+   `specs/model-development.md` remains authoritative; references describing 71 as a pending
+   requirement are superseded.
+
+Confirmed by the project owner on 2026-12-08.

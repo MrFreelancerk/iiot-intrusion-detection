@@ -70,6 +70,7 @@ def dashboard():
         "categories": db.category_distribution(settings.database_path),
         "attack_categories": db.category_distribution(settings.database_path, attacks_only=True),
         "recent": db.recent(settings.database_path, 10),
+        "recent_suspicious": db.recent_suspicious(settings.database_path),
         "timeline": db.timeline(settings.database_path, 60),
         "activity": db.processing_activity(settings.database_path),
         "monitor": monitor.status(),

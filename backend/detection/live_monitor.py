@@ -45,6 +45,20 @@ class LiveMonitor:
         interface = (interface or self.settings.capture_interface).strip()
         if not interface:
             raise ValueError("No capture interface configured (IIOT_CAPTURE_INTERFACE).")
+        try:
+            # scapy.all (not scapy.config) so the Linux backend loads and
+            # `conf.ifaces` actually contains the machine's interfaces.
+            from scapy.all import conf
+        except ImportError as error:  # scapy is optional at import time
+            raise RuntimeError("Scapy is required for live capture.") from error
+        available = sorted(str(name) for name in conf.ifaces)
+        # Validate here: Scapy checks the interface inside its own sniffer
+        # thread, so an unknown name would otherwise fail silently and the
+        # UI would show "capturing" forever with zero packets.
+        if interface not in available:
+            raise ValueError(
+                f"Unknown network interface {interface!r}. Available: {', '.join(available)}"
+            )
         with self._lock:
             if self._status["running"]:
                 raise RuntimeError("Live monitoring is already running.")
@@ -92,8 +106,14 @@ class LiveMonitor:
             )
             self._capture = capture
             capture.start()
-            # The sniffing thread does the work; this thread only publishes counters.
+            # The sniffing thread does the work; this thread only publishes counters
+            # and reports it if the sniffer died (Scapy swallows such errors).
             while not self._stop.wait(0.5):
+                failure = capture.exception
+                if failure is not None:
+                    with self._lock:
+                        self._status["last_error"] = f"{type(failure).__name__}: {failure}"
+                    break
                 with self._lock:
                     self._status["packets_captured"] = capture.packets_captured
                     self._status["windows_processed"] = capture.windows_emitted

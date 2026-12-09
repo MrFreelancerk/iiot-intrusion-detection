@@ -16,9 +16,9 @@ from sklearn.preprocessing import StandardScaler
 
 from backend.detection.predictor import Predictor, reconstruction_errors, verify_bundle
 from backend.detection.preprocessing import Preprocessor, numeric_features
-from training.config import CLASSES, FEATURES, LABEL_GROUPS, Run
+from training.config import CLASSES, FEATURES, FEATURE_DEFINITIONS, LABEL_GROUPS, Run
 from training.utils import (
-    audit_dataset, classification_metrics, evaluate_models, export_models, finish_stage,
+    audit_dataset, classification_metrics, evaluate_models, export_models, feature_schema, finish_stage,
     label_id, make_model, model_dataset, prepare_data, read_json, scan_dataset,
     sha256, split_indices, threshold_candidates, verify_local, versions, write_json,
 )
@@ -124,6 +124,15 @@ class DataTests(unittest.TestCase):
             writer = csv.writer(stream)
             writer.writerow(columns)
             writer.writerows(records)
+
+    def test_feature_definitions_match_the_46_feature_contract(self):
+        self.assertEqual(len(FEATURES), 46)
+        self.assertEqual(len(FEATURE_DEFINITIONS), len(FEATURES))
+        schema = feature_schema()
+        definitions = {feature["name"]: feature["definition"] for feature in schema["features"]}
+        self.assertEqual(definitions["Tot sum"], "Sum of flow packet lengths")
+        self.assertEqual(definitions["Min"], "Minimum flow packet length")
+        self.assertEqual(definitions["Weight"], "Product of incoming and outgoing packet counts")
 
     def test_label_mapping_is_explicit(self):
         self.assertEqual([label_id(label) for label in self.labels], list(range(8)))

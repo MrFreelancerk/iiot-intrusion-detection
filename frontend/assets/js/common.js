@@ -164,6 +164,23 @@ function mountShell() {
         <div class="subtitle">${escapeHtml(document.body.dataset.subtitle || '')}</div>
       </div>
       <div class="topbar-actions">
+        <div class="bell" id="bell-wrap">
+          <button class="btn secondary" id="bell-btn" type="button"
+                  aria-label="Notifications" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+            </svg>
+            <span class="bell-count hidden" id="bell-count"></span>
+          </button>
+          <div class="bell-panel hidden" id="bell-panel" role="dialog" aria-label="Notifications">
+            <div class="bell-head">
+              <strong>Notifications</strong>
+              <button class="btn small secondary" id="bell-clear" type="button">Mark all read</button>
+            </div>
+            <ul id="bell-list" tabindex="0" aria-label="Recent notifications"></ul>
+          </div>
+        </div>
         <span class="badge muted" id="clock"></span>
         <span class="user-chip"><span class="dot live"></span><span id="username">operator</span></span>
       </div>`;
@@ -172,6 +189,7 @@ function mountShell() {
     const tick = () => { clock.textContent = new Date().toLocaleTimeString(); };
     tick();
     setInterval(tick, 1000);
+    wireBell();
     api('/api/auth/session').then((session) => {
       document.getElementById('username').textContent = session.username;
     }).catch(() => {});
@@ -206,7 +224,7 @@ function categoryBadge(category) {
 
 function statusBadge(row) {
   if (row.traffic_status === 'ANOMALY') {
-    return `<span class="badge warn">ANOMALY</span>`;
+    return `<span class="badge alarm">ANOMALY</span>`;
   }
   return `<span class="badge ok">NORMAL</span>`;
 }
@@ -241,4 +259,102 @@ function fillTable(tbody, rows, render, colspan) {
 function destroyChart(chart) {
   if (chart) chart.destroy();
   return null;
+}
+
+/* Anomaly alert: raise a banner and a toast when a poll brings in detections
+   that are newer than anything seen before. The first poll on a page only
+   sets the baseline, so opening the dashboard never raises a stale alert.
+   Each alert also enters the notification store behind the topbar bell. */
+const ALERTS_KEY = 'iiot-alerts';
+const ALERTS_UNREAD_KEY = 'iiot-alerts-unread';
+let anomalySeenId = null;
+
+function storedAlerts() {
+  try { return JSON.parse(localStorage.getItem(ALERTS_KEY)) || []; } catch { return []; }
+}
+
+function unreadAlertCount() {
+  return Math.max(0, Number(localStorage.getItem(ALERTS_UNREAD_KEY)) || 0);
+}
+
+function updateBell() {
+  const count = document.getElementById('bell-count');
+  if (!count) return;
+  const unread = unreadAlertCount();
+  count.textContent = unread > 99 ? '99+' : String(unread);
+  count.classList.toggle('hidden', unread === 0);
+}
+
+function renderBellPanel() {
+  const list = document.getElementById('bell-list');
+  if (!list) return;
+  const alerts = storedAlerts();
+  list.innerHTML = alerts.length
+    ? alerts.map((alert) => `
+        <li>
+          <div>${escapeHtml(alert.summary)}</div>
+          <span class="bell-time">${escapeHtml(formatTime(alert.at))}</span>
+        </li>`).join('')
+    : '<li><div>No notifications yet.</div></li>';
+}
+
+function wireBell() {
+  const button = document.getElementById('bell-btn');
+  if (!button) return;
+  updateBell();
+  renderBellPanel();
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const panel = document.getElementById('bell-panel');
+    const opening = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden');
+    if (opening) renderBellPanel();
+  });
+  document.getElementById('bell-clear').addEventListener('click', () => {
+    localStorage.setItem(ALERTS_UNREAD_KEY, '0');
+    updateBell();
+  });
+  document.addEventListener('click', (event) => {
+    const wrap = document.getElementById('bell-wrap');
+    if (wrap && !wrap.contains(event.target)) {
+      document.getElementById('bell-panel').classList.add('hidden');
+    }
+  });
+}
+
+function raiseAnomalyAlerts(rows) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const first = anomalySeenId === null;
+  const anomalies = rows.filter((row) => row.id > (anomalySeenId ?? -Infinity)
+                                      && row.traffic_status === 'ANOMALY');
+  anomalySeenId = Math.max(anomalySeenId ?? 0, ...rows.map((row) => row.id));
+  if (first || !anomalies.length) return;
+
+  const attacks = anomalies.filter((row) => row.predicted_category
+                                        && row.predicted_category !== 'BENIGN');
+  const categories = [...new Set(anomalies.map((row) => row.predicted_category || 'unclassified'))];
+  const latest = anomalies[0];
+  const summary = `${anomalies.length} anomal${anomalies.length === 1 ? 'y' : 'ies'} · `
+    + `${categories.join(', ')}`
+    + (attacks.length ? ` · ${attacks.length} suspected attack${attacks.length === 1 ? '' : 's'}` : '');
+  const box = document.getElementById('anomaly-alert');
+  if (box) {
+    box.className = 'alert alarm';
+    box.setAttribute('role', 'alert');
+    box.innerHTML =
+      `<strong>${anomalies.length} new anomal${anomalies.length === 1 ? 'y' : 'ies'} detected</strong> `
+      + `· latest ${escapeHtml(formatTime(latest.detected_at))} `
+      + `· categor${categories.length === 1 ? 'y' : 'ies'}: ${categories.map(escapeHtml).join(', ')} `
+      + (attacks.length ? `· ${attacks.length} suspected attack${attacks.length === 1 ? '' : 's'} ` : '')
+      + `<button type="button" class="btn small secondary" id="dismiss-anomaly-alert">Dismiss</button>`;
+    box.querySelector('#dismiss-anomaly-alert').addEventListener('click', () => {
+      box.className = 'alert alarm hidden';
+    });
+  }
+  const alerts = storedAlerts();
+  alerts.unshift({ at: new Date().toISOString(), summary });
+  localStorage.setItem(ALERTS_KEY, JSON.stringify(alerts.slice(0, 20)));
+  localStorage.setItem(ALERTS_UNREAD_KEY, String(unreadAlertCount() + 1));
+  updateBell();
+  toast(`New anomalies detected: ${anomalies.length}`, 'error');
 }

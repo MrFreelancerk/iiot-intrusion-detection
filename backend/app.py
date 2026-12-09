@@ -2,10 +2,11 @@
 
 from datetime import timedelta
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, session
 from werkzeug.exceptions import HTTPException
 
-from backend.config import FRONTEND_DIR, Settings
+from backend.config import (FRONTEND_DIR, REMEMBER_SESSION_LIFETIME, SESSION_LIFETIME,
+                            Settings)
 from backend.database import db
 from backend.detection.live_monitor import LiveMonitor
 from backend.detection.service import DetectionService
@@ -25,8 +26,19 @@ def create_app(settings=None, predictor=None):
         # Cookies are not marked Secure because the demo runs on http://localhost,
         # where a Secure cookie would never be sent.
         SESSION_COOKIE_SECURE=False,
-        PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+        PERMANENT_SESSION_LIFETIME=SESSION_LIFETIME,
     )
+
+    @app.before_request
+    def remember_session_lifetime():
+        """Apply each session's own lifetime when its cookie is refreshed.
+
+        Sign-in sets the lifetime for the login response; this hook keeps a
+        remembered session on 30 days for every later request even if another
+        sign-in changed the shared default.
+        """
+        app.permanent_session_lifetime = (REMEMBER_SESSION_LIFETIME if session.get("remember")
+                                          else SESSION_LIFETIME)
 
     db.init_db(settings.database_path)
     service = DetectionService(settings, predictor=predictor)

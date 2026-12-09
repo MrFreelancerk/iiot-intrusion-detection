@@ -215,6 +215,22 @@ def recent(path, limit=20):
     return [dict(row) for row in rows]
 
 
+def recent_suspicious(path, limit=10):
+    """Get recent AE-flagged records with their recorded ingestion source."""
+    with connection(path) as con:
+        rows = con.execute("""
+            SELECT d.id, d.batch_id, b.mode AS source_mode, d.detected_at,
+                   d.predicted_category, d.reconstruction_error, d.threshold, d.confidence,
+                   d.source_ip, d.destination_ip, d.protocol
+            FROM detections AS d
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE d.traffic_status = 'ANOMALY'
+            ORDER BY d.detected_at DESC, d.id DESC
+            LIMIT ?
+        """, (limit,)).fetchall()
+    return [dict(row) for row in rows]
+
+
 def query(path, category=None, status=None, limit=100, offset=0):
     clauses, params = [], []
     if category:
@@ -266,7 +282,8 @@ def live_timeline(path, limit=60):
     with connection(path) as con:
         rows = con.execute(
             "SELECT d.id, d.traffic_status, d.predicted_category, d.reconstruction_error,"
-            " d.threshold, d.confidence, d.detected_at FROM detections AS d"
+            " d.threshold, d.confidence, d.detected_at, d.source_ip, d.destination_ip,"
+            " d.protocol FROM detections AS d"
             " JOIN batches AS b ON b.id = d.batch_id"
             " WHERE b.mode = 'live' ORDER BY d.id DESC LIMIT ?", (limit,)
         ).fetchall()

@@ -40,7 +40,11 @@ form.addEventListener('submit', async (event) => {
     await api(isRegister ? '/api/auth/register' : '/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({
+        username,
+        password,
+        remember: !isRegister && Boolean(document.getElementById('remember')?.checked),
+      }),
     });
     window.location.href = '/dashboard';
   } catch (error) {

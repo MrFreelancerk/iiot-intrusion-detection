@@ -45,8 +45,8 @@ def summarise_packet(packet):
         record["dst_port"] = int(tcp.dport)
         record["flags"] = {
             "fin": bool(tcp.flags.F), "syn": bool(tcp.flags.S), "rst": bool(tcp.flags.R),
-            "psh": bool(tcp.flags.P), "ack": bool(tcp.flags.A), "ece": bool(tcp.flags.E),
-            "cwr": bool(tcp.flags.C),
+            "psh": bool(tcp.flags.P), "ack": bool(tcp.flags.A), "urg": bool(tcp.flags.U),
+            "ece": bool(tcp.flags.E), "cwr": bool(tcp.flags.C),
         }
     elif UDP in packet:
         record["src_port"] = int(packet[UDP].sport)
@@ -74,6 +74,11 @@ class PacketCapture:
         self._sniffer = None
         self.packets_captured = 0
         self.windows_emitted = 0
+
+    @property
+    def exception(self):
+        """The sniffer thread's exception, if it died (e.g. a socket error)."""
+        return getattr(self._sniffer, "exception", None) if self._sniffer is not None else None
 
     def start(self):
         from scapy.all import AsyncSniffer

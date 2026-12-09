@@ -9,83 +9,124 @@
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
 <body data-page="monitoring" data-title="Real-Time Monitoring"
-      data-subtitle="Live capture is opt-in and must run on an authorized network interface.">
+      data-subtitle="Capture status and recent detection results.">
   <div class="shell">
     <aside class="sidebar" id="sidebar"></aside>
     <main class="main">
       <header class="topbar" id="topbar"></header>
 
-      <div class="alert warn">
-        <strong>Experimental representation.</strong> The live extractor reproduces the documented
-        46 CICIoT2023 feature definitions, but parity with the extractor that produced the
-        training CSVs has <em>not</em> been proven yet. Treat live categories as investigative
-        signals until a PCAP/CSV parity experiment passes.
-      </div>
-
-      <section class="grid grid-3">
-        <div class="card stat total">
-          <div class="label">Capture status</div>
-          <div class="value" id="mon-status" style="font-size:1.1rem">idle</div>
-          <div class="hint" id="mon-interface">No interface</div>
-        </div>
-        <div class="card stat normal">
-          <div class="label">Packets captured</div>
-          <div class="value" id="mon-packets">0</div>
-          <div class="hint" id="mon-windows">0 windows processed</div>
-        </div>
-        <div class="card stat anomaly">
-          <div class="label">Anomalies in last 60</div>
-          <div class="value" id="mon-anomalies">0</div>
-          <div class="hint" id="mon-attacks">0 classified as attacks</div>
-        </div>
-      </section>
-
-      <section class="card" style="margin-top:18px">
-        <div class="card-header">
-          <h2>Capture control</h2>
-          <span class="badge muted" id="auth-badge">checking authorization…</span>
-        </div>
-        <div class="toolbar">
-          <div class="field" style="flex:1;min-width:240px">
-            <label for="interface">Network interface</label>
-            <input id="interface" type="text" placeholder="e.g. eth0" autocomplete="off">
+      <section class="capture-panel" aria-labelledby="capture-title">
+        <div class="capture-toolbar">
+          <div>
+            <div class="capture-heading">
+              <h2 id="capture-title">Network capture</h2>
+              <span id="mon-status" class="badge muted" role="status">Checking</span>
+            </div>
+            <p class="capture-context" id="capture-context">Checking capture status…</p>
           </div>
-          <button class="btn" id="start-btn">Start monitoring</button>
-          <button class="btn danger" id="stop-btn" disabled>Stop</button>
-          <button class="btn secondary" id="refresh-btn">Refresh</button>
+          <div class="capture-actions">
+            <div class="capture-interface field">
+              <label for="interface">Network interface</label>
+              <input id="interface" type="text" placeholder="e.g. eth0" autocomplete="off">
+            </div>
+            <button class="btn" id="start-btn" disabled>Start capture</button>
+            <button class="btn secondary hidden" id="stop-btn" disabled>Stop capture</button>
+            <button class="btn secondary" id="refresh-btn">Refresh</button>
+          </div>
         </div>
-        <div class="field hint" style="margin-top:10px">
-          The interface is pre-filled from <code>IIOT_CAPTURE_INTERFACE</code>. Starting capture
-          also requires <code>IIOT_CAPTURE_AUTHORIZED=true</code>.
-        </div>
-        <div id="mon-alert" class="alert hidden" style="margin-top:6px"></div>
+        <dl class="capture-metrics">
+          <div><dt>Packets captured</dt><dd id="mon-packets">—</dd><dd class="capture-hint" id="mon-windows">Current or last capture</dd></div>
+          <div><dt>Capture rate</dt><dd id="mon-pps">—</dd><dd class="capture-hint">Accepted packets per second</dd></div>
+          <div><dt>Recent windows flagged</dt><dd id="mon-anomalies">—</dd><dd class="capture-hint" id="mon-attacks">Up to 60 processed live windows</dd></div>
+        </dl>
+        <p id="mon-alert" class="capture-message" role="status" hidden></p>
+        <details id="capture-details" class="capture-details" hidden>
+          <summary>Technical details</summary>
+          <p id="capture-error"></p>
+        </details>
       </section>
 
-      <section class="grid grid-sidebar" style="margin-top:18px">
-        <div class="card">
+      <p class="monitoring-validation"><strong>Experimental live predictions.</strong>
+        Live features are still being validated against the training data.</p>
+
+      <section class="monitoring-bento" aria-label="Monitoring charts">
+        <div class="grid monitoring-primary">
+          <div class="card monitoring-chart-card">
+            <div class="card-header"><h2>Detection outcomes over time</h2><span class="badge muted" id="monitoring-outcome-window">Last 60 windows</span></div>
+            <p class="live-error-note" id="monitoring-outcome-note">Counts by prediction processing time (UTC)</p>
+            <div class="chart-box monitoring-plot">
+              <canvas id="timeline-chart" role="img" aria-label="Normal, unclassified and suspected-intrusion windows by UTC processing time"
+                      aria-describedby="monitoring-outcome-note monitoring-outcome-summary"></canvas>
+              <p id="timeline-empty" class="empty hidden">No captured windows to chart yet.</p>
+            </div>
+            <p id="monitoring-outcome-summary" class="live-error-note"></p>
+          </div>
+          <div class="card monitoring-window-card">
+            <div class="card-header"><h2>Latest windows</h2><span class="badge muted">Up to 12</span></div>
+            <div id="anomaly-alert" class="alert alarm hidden" role="alert"></div>
+            <div class="table-wrap monitoring-window-list" tabindex="0" role="region" aria-label="Latest processed windows">
+              <table>
+                <thead><tr><th scope="col">Processed (UTC)</th><th scope="col">Outcome</th><th scope="col">Model category</th></tr></thead>
+                <tbody id="live-body"><tr><td colspan="3" class="empty">No captured windows yet.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="card monitoring-chart-card">
+            <div class="card-header"><h2>Capture rate</h2><span class="badge muted">Accepted packets/s</span></div>
+            <p class="live-error-note" id="throughput-note">Browser samples from the current capture.</p>
+            <div class="chart-box monitoring-plot">
+              <canvas id="throughput-chart" role="img" aria-label="Accepted packets per second by sample time"></canvas>
+              <p id="throughput-empty" class="empty hidden"></p>
+            </div>
+          </div>
+          <div class="card monitoring-breakdown">
+            <div class="card-header"><h2>Predicted attack categories</h2></div>
+            <p id="live-categories-note" class="live-error-note">Categories assigned to flagged windows.</p>
+            <ul id="live-categories-list" class="monitoring-rank" aria-label="Predicted attack category counts"></ul>
+          </div>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="card monitoring-breakdown">
+            <div class="card-header"><h2>Protocols on first packets</h2></div>
+            <p id="protocol-note" class="live-error-note">One stored protocol label per window.</p>
+            <ul id="protocol-list" class="monitoring-rank" aria-label="Protocol labels by window count"></ul>
+          </div>
+          <div class="card monitoring-breakdown">
+            <div class="card-header"><h2>First source IPs in flagged windows</h2></div>
+            <p id="talkers-note" class="live-error-note">Counts of recorded source IPs.</p>
+            <ul id="talkers-list" class="monitoring-rank" aria-label="Most frequently recorded source IPs in flagged windows"></ul>
+          </div>
+        </div>
+        <details class="card live-error-card" id="model-evidence">
+          <summary>Model evidence · Reconstruction error</summary>
           <div class="card-header">
-            <h2>Live reconstruction error</h2>
-            <span class="badge muted">last 60 windows</span>
+            <div class="live-error-controls">
+              <span class="badge muted" id="live-error-window">Last 60 windows</span>
+              <label for="live-error-scale">Display</label>
+              <select id="live-error-scale">
+                <option value="relative">Relative to cutoff</option>
+                <option value="raw">Raw error (MSE)</option>
+              </select>
+            </div>
           </div>
-          <div class="chart-box tall"><canvas id="live-chart"></canvas></div>
-        </div>
-        <div class="card">
-          <div class="card-header"><h2>Latest windows</h2></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Time</th><th>Status</th><th>Class</th><th>Confidence</th></tr></thead>
-              <tbody id="live-body"><tr><td colspan="4" class="empty">No captured traffic yet.</td></tr></tbody>
-            </table>
+          <p class="live-error-note" id="live-error-scale-note">Each point represents one processed window.</p>
+          <ul class="live-error-legend" aria-label="Chart legend">
+            <li><span class="live-error-marker normal" aria-hidden="true"></span>Normal</li>
+            <li><span class="live-error-marker unclassified" aria-hidden="true"></span>Unclassified anomaly</li>
+            <li><span class="live-error-marker attack" aria-hidden="true"></span>Suspected intrusion</li>
+            <li><span class="live-error-marker cutoff" aria-hidden="true"></span>Model cutoff</li>
+          </ul>
+          <div class="chart-box tall">
+            <canvas id="live-chart" role="img" aria-label="Reconstruction error by prediction processing time"
+                    aria-describedby="live-error-scale-note live-error-reading"></canvas>
+            <p class="empty hidden" id="live-error-empty">No live windows have been processed yet.</p>
           </div>
-        </div>
-      </section>
-
-      <section class="card" style="margin-top:18px">
-        <div class="card-header">
-          <h2>Attack detection timeline</h2>
-          <span class="badge muted">normal vs anomalous windows per minute</span>
-        </div>
-        <div class="chart-box"><canvas id="timeline-chart"></canvas></div>
+          <p class="live-error-note" id="live-error-reading"></p>
+        </details>
       </section>
     </main>
   </div>

@@ -56,7 +56,7 @@ FEATURE_DEFINITIONS = (
     "Flow packet rate", "Outbound packet rate", "Inbound packet rate",
     *("TCP " + flag + " flag value" for flag in ("FIN", "SYN", "RST", "PSH", "ACK", "ECE", "CWR")),
     *("Count of packets with TCP " + flag + " set" for flag in ("ACK", "SYN", "FIN", "URG", "RST")),
-    *("Indicator for " + protocol for protocol in FEATURES[19:34]),
+    *("Indicator for " + protocol for protocol in FEATURES[19:33]),
     "Sum of flow packet lengths", "Minimum flow packet length", "Maximum flow packet length",
     "Mean flow packet length", "Standard deviation of flow packet lengths", "Packet length",
     "Elapsed time since previous packet", "Flow packet count",
@@ -65,6 +65,9 @@ FEATURE_DEFINITIONS = (
     "Covariance of directional packet lengths", "Ratio of directional packet-length variances",
     "Product of incoming and outgoing packet counts",
 )
+
+if len(FEATURE_DEFINITIONS) != len(FEATURES):
+    raise ValueError("Every model feature must have exactly one definition.")
 
 
 @dataclass(frozen=True)

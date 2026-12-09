@@ -102,7 +102,9 @@ Variance
 Weight
 ```
 
-Target: `label`. The client has agreed to use the available original dataset rather than the unsupported 71-feature requirement. Do not invent features. Final feature subset must be recorded and justified; changes affecting client expectations require approval.
+Target: `label`. The project owner confirmed on 2026-12-08 that the contract is these 46 original
+numerical features; 71 is not a requirement. Do not invent features. Any future feature subset
+change must be recorded and approved before changing the training or inference contract.
 
 ### DATA-002: Audit
 

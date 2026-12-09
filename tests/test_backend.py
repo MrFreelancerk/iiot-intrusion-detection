@@ -2,9 +2,11 @@
 
 import io
 import os
+import re
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 os.environ.setdefault("IIOT_SECRET_KEY", "test-secret-key")
@@ -132,6 +134,27 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(self.register(username="ab", password="strongpass").status_code, 400)
         self.assertEqual(self.register(username="valid_name", password="short").status_code, 400)
 
+    def test_remember_me_extends_the_session_cookie(self):
+        self.register()
+        self.client.post("/api/auth/logout")
+        plain = self.client.post(
+            "/api/auth/login", json={"username": "analyst", "password": "strongpass"})
+        self.client.post("/api/auth/logout")
+        remembered = self.client.post(
+            "/api/auth/login",
+            json={"username": "analyst", "password": "strongpass", "remember": True})
+
+        def cookie_lifetime(response):
+            cookie = next(part for part in response.headers.getlist("Set-Cookie")
+                          if part.startswith("session="))
+            stamp = parsedate_to_datetime(re.search(r"Expires=([^;]+)", cookie).group(1))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            return stamp - datetime.now(timezone.utc)
+
+        self.assertLess(cookie_lifetime(plain), timedelta(days=1))
+        self.assertGreater(cookie_lifetime(remembered), timedelta(days=29))
+
     def test_upload_predicts_stores_and_exports(self):
         self.register()
         payload = csv_bytes([[1, 5, 0, 1, 9, 64], [1, 20, 0, 1, 9, 64]])
@@ -226,6 +249,28 @@ class BackendTests(unittest.TestCase):
         })
         self.assertEqual(sum(point["normal"] for point in data["activity"]), 1)
 
+    def test_dashboard_suspicious_feed_excludes_normal_records_before_limiting(self):
+        self.register()
+        path = self.app.extensions["iiot"]["settings"].database_path
+        owner = db.find_user(path, "analyst")["id"]
+        csv_batch = db.create_batch(path, owner, "csv")
+        live_batch = db.create_batch(path, owner, "live")
+
+        def record(status, category, timestamp):
+            return dict(traffic_status=status, predicted_category=category, detection_status="fixture",
+                        reconstruction_error=2.0, detection_threshold=1.0, timestamp=timestamp)
+
+        db.insert_detections(path, csv_batch, [record("ANOMALY", "DOS", "2026-12-07T00:00:00+00:00")])
+        db.insert_detections(path, live_batch, [record("ANOMALY", "BENIGN", "2026-12-07T00:01:00+00:00")])
+        db.insert_detections(path, csv_batch, [record("NORMAL", "BENIGN", "2026-12-07T00:02:00+00:00")] * 12)
+
+        data = self.client.get("/api/dashboard").get_json()
+        self.assertTrue(all(row["traffic_status"] == "NORMAL" for row in data["recent"]))
+        self.assertEqual(
+            [(row["predicted_category"], row["source_mode"]) for row in data["recent_suspicious"]],
+            [("BENIGN", "live"), ("DOS", "csv")],
+        )
+
     def test_monitoring_requires_explicit_authorization(self):
         self.register()
         monitor = self.app.extensions["iiot"]["monitor"]
@@ -237,6 +282,16 @@ class BackendTests(unittest.TestCase):
         monitor.settings.capture_authorized = True
         self.assertIn("interface", self.client.post(
             "/api/monitoring/start", json={"interface": ""}).get_json()["error"].lower())
+
+    def test_monitoring_rejects_unknown_interface(self):
+        """A typo like 'waln0' must fail loudly, not capture zero packets forever."""
+        self.register()
+        monitor = self.app.extensions["iiot"]["monitor"]
+        monitor.settings.capture_authorized = True
+        response = self.client.post("/api/monitoring/start", json={"interface": "waln0"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Unknown network interface", response.get_json()["error"])
+        self.assertFalse(self.client.get("/api/monitoring/status").get_json()["running"])
 
     def test_monitoring_panels_ignore_uploaded_csv_batches(self):
         """Uploaded CSV rows are offline predictions, never captured windows."""

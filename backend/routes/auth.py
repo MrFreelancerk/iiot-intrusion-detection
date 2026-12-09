@@ -8,6 +8,7 @@ from functools import wraps
 from flask import Blueprint, current_app, jsonify, redirect, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from backend.config import REMEMBER_SESSION_LIFETIME, SESSION_LIFETIME
 from backend.database import db
 
 auth_bp = Blueprint("auth", __name__)
@@ -96,11 +97,19 @@ def _validate(username, password):
         raise ValueError(f"Password must contain at least {MINIMUM_PASSWORD} characters.")
 
 
-def _sign_in(user):
+def _sign_in(user, remember=False):
     session.clear()
     session.permanent = True
     session["user_id"] = user["id"]
     session["username"] = user["username"]
+    # Set the cookie lifetime for this response; the hook in `create_app`
+    # keeps it correct for later requests. "remember" also marks the session
+    # so a restart still honours it.
+    if remember:
+        session["remember"] = True
+        current_app.permanent_session_lifetime = REMEMBER_SESSION_LIFETIME
+    else:
+        current_app.permanent_session_lifetime = SESSION_LIFETIME
 
 
 @auth_bp.post("/api/auth/register")
@@ -137,7 +146,7 @@ def login():
         _record_failure(identity, settings.login_max_attempts, settings.login_lockout_seconds)
         return jsonify({"error": "Invalid username or password."}), 401
     _clear_failures(identity)
-    _sign_in(user)
+    _sign_in(user, remember=bool(payload.get("remember")))
     return jsonify({"ok": True, "username": user["username"]})
 
 
