@@ -1,0 +1,24 @@
+{
+  "format_version": 1,
+  "run_id": "final-02",
+  "development": false,
+  "sha256": {
+    "autoencoder.keras": "3768ab7ebe5f4999fff372950c27e948607f72d2bff7d1ae544b407ac38c06cb",
+    "ann.keras": "430b2c3e1980f24770ab81cb2fcf16995f3df3de0713f6c22d6c639a2173b8ab",
+    "scaler.joblib": "721697441aaf023c4ce54819c40205b97345cfcf260ced82f02ad1da170a6bd6",
+    "feature_schema.json": "c00fde1b0cc2198257deed5e4e0d32ba6e8028e8900eec3f060d70c36c17abd1",
+    "class_mapping.json": "bc10614f586cfbb4141e439de58228df51074e04f5db2df60eaa556dcf1fc06e",
+    "threshold.json": "0b915ef4c12b617dfb4bfb8ef5747eddadeb6738130a6ce0f12acdfb4c98560d",
+    "model_metadata.json": "11d3cd876f009be69d1f04e045d1d77686dcbcc27fdae8476151e4d4b7311298",
+    "reload_fixture.json": "c528400d7cd8ea70521316fc479ac3bc903d8e069b7ddcd0f7be54641360cc11"
+  },
+  "converted": {
+    "utc": "2026-12-11T12:06:43.879718+00:00",
+    "decision_rule": "two_stage",
+    "files": [
+      "threshold.json",
+      "reload_fixture.json"
+    ],
+    "originals": "before-two-stage/"
+  }
+}

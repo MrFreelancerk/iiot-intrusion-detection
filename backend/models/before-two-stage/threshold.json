@@ -1,0 +1,89 @@
+{
+  "value": 0.11835722028838791,
+  "f1": 0.9919211260972353,
+  "precision": 0.9947190363266666,
+  "recall": 0.9891389114440625,
+  "false_positive_rate": 0.15880550156974135,
+  "missed_attack_rate": 0.010861088555937448,
+  "comparison": ">",
+  "calibration_partition": "validation",
+  "objective": "f1",
+  "operating_points": {
+    "f1_max": {
+      "value": 0.11835722028838791,
+      "f1": 0.9919211260972353,
+      "precision": 0.9947190363266666,
+      "recall": 0.9891389114440625,
+      "false_positive_rate": 0.15880550156974135,
+      "missed_attack_rate": 0.010861088555937448
+    },
+    "target_fpr": {
+      "value": 0.5675633676518008,
+      "f1": 0.7502360502595974,
+      "precision": 0.9994507845347508,
+      "recall": 0.6005002922903326,
+      "false_positive_rate": 0.009979070115114367,
+      "missed_attack_rate": 0.3994997077096673,
+      "target_false_positive_rate": 0.01
+    }
+  },
+  "method": "Maximize anomaly F1; ties favor fewer false positives, then higher threshold.",
+  "role": "advisory",
+  "decision_rule": "ann_primary",
+  "advisory": {
+    "value": 0.5660131531706398,
+    "f1": 0.7504891786353016,
+    "precision": 0.9994490267509848,
+    "recall": 0.6008253339710576,
+    "false_positive_rate": 0.010016444909552998,
+    "missed_attack_rate": 0.3991746660289423,
+    "benign_percentile": 99,
+    "purpose": "Advisory only: the flag never changes the ANN category or suppresses an alert."
+  },
+  "validation_rows": 835883,
+  "attack_rows": 809127,
+  "candidate_count": 832695,
+  "benign_percentiles": {
+    "90": {
+      "value": 0.1660651272134937,
+      "f1": 0.9917394479551687,
+      "precision": 0.9966599141013783,
+      "recall": 0.9868673273787675,
+      "false_positive_rate": 0.10001494991777546,
+      "missed_attack_rate": 0.013132672621232513
+    },
+    "95": {
+      "value": 0.2883908141998848,
+      "f1": 0.9908230035051893,
+      "precision": 0.9983213372092293,
+      "recall": 0.9834364691822174,
+      "false_positive_rate": 0.05000747495888773,
+      "missed_attack_rate": 0.016563530817782623
+    },
+    "97.5": {
+      "value": 0.39410806424340783,
+      "f1": 0.8683851981034388,
+      "precision": 0.9989246015479951,
+      "recall": 0.7680203478563934,
+      "false_positive_rate": 0.025003737479443865,
+      "missed_attack_rate": 0.23197965214360663
+    },
+    "99": {
+      "value": 0.5660131531706398,
+      "f1": 0.7504891786353016,
+      "precision": 0.9994490267509848,
+      "recall": 0.6008253339710576,
+      "false_positive_rate": 0.010016444909552998,
+      "missed_attack_rate": 0.3991746660289423
+    },
+    "99.5": {
+      "value": 0.8046341429612155,
+      "f1": 0.4681080231810864,
+      "precision": 0.9994584195550957,
+      "recall": 0.3056256928763964,
+      "false_positive_rate": 0.005008222454776499,
+      "missed_attack_rate": 0.6943743071236036
+    }
+  },
+  "calibrated_utc": "2026-12-10T15:09:02.045807+00:00"
+}

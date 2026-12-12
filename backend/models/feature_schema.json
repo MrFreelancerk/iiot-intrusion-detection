@@ -1,0 +1,288 @@
+{
+  "names": [
+    "flow_duration",
+    "Header_Length",
+    "Protocol Type",
+    "Duration",
+    "Rate",
+    "Srate",
+    "Drate",
+    "fin_flag_number",
+    "syn_flag_number",
+    "rst_flag_number",
+    "psh_flag_number",
+    "ack_flag_number",
+    "ece_flag_number",
+    "cwr_flag_number",
+    "ack_count",
+    "syn_count",
+    "fin_count",
+    "urg_count",
+    "rst_count",
+    "HTTP",
+    "HTTPS",
+    "DNS",
+    "Telnet",
+    "SMTP",
+    "SSH",
+    "IRC",
+    "TCP",
+    "UDP",
+    "DHCP",
+    "ARP",
+    "ICMP",
+    "IPv",
+    "LLC",
+    "Tot sum",
+    "Min",
+    "Max",
+    "AVG",
+    "Std",
+    "Tot size",
+    "IAT",
+    "Number",
+    "Magnitue",
+    "Radius",
+    "Covariance",
+    "Variance",
+    "Weight"
+  ],
+  "dtype": "float32",
+  "target": "label",
+  "features": [
+    {
+      "name": "flow_duration",
+      "dtype": "float32",
+      "definition": "Packet flow duration"
+    },
+    {
+      "name": "Header_Length",
+      "dtype": "float32",
+      "definition": "Header length"
+    },
+    {
+      "name": "Protocol Type",
+      "dtype": "float32",
+      "definition": "Numeric protocol code"
+    },
+    {
+      "name": "Duration",
+      "dtype": "float32",
+      "definition": "IP time to live"
+    },
+    {
+      "name": "Rate",
+      "dtype": "float32",
+      "definition": "Flow packet rate"
+    },
+    {
+      "name": "Srate",
+      "dtype": "float32",
+      "definition": "Outbound packet rate"
+    },
+    {
+      "name": "Drate",
+      "dtype": "float32",
+      "definition": "Inbound packet rate"
+    },
+    {
+      "name": "fin_flag_number",
+      "dtype": "float32",
+      "definition": "TCP FIN flag value"
+    },
+    {
+      "name": "syn_flag_number",
+      "dtype": "float32",
+      "definition": "TCP SYN flag value"
+    },
+    {
+      "name": "rst_flag_number",
+      "dtype": "float32",
+      "definition": "TCP RST flag value"
+    },
+    {
+      "name": "psh_flag_number",
+      "dtype": "float32",
+      "definition": "TCP PSH flag value"
+    },
+    {
+      "name": "ack_flag_number",
+      "dtype": "float32",
+      "definition": "TCP ACK flag value"
+    },
+    {
+      "name": "ece_flag_number",
+      "dtype": "float32",
+      "definition": "TCP ECE flag value"
+    },
+    {
+      "name": "cwr_flag_number",
+      "dtype": "float32",
+      "definition": "TCP CWR flag value"
+    },
+    {
+      "name": "ack_count",
+      "dtype": "float32",
+      "definition": "Count of packets with TCP ACK set"
+    },
+    {
+      "name": "syn_count",
+      "dtype": "float32",
+      "definition": "Count of packets with TCP SYN set"
+    },
+    {
+      "name": "fin_count",
+      "dtype": "float32",
+      "definition": "Count of packets with TCP FIN set"
+    },
+    {
+      "name": "urg_count",
+      "dtype": "float32",
+      "definition": "Count of packets with TCP URG set"
+    },
+    {
+      "name": "rst_count",
+      "dtype": "float32",
+      "definition": "Count of packets with TCP RST set"
+    },
+    {
+      "name": "HTTP",
+      "dtype": "float32",
+      "definition": "Indicator for HTTP"
+    },
+    {
+      "name": "HTTPS",
+      "dtype": "float32",
+      "definition": "Indicator for HTTPS"
+    },
+    {
+      "name": "DNS",
+      "dtype": "float32",
+      "definition": "Indicator for DNS"
+    },
+    {
+      "name": "Telnet",
+      "dtype": "float32",
+      "definition": "Indicator for Telnet"
+    },
+    {
+      "name": "SMTP",
+      "dtype": "float32",
+      "definition": "Indicator for SMTP"
+    },
+    {
+      "name": "SSH",
+      "dtype": "float32",
+      "definition": "Indicator for SSH"
+    },
+    {
+      "name": "IRC",
+      "dtype": "float32",
+      "definition": "Indicator for IRC"
+    },
+    {
+      "name": "TCP",
+      "dtype": "float32",
+      "definition": "Indicator for TCP"
+    },
+    {
+      "name": "UDP",
+      "dtype": "float32",
+      "definition": "Indicator for UDP"
+    },
+    {
+      "name": "DHCP",
+      "dtype": "float32",
+      "definition": "Indicator for DHCP"
+    },
+    {
+      "name": "ARP",
+      "dtype": "float32",
+      "definition": "Indicator for ARP"
+    },
+    {
+      "name": "ICMP",
+      "dtype": "float32",
+      "definition": "Indicator for ICMP"
+    },
+    {
+      "name": "IPv",
+      "dtype": "float32",
+      "definition": "Indicator for IPv"
+    },
+    {
+      "name": "LLC",
+      "dtype": "float32",
+      "definition": "Indicator for LLC"
+    },
+    {
+      "name": "Tot sum",
+      "dtype": "float32",
+      "definition": "Sum of flow packet lengths"
+    },
+    {
+      "name": "Min",
+      "dtype": "float32",
+      "definition": "Minimum flow packet length"
+    },
+    {
+      "name": "Max",
+      "dtype": "float32",
+      "definition": "Maximum flow packet length"
+    },
+    {
+      "name": "AVG",
+      "dtype": "float32",
+      "definition": "Mean flow packet length"
+    },
+    {
+      "name": "Std",
+      "dtype": "float32",
+      "definition": "Standard deviation of flow packet lengths"
+    },
+    {
+      "name": "Tot size",
+      "dtype": "float32",
+      "definition": "Packet length"
+    },
+    {
+      "name": "IAT",
+      "dtype": "float32",
+      "definition": "Elapsed time since previous packet"
+    },
+    {
+      "name": "Number",
+      "dtype": "float32",
+      "definition": "Flow packet count"
+    },
+    {
+      "name": "Magnitue",
+      "dtype": "float32",
+      "definition": "Square root of summed directional mean packet lengths"
+    },
+    {
+      "name": "Radius",
+      "dtype": "float32",
+      "definition": "Square root of summed directional packet-length variances"
+    },
+    {
+      "name": "Covariance",
+      "dtype": "float32",
+      "definition": "Covariance of directional packet lengths"
+    },
+    {
+      "name": "Variance",
+      "dtype": "float32",
+      "definition": "Ratio of directional packet-length variances"
+    },
+    {
+      "name": "Weight",
+      "dtype": "float32",
+      "definition": "Product of incoming and outgoing packet counts"
+    }
+  ],
+  "definitions_source": "https://doi.org/10.3390/s23135941",
+  "selection": "All 46 approved original CSV numeric features retained as the baseline.",
+  "aggregation": "Published CSV averages packet features in 10- or 100-packet windows depending on traffic type. Consume existing CSV aggregates. Extractor units, ordering and live parity are unverified.",
+  "transformation": "Numeric parsing, float32 conversion and training-only StandardScaler."
+}
