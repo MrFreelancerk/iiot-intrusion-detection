@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Real-Time Monitoring · IIoT Intrusion Detection</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.dataset.sidebar = localStorage.getItem('iiot-sidebar') === 'collapsed' ? 'collapsed' : 'open'</script>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
@@ -21,13 +21,16 @@
             <div class="capture-heading">
               <h2 id="capture-title">Network capture</h2>
               <span id="mon-status" class="badge muted" role="status">Checking</span>
+              <span id="mon-origin" class="badge warn hidden">Simulated devices · test environment</span>
             </div>
             <p class="capture-context" id="capture-context">Checking capture status…</p>
           </div>
           <div class="capture-actions">
             <div class="capture-interface field">
               <label for="interface">Network interface</label>
-              <input id="interface" type="text" placeholder="e.g. eth0" autocomplete="off">
+              <select id="interface" aria-describedby="capture-context">
+                <option value="">Loading interfaces…</option>
+              </select>
             </div>
             <button class="btn" id="start-btn" disabled>Start capture</button>
             <button class="btn secondary hidden" id="stop-btn" disabled>Stop capture</button>
@@ -37,7 +40,7 @@
         <dl class="capture-metrics">
           <div><dt>Packets captured</dt><dd id="mon-packets">—</dd><dd class="capture-hint" id="mon-windows">Current or last capture</dd></div>
           <div><dt>Capture rate</dt><dd id="mon-pps">—</dd><dd class="capture-hint">Accepted packets per second</dd></div>
-          <div><dt>Recent windows flagged</dt><dd id="mon-anomalies">—</dd><dd class="capture-hint" id="mon-attacks">Up to 60 processed live windows</dd></div>
+          <div><dt>Recent anomalous batches</dt><dd id="mon-anomalies">—</dd><dd class="capture-hint" id="mon-attacks">Up to 60 recent live batches</dd></div>
         </dl>
         <p id="mon-alert" class="capture-message" role="status" hidden></p>
         <details id="capture-details" class="capture-details" hidden>
@@ -47,27 +50,68 @@
       </section>
 
       <p class="monitoring-validation"><strong>Experimental live predictions.</strong>
-        Live features are still being validated against the training data.</p>
+        Live features are still being validated against the training data.
+        The capture groups traffic into packet batches of up to 10 packets or 5 seconds;
+        packets are first sorted by the two devices exchanging them, so each batch belongs to
+        one device: the one that started the conversation.</p>
+
+      <section class="card simulator-panel hidden" id="simulator-panel" aria-labelledby="simulator-title">
+        <div class="card-header">
+          <h2 id="simulator-title">Simulated devices · test environment</h2>
+          <span class="badge muted" id="simulator-state" role="status">Stopped</span>
+        </div>
+        <p class="live-error-note">Small programs on this computer that behave like IIoT devices and exchange
+          real packets between loopback addresses (127.0.10.x). Nothing leaves this computer. Choose the
+          loopback interface above and start capture to see them. They test the capture and the charts;
+          they do not show how accurate the model is on real devices.</p>
+        <div class="btn-row">
+          <button class="btn" id="simulator-start" type="button">Start simulated devices</button>
+          <button class="btn secondary hidden" id="simulator-stop" type="button">Stop simulated devices</button>
+        </div>
+        <div class="simulator-attack" role="group" aria-labelledby="simulator-attack-title">
+          <h3 id="simulator-attack-title">Start a simulated attack</h3>
+          <div class="field">
+            <label for="simulator-source">Attacker</label>
+            <select id="simulator-source"></select>
+          </div>
+          <div class="field">
+            <label for="simulator-target">Target</label>
+            <select id="simulator-target"></select>
+          </div>
+          <div class="btn-row" id="simulator-attacks"></div>
+          <button class="btn secondary hidden" id="simulator-attack-stop" type="button">Stop attack</button>
+        </div>
+        <p class="live-error-note" id="simulator-note" role="status"></p>
+      </section>
+
+      <section class="card monitoring-devices" aria-labelledby="device-filter-title">
+        <div class="card-header">
+          <h2 id="device-filter-title">Devices</h2>
+          <span class="badge muted" id="device-filter-note">All devices</span>
+        </div>
+        <p class="live-error-note">Select devices to filter the batch chart, the table, the attack types and the reconstruction-error chart below, or keep all devices. The device charts further down always show every device.</p>
+        <div class="source-filter" id="device-filter" aria-label="Device selection"></div>
+      </section>
 
       <section class="monitoring-bento" aria-label="Monitoring charts">
         <div class="grid monitoring-primary">
           <div class="card monitoring-chart-card">
-            <div class="card-header"><h2>Detection outcomes over time</h2><span class="badge muted" id="monitoring-outcome-window">Last 60 windows</span></div>
-            <p class="live-error-note" id="monitoring-outcome-note">Counts by prediction processing time (UTC)</p>
+            <div class="card-header"><h2>Traffic breakdown over time</h2><span class="badge muted" id="monitoring-outcome-window">Last 60 batches</span></div>
+            <p class="live-error-note" id="monitoring-outcome-note">Packet batches checked over time (IST), sorted into normal, suspected attack, or unclassified anomaly.</p>
             <div class="chart-box monitoring-plot">
-              <canvas id="timeline-chart" role="img" aria-label="Normal, unclassified and suspected-intrusion windows by UTC processing time"
+              <canvas id="timeline-chart" role="img" aria-label="Normal, unclassified-anomaly and suspected-attack batches by IST processing time"
                       aria-describedby="monitoring-outcome-note monitoring-outcome-summary"></canvas>
-              <p id="timeline-empty" class="empty hidden">No captured windows to chart yet.</p>
+              <p id="timeline-empty" class="empty hidden">No captured batches to chart yet.</p>
             </div>
             <p id="monitoring-outcome-summary" class="live-error-note"></p>
           </div>
           <div class="card monitoring-window-card">
-            <div class="card-header"><h2>Latest windows</h2><span class="badge muted">Up to 12</span></div>
+            <div class="card-header"><h2>Latest packet batches</h2><span class="badge muted">Up to 12</span></div>
             <div id="anomaly-alert" class="alert alarm hidden" role="alert"></div>
-            <div class="table-wrap monitoring-window-list" tabindex="0" role="region" aria-label="Latest processed windows">
+            <div class="table-wrap monitoring-window-list" tabindex="0" role="region" aria-label="Latest checked batches">
               <table>
-                <thead><tr><th scope="col">Processed (UTC)</th><th scope="col">Outcome</th><th scope="col">Model category</th></tr></thead>
-                <tbody id="live-body"><tr><td colspan="3" class="empty">No captured windows yet.</td></tr></tbody>
+                <thead><tr><th scope="col">Processed (IST)</th><th scope="col">Result</th><th scope="col">Attack type</th></tr></thead>
+                <tbody id="live-body"><tr><td colspan="3" class="empty">No captured batches yet.</td></tr></tbody>
               </table>
             </div>
           </div>
@@ -75,55 +119,75 @@
 
         <div class="grid grid-2">
           <div class="card monitoring-chart-card">
-            <div class="card-header"><h2>Capture rate</h2><span class="badge muted">Accepted packets/s</span></div>
-            <p class="live-error-note" id="throughput-note">Browser samples from the current capture.</p>
-            <div class="chart-box monitoring-plot">
-              <canvas id="throughput-chart" role="img" aria-label="Accepted packets per second by sample time"></canvas>
-              <p id="throughput-empty" class="empty hidden"></p>
+            <div class="card-header"><h2>Packets per second by device</h2><span class="badge muted" id="device-rate-badge">Last 5 minutes</span></div>
+            <p class="live-error-note" id="device-rate-note">Packets each device sent per second, counted by the server. The five busiest devices have their own line.</p>
+            <div class="chart-box monitoring-plot with-legend">
+              <canvas id="device-rate-chart" role="img" aria-label="Packets per second sent by each device over the last five minutes"
+                      aria-describedby="device-rate-note"></canvas>
+              <p id="device-rate-empty" class="empty hidden">No packets captured in the last 5 minutes.</p>
             </div>
           </div>
-          <div class="card monitoring-breakdown">
-            <div class="card-header"><h2>Predicted attack categories</h2></div>
-            <p id="live-categories-note" class="live-error-note">Categories assigned to flagged windows.</p>
-            <ul id="live-categories-list" class="monitoring-rank" aria-label="Predicted attack category counts"></ul>
+          <div class="card monitoring-chart-card">
+            <div class="card-header"><h2>Protocol mix over time</h2><span class="badge muted">Last 5 minutes</span></div>
+            <p class="live-error-note" id="protocol-mix-note">Packets per second by protocol, stacked. A sudden change of colour is a change in the kind of traffic.</p>
+            <div class="chart-box monitoring-plot with-legend">
+              <canvas id="protocol-mix-chart" role="img" aria-label="Packets per second by protocol over the last five minutes"
+                      aria-describedby="protocol-mix-note"></canvas>
+              <p id="protocol-mix-empty" class="empty hidden">No packets captured in the last 5 minutes.</p>
+            </div>
           </div>
         </div>
 
         <div class="grid grid-2">
-          <div class="card monitoring-breakdown">
-            <div class="card-header"><h2>Protocols on first packets</h2></div>
-            <p id="protocol-note" class="live-error-note">One stored protocol label per window.</p>
-            <ul id="protocol-list" class="monitoring-rank" aria-label="Protocol labels by window count"></ul>
+          <div class="card monitoring-chart-card">
+            <div class="card-header"><h2>Suspected attacks per device</h2><span class="badge muted" id="device-attack-badge">This capture</span></div>
+            <p class="live-error-note" id="device-attack-note">Anomalous batches the classifier named as an attack, by the device that sent them.</p>
+            <div class="chart-box monitoring-plot with-legend">
+              <canvas id="device-attack-chart" role="img" aria-label="Suspected-attack batches per sending device, split by attack type"
+                      aria-describedby="device-attack-note"></canvas>
+              <p id="device-attack-empty" class="empty hidden">No suspected attacks in this capture.</p>
+            </div>
           </div>
           <div class="card monitoring-breakdown">
-            <div class="card-header"><h2>First source IPs in flagged windows</h2></div>
-            <p id="talkers-note" class="live-error-note">Counts of recorded source IPs.</p>
-            <ul id="talkers-list" class="monitoring-rank" aria-label="Most frequently recorded source IPs in flagged windows"></ul>
+            <div class="card-header"><h2>Attack types detected</h2></div>
+            <p id="live-categories-note" class="live-error-note">Number of recent anomalous batches the classifier assigned to each attack type.</p>
+            <ul id="live-categories-list" class="monitoring-rank" aria-label="Attack types detected, by batch count"></ul>
           </div>
         </div>
+
+        <section class="card" aria-labelledby="device-cards-title">
+          <div class="card-header">
+            <h2 id="device-cards-title">Devices in this capture</h2>
+            <span class="badge muted" id="device-cards-badge">No devices yet</span>
+          </div>
+          <p class="live-error-note" id="device-cards-note">One card per device on the local network, counted from every captured packet since the capture started. The small line is the device's packets per second over the last minute. Kept in memory: restarting the server clears it.</p>
+          <div class="device-cards" id="device-cards"></div>
+          <p id="device-cards-empty" class="empty">Start a capture to see the devices on the network.</p>
+        </section>
+
         <details class="card live-error-card" id="model-evidence">
-          <summary>Model evidence · Reconstruction error</summary>
+          <summary>How unusual each batch looks · Reconstruction error</summary>
           <div class="card-header">
             <div class="live-error-controls">
-              <span class="badge muted" id="live-error-window">Last 60 windows</span>
+              <span class="badge muted" id="live-error-window">Last 60 batches</span>
               <label for="live-error-scale">Display</label>
               <select id="live-error-scale">
-                <option value="relative">Relative to cutoff</option>
-                <option value="raw">Raw error (MSE)</option>
+                <option value="relative">Relative to threshold</option>
+                <option value="raw">Raw reconstruction error</option>
               </select>
             </div>
           </div>
-          <p class="live-error-note" id="live-error-scale-note">Each point represents one processed window.</p>
+          <p class="live-error-note" id="live-error-scale-note">Each point is one checked batch.</p>
           <ul class="live-error-legend" aria-label="Chart legend">
             <li><span class="live-error-marker normal" aria-hidden="true"></span>Normal</li>
             <li><span class="live-error-marker unclassified" aria-hidden="true"></span>Unclassified anomaly</li>
-            <li><span class="live-error-marker attack" aria-hidden="true"></span>Suspected intrusion</li>
-            <li><span class="live-error-marker cutoff" aria-hidden="true"></span>Model cutoff</li>
+            <li><span class="live-error-marker attack" aria-hidden="true"></span>Suspected attack</li>
+            <li><span class="live-error-marker cutoff" aria-hidden="true"></span>Detection threshold</li>
           </ul>
           <div class="chart-box tall">
-            <canvas id="live-chart" role="img" aria-label="Reconstruction error by prediction processing time"
+            <canvas id="live-chart" role="img" aria-label="Reconstruction error of each batch by processing time"
                     aria-describedby="live-error-scale-note live-error-reading"></canvas>
-            <p class="empty hidden" id="live-error-empty">No live windows have been processed yet.</p>
+            <p class="empty hidden" id="live-error-empty">No live batches have been checked yet.</p>
           </div>
           <p class="live-error-note" id="live-error-reading"></p>
         </details>

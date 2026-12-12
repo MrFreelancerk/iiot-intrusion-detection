@@ -2,24 +2,85 @@
 
 const THEME_STORAGE_KEY = 'iiot-theme';
 
+/* Every date and time on every page is shown in India Standard Time (UTC+05:30).
+   Stored timestamps stay in UTC; only display changes. Keep in step with
+   DISPLAY_TIMEZONE in backend/config.py. IST has no daylight saving, so the
+   offset used for chart buckets is fixed. en-GB gives day-month order and a
+   24-hour clock: "10 Dec 2026, 22:56:38 IST". */
+const DISPLAY_TIME_ZONE = 'Asia/Kolkata';
+const DISPLAY_TIME_ZONE_LABEL = 'IST';
+const DISPLAY_OFFSET_MS = 330 * 60 * 1000;
+const DISPLAY_LOCALE = 'en-GB';
+
+function displayTimeFormat(options) {
+  return new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+    timeZone: DISPLAY_TIME_ZONE, hourCycle: 'h23', ...options,
+  });
+}
+
+const DATE_TIME_FORMAT = displayTimeFormat({
+  day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+const CLOCK_FORMAT = displayTimeFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+function toDate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/* "10 Dec 2026, 22:56:38 IST". Use { zone: false } where a heading already says IST. */
+function formatTime(value, { zone = true } = {}) {
+  const date = toDate(value);
+  if (!date) return '—';
+  const text = DATE_TIME_FORMAT.format(date);
+  return zone ? `${text} ${DISPLAY_TIME_ZONE_LABEL}` : text;
+}
+
+/* "22:56:38", or "22:56:38 IST" with { zone: true }. */
+function formatClock(value, { zone = false } = {}) {
+  const date = toDate(value);
+  if (!date) return '—';
+  const text = CLOCK_FORMAT.format(date);
+  return zone ? `${text} ${DISPLAY_TIME_ZONE_LABEL}` : text;
+}
+
+/* Start of the IST-aligned interval of `widthMs` that contains `ms`, so an
+   hourly bar starts at 22:00 IST rather than at 22:30 (a UTC hour). */
+function displayBucketStart(ms, widthMs) {
+  return Math.floor((ms + DISPLAY_OFFSET_MS) / widthMs) * widthMs - DISPLAY_OFFSET_MS;
+}
+
+function displayDayIndex(ms) {
+  return Math.floor((ms + DISPLAY_OFFSET_MS) / 86_400_000);
+}
+
 /* Chart colors per theme; the UI tokens live in styles.css. */
 const CHART_PALETTES = {
   dark: {
-    text: '#8a8a8a', grid: 'rgba(255, 255, 255, 0.10)', fallback: '#9a9a9a',
+    text: '#8a8a8a', grid: 'rgba(255, 255, 255, 0.08)', fallback: '#9a9a9a',
     normal: '#6fbf8f', anomaly: '#e07a7a',
-    series: '#5b74a8', seriesFill: 'rgba(91, 116, 168, 0.15)', threshold: '#d9b25f',
+    series: '#6b87c4', seriesFill: 'rgba(107, 135, 196, 0.16)',
+    seriesTop: 'rgba(107, 135, 196, 0.36)', seriesBottom: 'rgba(107, 135, 196, 0.01)',
+    tooltipBg: '#161616', tooltipTitle: '#f5f5f5', tooltipBody: '#a3a3a3', tooltipBorder: '#2a2a2a',
+    threshold: '#d9b25f',
+    sources: ['#5b74a8', '#d98a5c', '#6fbf8f', '#9a86c9', '#c77fa2', '#7d95c9', '#d9b25f', '#e07a7a'],
     categories: {
       BENIGN: '#6fbf8f', RECON: '#5b74a8', DOS: '#e07a7a', DDOS: '#d98a5c',
-      SPOOFING: '#d9b25f', MIRAI: '#9a86c9', WEB: '#c77fa2', BRUTEFORCE: '#7d95c9',
+      MITM: '#d9b25f', MALWARE: '#9a86c9', WEB: '#c77fa2', BRUTEFORCE: '#7d95c9',
     },
   },
   light: {
-    text: '#6b6b6b', grid: 'rgba(0, 0, 0, 0.10)', fallback: '#9a9a9a',
+    text: '#6b6b6b', grid: 'rgba(0, 0, 0, 0.07)', fallback: '#9a9a9a',
     normal: '#2e7d4f', anomaly: '#b33636',
-    series: '#3d5180', seriesFill: 'rgba(61, 81, 128, 0.12)', threshold: '#8a6d1f',
+    series: '#3d5180', seriesFill: 'rgba(61, 81, 128, 0.14)',
+    seriesTop: 'rgba(61, 81, 128, 0.28)', seriesBottom: 'rgba(61, 81, 128, 0.01)',
+    tooltipBg: '#faf8f3', tooltipTitle: '#1a1a1a', tooltipBody: '#5d5d5d', tooltipBorder: '#cfccc4',
+    threshold: '#8a6d1f',
+    sources: ['#3d5180', '#a05a2c', '#2e7d4f', '#5d4a8f', '#93496b', '#2e6178', '#8a6d1f', '#b33636'],
     categories: {
       BENIGN: '#2e7d4f', RECON: '#3d5180', DOS: '#b33636', DDOS: '#a05a2c',
-      SPOOFING: '#8a6d1f', MIRAI: '#5d4a8f', WEB: '#93496b', BRUTEFORCE: '#2e6178',
+      MITM: '#8a6d1f', MALWARE: '#5d4a8f', WEB: '#93496b', BRUTEFORCE: '#2e6178',
     },
   },
 };
@@ -45,6 +106,17 @@ function applyChartDefaults() {
   Chart.defaults.font.family = '"Segoe UI", system-ui, sans-serif';
   Chart.defaults.plugins.legend.labels.usePointStyle = true;
   Chart.defaults.plugins.legend.labels.boxWidth = 7;
+  Chart.defaults.plugins.tooltip.backgroundColor = palette.tooltipBg;
+  Chart.defaults.plugins.tooltip.titleColor = palette.tooltipTitle;
+  Chart.defaults.plugins.tooltip.bodyColor = palette.tooltipBody;
+  Chart.defaults.plugins.tooltip.borderColor = palette.tooltipBorder;
+  Chart.defaults.plugins.tooltip.borderWidth = 1;
+  Chart.defaults.plugins.tooltip.cornerRadius = 0;
+  Chart.defaults.plugins.tooltip.padding = 10;
+  Chart.defaults.plugins.tooltip.boxWidth = 8;
+  Chart.defaults.plugins.tooltip.boxHeight = 8;
+  Chart.defaults.plugins.tooltip.boxPadding = 5;
+  Chart.defaults.plugins.tooltip.titleMarginBottom = 4;
 }
 
 function setTheme(theme) {
@@ -87,15 +159,13 @@ const ICONS = {
   evaluation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5m0 14h16"/><path d="M8 15l3-4 3 2 4-6"/></svg>',
   monitoring: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2.2"/><path d="M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
   detection: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>',
-  history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5l3.5 2"/><circle cx="12" cy="12" r="8.5"/></svg>',
   about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>',
 };
 
 const NAV = [
   { page: 'dashboard', href: '/dashboard', label: 'Dashboard' },
   { page: 'monitoring', href: '/monitoring', label: 'Real-Time Monitoring' },
-  { page: 'detection', href: '/detection', label: 'Attack Detection' },
-  { page: 'history', href: '/history', label: 'Attack History' },
+  { page: 'detection', href: '/detection', label: 'Detection & History' },
   { page: 'upload', href: '/upload', label: 'Dataset Upload' },
   { page: 'evaluation', href: '/evaluation', label: 'Model Evaluation' },
   { page: 'about', href: '/about', label: 'About Project' },
@@ -124,8 +194,84 @@ function escapeHtml(value) {
   }[character]));
 }
 
+/* Sidebar: the topbar toggle collapses the desktop rail to icons and the
+   choice is remembered; below 1024px the same control opens an off-canvas
+   drawer over a scrim. */
+const SIDEBAR_STORAGE_KEY = 'iiot-sidebar';
+const DESKTOP_SIDEBAR = window.matchMedia('(min-width: 1024px)');
+
+function sidebarCollapsed() {
+  return document.documentElement.dataset.sidebar === 'collapsed';
+}
+
+function applySidebarState(collapsed) {
+  document.documentElement.dataset.sidebar = collapsed ? 'collapsed' : 'open';
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'collapsed' : 'open');
+  } catch { /* The page still works when storage is blocked. */ }
+  document.dispatchEvent(new CustomEvent('sidebarchange'));
+}
+
+function wireSidebarToggle() {
+  const button = document.getElementById('sidebar-toggle');
+  if (!button) return;
+  const scrim = document.createElement('div');
+  scrim.className = 'sidebar-scrim';
+  scrim.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(scrim);
+
+  const closeDrawer = (restoreFocus) => {
+    document.body.classList.remove('sidebar-open');
+    update();
+    if (restoreFocus) button.focus();
+  };
+  const update = () => {
+    if (DESKTOP_SIDEBAR.matches) document.body.classList.remove('sidebar-open');
+    const collapsed = DESKTOP_SIDEBAR.matches && sidebarCollapsed();
+    const drawerOpen = document.body.classList.contains('sidebar-open');
+    const label = DESKTOP_SIDEBAR.matches
+      ? (collapsed ? 'Expand sidebar' : 'Collapse sidebar')
+      : (drawerOpen ? 'Close navigation' : 'Open navigation');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-expanded', String(DESKTOP_SIDEBAR.matches ? !collapsed : drawerOpen));
+    // The collapsed rail keeps only icons: its CSS tooltip reads the label from
+    // data-tooltip, and aria-label keeps the link name for screen readers.
+    for (const link of document.querySelectorAll('#sidebar .nav a')) {
+      const name = link.querySelector('span')?.textContent.trim();
+      if (collapsed && name) {
+        link.dataset.tooltip = name;
+        link.setAttribute('aria-label', name);
+      } else {
+        delete link.dataset.tooltip;
+        link.removeAttribute('aria-label');
+      }
+    }
+  };
+  button.addEventListener('click', () => {
+    if (DESKTOP_SIDEBAR.matches) applySidebarState(!sidebarCollapsed());
+    else document.body.classList.toggle('sidebar-open');
+    update();
+  });
+  document.getElementById('sidebar-close')?.addEventListener('click', () => closeDrawer(true));
+  scrim.addEventListener('click', () => closeDrawer(true));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) closeDrawer(true);
+  });
+  DESKTOP_SIDEBAR.addEventListener('change', update);
+  document.addEventListener('sidebarchange', update);
+  update();
+}
+
 function mountShell() {
   const page = document.body.dataset.page;
+  if (!document.querySelector('.skip-link')) {
+    const skip = document.createElement('a');
+    skip.className = 'skip-link';
+    skip.href = '#page-title';
+    skip.textContent = 'Skip to content';
+    document.body.prepend(skip);
+  }
   const sidebar = document.getElementById('sidebar');
   if (sidebar) {
     const links = NAV.map((item) => `
@@ -133,9 +279,14 @@ function mountShell() {
         ${ICONS[item.page] || ''}<span>${item.label}</span>
       </a>`).join('');
     sidebar.innerHTML = `
-      <div class="brand">
-        <div class="brand-mark">II</div>
-        <div class="brand-text">IIoT Intrusion Detection<small>Deep learning monitor</small></div>
+      <div class="sidebar-head">
+        <div class="brand">
+          <div class="brand-mark">II</div>
+          <div class="brand-text">IIoT Intrusion Detection<small>Deep learning monitor</small></div>
+        </div>
+        <button class="sidebar-close" id="sidebar-close" type="button" aria-label="Close navigation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
       </div>
       <nav class="nav">
         <div class="nav-label">Workspace</div>
@@ -159,15 +310,30 @@ function mountShell() {
   const topbar = document.getElementById('topbar');
   if (topbar) {
     topbar.innerHTML = `
-      <div class="topbar-title">
-        <h1>${escapeHtml(document.body.dataset.title || '')}</h1>
-        <div class="subtitle">${escapeHtml(document.body.dataset.subtitle || '')}</div>
+      <div class="topbar-left">
+        <button class="btn secondary icon-btn" id="sidebar-toggle" type="button"
+                aria-controls="sidebar" aria-expanded="true" aria-label="Toggle sidebar" title="Toggle sidebar">
+          <svg class="icon-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="16" rx="1"/>
+            <path d="M9 4v16"/>
+            <path d="M15.5 10l-2 2 2 2"/>
+          </svg>
+          <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="16" rx="1"/>
+            <path d="M9 4v16"/>
+            <path d="M12.5 10l2 2-2 2"/>
+          </svg>
+        </button>
+        <div class="topbar-title">
+          <h1 id="page-title" tabindex="-1">${escapeHtml(document.body.dataset.title || '')}</h1>
+          <div class="subtitle">${escapeHtml(document.body.dataset.subtitle || '')}</div>
+        </div>
       </div>
       <div class="topbar-actions">
         <div class="bell" id="bell-wrap">
           <button class="btn secondary" id="bell-btn" type="button"
-                  aria-label="Notifications" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
               <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
             </svg>
@@ -181,18 +347,27 @@ function mountShell() {
             <ul id="bell-list" tabindex="0" aria-label="Recent notifications"></ul>
           </div>
         </div>
-        <span class="badge muted" id="clock"></span>
-        <span class="user-chip"><span class="dot live"></span><span id="username">operator</span></span>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <span class="topbar-clock" id="clock"></span>
+        <span class="user-chip" title="Signed-in operator">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="8" r="4"/>
+            <path d="M5 20a7 7 0 0 1 14 0"/>
+          </svg>
+          <span id="username">operator</span>
+        </span>
       </div>`;
     document.querySelector('.topbar-actions').prepend(makeThemeToggle());
     const clock = document.getElementById('clock');
-    const tick = () => { clock.textContent = new Date().toLocaleTimeString(); };
+    clock.title = 'India Standard Time (UTC+05:30)';
+    const tick = () => { clock.textContent = formatClock(new Date(), { zone: true }); };
     tick();
     setInterval(tick, 1000);
     wireBell();
     api('/api/auth/session').then((session) => {
       document.getElementById('username').textContent = session.username;
     }).catch(() => {});
+    wireSidebarToggle();
   }
 }
 
@@ -213,7 +388,7 @@ function toast(message, kind = 'info') {
 
 function categoryClass(category) {
   if (category === 'BENIGN') return 'ok';
-  if (category === 'DOS' || category === 'DDOS' || category === 'MIRAI') return 'bad';
+  if (category === 'DOS' || category === 'DDOS' || category === 'MALWARE') return 'bad';
   if (category === 'RECON') return 'info';
   return 'warn';
 }
@@ -231,12 +406,6 @@ function statusBadge(row) {
 
 function formatNumber(value) {
   return Number(value ?? 0).toLocaleString();
-}
-
-function formatTime(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
 function formatPercent(value, digits = 2) {
@@ -279,10 +448,14 @@ function unreadAlertCount() {
 
 function updateBell() {
   const count = document.getElementById('bell-count');
+  const button = document.getElementById('bell-btn');
   if (!count) return;
   const unread = unreadAlertCount();
   count.textContent = unread > 99 ? '99+' : String(unread);
   count.classList.toggle('hidden', unread === 0);
+  if (button) {
+    button.setAttribute('aria-label', unread > 0 ? `Notifications (${unread} unread)` : 'Notifications');
+  }
 }
 
 function renderBellPanel() {
@@ -300,15 +473,19 @@ function renderBellPanel() {
 
 function wireBell() {
   const button = document.getElementById('bell-btn');
-  if (!button) return;
+  const panel = document.getElementById('bell-panel');
+  if (!button || !panel) return;
+  const setOpen = (open, restoreFocus = false) => {
+    panel.classList.toggle('hidden', !open);
+    button.setAttribute('aria-expanded', String(open));
+    if (open) renderBellPanel();
+    else if (restoreFocus) button.focus();
+  };
   updateBell();
   renderBellPanel();
   button.addEventListener('click', (event) => {
     event.stopPropagation();
-    const panel = document.getElementById('bell-panel');
-    const opening = panel.classList.contains('hidden');
-    panel.classList.toggle('hidden');
-    if (opening) renderBellPanel();
+    setOpen(panel.classList.contains('hidden'));
   });
   document.getElementById('bell-clear').addEventListener('click', () => {
     localStorage.setItem(ALERTS_UNREAD_KEY, '0');
@@ -316,8 +493,13 @@ function wireBell() {
   });
   document.addEventListener('click', (event) => {
     const wrap = document.getElementById('bell-wrap');
-    if (wrap && !wrap.contains(event.target)) {
-      document.getElementById('bell-panel').classList.add('hidden');
+    if (wrap && !wrap.contains(event.target) && !panel.classList.contains('hidden')) {
+      setOpen(false);
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.classList.contains('hidden')) {
+      setOpen(false, true);
     }
   });
 }

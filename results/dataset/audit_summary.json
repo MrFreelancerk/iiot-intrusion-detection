@@ -1,7 +1,7 @@
 {
   "dataset_source": "https://www.unb.ca/cic/datasets/iotdataset-2023.html",
   "dataset_release": "CICIoT2023 (user-supplied CSV subset)",
-  "input_directory": "/kaggle/input/datasets/himadri07/ciciot2023",
+  "input_directory": "/kaggle/input/ciciot2023",
   "files": [
     {
       "file": "CICIOT23/test/test.csv",
@@ -238,6 +238,6 @@
   "rows_in_conflicting_vectors": 0,
   "group_column": null,
   "duplicate_scope": "Exact equality on finite parsed float32 vectors after signed zero normalization. Includes cross-file matches. Excludes invalid rows and near matches. Conflicts use original labels, even within one canonical category.",
-  "run_id": "final-01",
+  "run_id": "final-02",
   "development": false
 }

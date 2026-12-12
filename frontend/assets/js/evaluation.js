@@ -2,7 +2,13 @@
 
 mountShell();
 
-const MODEL_TITLES = { autoencoder: 'Autoencoder (binary)', ann: 'ANN classifier', hybrid: 'Hybrid pipeline' };
+/* The autoencoder is stage 1, the ANN is shown on its own (run on every test record), and the
+   two-stage system is the rule the application runs: autoencoder first, ANN on the anomalies. */
+const MODEL_TITLES = {
+  autoencoder: 'Autoencoder (stage 1, normal or anomaly)',
+  ann: 'ANN classifier (on its own)',
+  hybrid: 'Two-stage system (delivered)',
+};
 let report = null;
 
 function prettyName(name) {
@@ -80,8 +86,13 @@ function renderProvenance() {
   }
   const entries = Object.entries(metadata).filter(([, value]) =>
     ['string', 'number', 'boolean'].includes(typeof value));
-  list.innerHTML = entries.map(([key, value]) =>
-    `<dt>${escapeHtml(prettyName(key))}</dt><dd class="mono">${escapeHtml(value)}</dd>`).join('');
+  // Saved timestamps are UTC ISO strings (e.g. exported_utc); show them in IST like every other page.
+  const isTimestamp = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value);
+  list.innerHTML = entries.map(([key, value]) => {
+    const label = prettyName(key.replace(/_utc$/i, ''));
+    const shown = isTimestamp(value) ? formatTime(value) : value;
+    return `<dt>${escapeHtml(label)}</dt><dd class="mono">${escapeHtml(shown)}</dd>`;
+  }).join('');
 }
 
 async function load() {

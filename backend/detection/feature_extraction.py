@@ -13,6 +13,24 @@ The official extractor aggregates a fixed number of consecutive IPv4/ARP
 packets (10 by default) per row, which is what we do here. Direction is defined
 by the first packet of the window: packets from its source address are
 outbound, the rest inbound.
+
+Corrections of 2026-12-11. Six features are computed the way the *training
+data* represents them, established on the real dataset rows stored with the
+model bundle and on the training scaler's statistics
+(`docs/live-feature-diagnosis.md`):
+
+* `LLC` equals `IPv` (identical in every real row).
+* `Srate` equals `Rate` and `Drate` is 0 (so in every real row; the training
+  generator never fills the destination rate).
+* `flow_duration` is in seconds (training mean 7.6, maximum 99,436).
+* `Magnitue` is sqrt(2 * AVG) and `Radius` is sqrt(2) * Std (both hold in the
+  real rows: the generator's two direction lists hold the same packets).
+
+Still not reproducible from live packets: `IAT` (the training values encode the
+capture time of each attack scenario), `Header_Length`, the five `*_count`
+columns, `Number`, `Weight`, `Variance` and `Covariance`. They keep their
+documented formulas and remain out of distribution until the model is retrained
+without them.
 """
 
 import numpy as np
@@ -57,7 +75,6 @@ def extract_features(packets):
     ordered_packets = [packets[index] for index in order]
 
     span_seconds = float(stamps[-1] - stamps[0])
-    span_microseconds = span_seconds * 1e6
 
     first_source = ordered_packets[0]["source_ip"]
     outbound = np.asarray([packet["source_ip"] == first_source for packet in ordered_packets])
@@ -83,7 +100,8 @@ def extract_features(packets):
     indicators["ARP"] = float(np.mean([protocol == 0 for protocol in protocols]))
     indicators["ICMP"] = float(np.mean([protocol == 1 for protocol in protocols]))
     indicators["IPv"] = float(np.mean([protocol != 0 for protocol in protocols]))
-    indicators["LLC"] = 0.0  # Ethernet LLC frames are not decoded by the capture layer.
+    # The training data's LLC column is identical to IPv in every row examined.
+    indicators["LLC"] = indicators["IPv"]
 
     mean_out = float(out_lengths.mean()) if out_lengths.size else 0.0
     mean_in = float(in_lengths.mean()) if in_lengths.size else 0.0
@@ -99,13 +117,14 @@ def extract_features(packets):
     iat = float(np.mean(np.diff(stamps)) * 1e6) if len(stamps) > 1 else 0.0
 
     features = {
-        "flow_duration": span_microseconds,
+        "flow_duration": span_seconds,
         "Header_Length": float(headers.mean()),
         "Protocol Type": float(protocols[0]),
         "Duration": float(ttls.mean()),
         "Rate": rate(len(packets)),
-        "Srate": rate(out_count),
-        "Drate": rate(in_count),
+        # In the training data Srate repeats Rate and Drate is always 0.
+        "Srate": rate(len(packets)),
+        "Drate": 0.0,
         **{f"{name}_flag_number": float(flags[name] > 0) for name in flags},
         **{f"{name}_count": float(flags[name]) for name in flags},
         **indicators,
@@ -117,8 +136,10 @@ def extract_features(packets):
         "Tot size": float(lengths.mean()),
         "IAT": iat,
         "Number": float(len(packets)),
-        "Magnitue": float(np.sqrt(mean_out + mean_in)),
-        "Radius": float(np.sqrt(var_out + var_in)),
+        # In the training data both directions hold the same packets, so the two
+        # means are AVG and the two variances are Std squared.
+        "Magnitue": float(np.sqrt(2 * lengths.mean())),
+        "Radius": float(np.sqrt(2) * lengths.std()),
         "Covariance": covariance,
         "Variance": float(var_in / var_out) if var_out > 0 else var_in,
         "Weight": float(out_count * in_count),

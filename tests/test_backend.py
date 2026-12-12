@@ -1,5 +1,6 @@
 """Backend application tests with a stub predictor (no TensorFlow, no real models)."""
 
+import csv
 import io
 import os
 import re
@@ -21,7 +22,7 @@ from backend.detection.preprocessing import Preprocessor  # noqa: E402
 from sklearn.preprocessing import StandardScaler  # noqa: E402
 
 NAMES = ("flow_duration", "Number", "IAT", "TCP", "Tot sum", "Duration")
-CLASSES = ("BENIGN", "RECON", "DOS", "DDOS", "SPOOFING", "MIRAI", "WEB", "BRUTEFORCE")
+CLASSES = ("BENIGN", "RECON", "DOS", "DDOS", "MITM", "MALWARE", "WEB", "BRUTEFORCE")
 
 
 class StubPredictor:
@@ -35,10 +36,12 @@ class StubPredictor:
         self.batch_size = 2
 
     def predict_batch(self, frame):
+        """Two-stage results: an error above the threshold is an anomaly, which the ANN names DOS."""
         self.preprocessor.transform(frame)  # same schema validation as the real predictor
         results = []
         for _, row in frame.iterrows():
-            anomaly = float(row["Number"]) > 10
+            error = 2.5 if float(row["Number"]) > 10 else 0.2
+            anomaly = error > self.threshold
             category = 2 if anomaly else 0
             scores = [0.02] * 8
             scores[category] = 0.86
@@ -46,10 +49,10 @@ class StubPredictor:
                 "record_id": row.get("record_id"),
                 "traffic_status": "ANOMALY" if anomaly else "NORMAL",
                 "predicted_category": CLASSES[category],
-                "detection_status": ("Suspected intrusion" if anomaly
-                                     else "Normal"),
-                "reconstruction_error": 2.5 if anomaly else 0.2,
+                "detection_status": "Suspected intrusion" if anomaly else "Normal",
+                "reconstruction_error": error,
                 "detection_threshold": self.threshold,
+                # The ANN runs on anomalies only, so a normal row has no ANN output.
                 "ann_executed": anomaly,
                 "confidence": 0.86 if anomaly else None,
                 "class_probabilities": dict(zip(CLASSES, scores)) if anomaly else None,
@@ -99,6 +102,11 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(self.register().status_code, 400)
         self.assertEqual(self.client.get("/dashboard").status_code, 200)
+        # Attack History was merged into the detection page; the old address redirects.
+        self.assertEqual(self.client.get("/detection").status_code, 200)
+        merged = self.client.get("/history")
+        self.assertEqual(merged.status_code, 302)
+        self.assertTrue(merged.headers["Location"].endswith("/detection"))
 
         self.client.post("/api/auth/logout")
         self.assertEqual(self.client.get("/api/dashboard").status_code, 401)
@@ -216,13 +224,16 @@ class BackendTests(unittest.TestCase):
         export = self.client.get("/api/detections/export.csv?category=DOS")
         self.assertEqual(export.status_code, 200)
         self.assertIn("DOS", export.get_data(as_text=True))
+        # Exported times are shown in IST with an explicit offset, like the pages.
+        exported = list(csv.DictReader(io.StringIO(export.get_data(as_text=True))))
+        self.assertTrue(exported and all(row["detected_at"].endswith("+05:30") for row in exported))
 
     def test_dashboard_counts_anomaly_outcomes_and_buckets_prediction_hours(self):
         self.register()
         path = self.app.extensions["iiot"]["settings"].database_path
         empty = self.client.get("/api/dashboard").get_json()
         self.assertIsNone(empty["summary"]["anomaly_rate"])
-        self.assertEqual(empty["activity"], [])
+        self.assertEqual(empty["activity"], {"bucket_seconds": 604800, "buckets": []})
         owner = db.find_user(path, "analyst")["id"]
         batch = db.create_batch(path, owner, "csv", "audit.csv")
 
@@ -240,14 +251,20 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(data["summary"]["anomaly_rate"], 0.5)
         self.assertEqual(data["summary"]["unclassified"], 1)
         self.assertEqual(data["attack_categories"], [{"category": "DOS", "count": 1}])
-        self.assertEqual(len(data["activity"]), 24)
-        self.assertEqual(data["activity"][-2], {
-            "hour": "2026-12-06T23:00:00Z", "normal": 1, "unclassified": 0, "attacks": 0,
+        # All time covers the span of the stored records (48.5 hours here), and the
+        # smallest width that keeps the chart readable is one hour: 50 buckets.
+        activity = data["activity"]
+        self.assertEqual(activity["bucket_seconds"], 3600)
+        self.assertEqual(len(activity["buckets"]), 50)
+        # Buckets follow IST hours (UTC+05:30): 23:59:59 and 00:00 UTC are 05:29:59
+        # and 05:30 IST, both in the 05:00 IST hour that starts at 23:30 UTC.
+        self.assertEqual(activity["buckets"][-2], {
+            "start": "2026-12-06T23:30:00Z", "normal": 1, "unclassified": 1, "attacks": 0,
         })
-        self.assertEqual(data["activity"][-1], {
-            "hour": "2026-12-07T00:00:00Z", "normal": 0, "unclassified": 1, "attacks": 1,
+        self.assertEqual(activity["buckets"][-1], {
+            "start": "2026-12-07T00:30:00Z", "normal": 0, "unclassified": 0, "attacks": 1,
         })
-        self.assertEqual(sum(point["normal"] for point in data["activity"]), 1)
+        self.assertEqual(sum(point["normal"] for point in activity["buckets"]), 2)
 
     def test_dashboard_suspicious_feed_excludes_normal_records_before_limiting(self):
         self.register()
@@ -348,8 +365,17 @@ class FeatureExtractionTests(unittest.TestCase):
         self.assertEqual(features["Min"], 60)
         self.assertEqual(features["Max"], 100)
         self.assertAlmostEqual(features["Tot sum"], 240)
-        self.assertEqual(features["Srate"], 2 / 1.0)
-        self.assertEqual(features["Drate"], 1 / 1.0)
+        # Six features follow the training data's own representation, established on
+        # real dataset rows (docs/live-feature-diagnosis.md): duration in seconds,
+        # Srate repeating Rate, Drate 0, LLC equal to IPv, and Magnitue/Radius
+        # derived from the mean and spread of all packet lengths.
+        self.assertEqual(features["flow_duration"], 1.0)
+        self.assertEqual(features["Rate"], 3 / 1.0)
+        self.assertEqual(features["Srate"], features["Rate"])
+        self.assertEqual(features["Drate"], 0.0)
+        self.assertEqual((features["IPv"], features["LLC"]), (1.0, 1.0))
+        self.assertAlmostEqual(features["Magnitue"], (2 * features["AVG"]) ** 0.5)
+        self.assertAlmostEqual(features["Radius"], 2 ** 0.5 * features["Std"])
         self.assertAlmostEqual(features["IAT"], 500_000)
         self.assertAlmostEqual(features["HTTP"], 2 / 3)
         self.assertEqual(features["TCP"], 1.0)

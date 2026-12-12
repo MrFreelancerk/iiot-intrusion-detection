@@ -1,0 +1,637 @@
+{
+  "login": {
+    "desktop": {
+      "title": "Sign in \u00b7 IIoT Intrusion Detection",
+      "url": "/login",
+      "height": 1000,
+      "headings": [
+        "H1: Sign in"
+      ],
+      "charts": [],
+      "unlabeledInputs": [],
+      "thWithoutScope": 0,
+      "api": [],
+      "domNodes": 37
+    },
+    "problems": []
+  },
+  "register": {
+    "desktop": {
+      "title": "Create account \u00b7 IIoT Intrusion Detection",
+      "url": "/register",
+      "height": 1000,
+      "headings": [
+        "H1: Create account"
+      ],
+      "charts": [],
+      "unlabeledInputs": [],
+      "thWithoutScope": 0,
+      "api": [],
+      "domNodes": 40
+    },
+    "problems": []
+  },
+  "sign_in": {
+    "registered": 201,
+    "login": 200
+  },
+  "dashboard": {
+    "desktop": {
+      "title": "Dashboard \u00b7 IIoT Intrusion Detection",
+      "url": "/dashboard",
+      "height": 1987,
+      "headings": [
+        "H1: Detection Dashboard",
+        "H2: Reconstruction error vs cutoff",
+        "H2: Reconstruction error by captured source",
+        "H2: Detection outcomes",
+        "SUMMARY: View prediction processing history",
+        "H2: System status",
+        "H2: Predicted attack categories",
+        "H2: Recent suspicious activity"
+      ],
+      "charts": [],
+      "unlabeledInputs": [],
+      "thWithoutScope": 0,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 127,
+          "kb": 0
+        }
+      ],
+      "domNodes": 184
+    },
+    "problems": [],
+    "expanded": {
+      "title": "Dashboard \u00b7 IIoT Intrusion Detection",
+      "url": "/dashboard",
+      "height": 2558,
+      "headings": [
+        "H1: Detection Dashboard",
+        "H2: Reconstruction error vs cutoff",
+        "H2: Reconstruction error by captured source",
+        "H2: Detection outcomes",
+        "SUMMARY: View prediction processing history",
+        "H2: System status",
+        "H2: Predicted attack categories",
+        "H2: Recent suspicious activity",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32049",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32048",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32047",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32046",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32045",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32044",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32043",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32042",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32041",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence",
+        "H3: Processed 10 Dec 2026, 5:26:38 pm UTCLive capture \u00b7 Batch #32040",
+        "SUMMARY: DDOSSuspected intrusion 1 record",
+        "SUMMARY: Technical evidence"
+      ],
+      "charts": [
+        {
+          "canvas": "outcome-chart",
+          "type": "doughnut",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": null,
+          "y_axis": null,
+          "y_type": null,
+          "legend": true,
+          "datasets": [
+            null
+          ],
+          "points": 3
+        },
+        {
+          "canvas": "category-chart",
+          "type": "bar",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": "Records",
+          "y_axis": null,
+          "y_type": "category",
+          "legend": false,
+          "datasets": [
+            null
+          ],
+          "points": 6
+        },
+        {
+          "canvas": "error-chart",
+          "type": "line",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": "Record (processing order)",
+          "y_axis": "Mean squared error (log scale)",
+          "y_type": "logarithmic",
+          "legend": true,
+          "datasets": [
+            "Reconstruction error",
+            "Anomaly cutoff"
+          ],
+          "points": 120
+        },
+        {
+          "canvas": "source-chart",
+          "type": "line",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": "Captured window (processing order, UTC)",
+          "y_axis": "Mean squared error (log scale)",
+          "y_type": "logarithmic",
+          "legend": true,
+          "datasets": [
+            "10.103.29.62",
+            "142.250.82.223",
+            "67.159.54.178",
+            "Anomaly cutoff"
+          ],
+          "points": 480
+        },
+        {
+          "canvas": "traffic-chart",
+          "type": "bar",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": null,
+          "y_axis": "Records",
+          "y_type": "linear",
+          "legend": true,
+          "datasets": [
+            "Normal",
+            "Unclassified anomalies",
+            "Predicted attacks"
+          ],
+          "points": 72
+        }
+      ],
+      "unlabeledInputs": [],
+      "thWithoutScope": 0,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 75,
+          "kb": 0
+        },
+        {
+          "url": "/api/dashboard",
+          "ms": 643,
+          "kb": 27
+        },
+        {
+          "url": "/api/dashboard/sources",
+          "ms": 465,
+          "kb": 27
+        },
+        {
+          "url": "/api/dashboard",
+          "ms": 424,
+          "kb": 27
+        },
+        {
+          "url": "/api/dashboard/sources?source=10.103.29.62&source=67.159.54.178&source=142.250.82.223",
+          "ms": 253,
+          "kb": 27
+        },
+        {
+          "url": "/api/dashboard",
+          "ms": 405,
+          "kb": 27
+        },
+        {
+          "url": "/api/dashboard/sources?source=10.103.29.62&source=67.159.54.178&source=142.250.82.223",
+          "ms": 331,
+          "kb": 27
+        }
+      ],
+      "domNodes": 672
+    },
+    "phone_overflow_px": 0
+  },
+  "monitoring": {
+    "desktop": {
+      "title": "Real-Time Monitoring \u00b7 IIoT Intrusion Detection",
+      "url": "/monitoring",
+      "height": 1774,
+      "headings": [
+        "H1: Real-Time Monitoring",
+        "H2: Network capture",
+        "SUMMARY: Technical details",
+        "H2: Devices",
+        "H2: Traffic checks over time",
+        "H2: Latest packet batches",
+        "H2: Packets per second",
+        "H2: Attack types in flagged batches",
+        "H2: Protocols in captured batches",
+        "H2: Devices in flagged batches",
+        "SUMMARY: How abnormal each batch looks \u00b7 Model reconstruction error"
+      ],
+      "charts": [
+        {
+          "canvas": "timeline-chart",
+          "type": "bar",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": null,
+          "y_axis": null,
+          "y_type": "linear",
+          "legend": true,
+          "datasets": [
+            "Normal",
+            "Unclassified anomaly",
+            "Suspected intrusion"
+          ],
+          "points": 18
+        }
+      ],
+      "unlabeledInputs": [],
+      "thWithoutScope": 0,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 157,
+          "kb": 0
+        },
+        {
+          "url": "/api/health",
+          "ms": 7351,
+          "kb": 0
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 185,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 113,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 219,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 38,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 35,
+          "kb": 17
+        }
+      ],
+      "domNodes": 330
+    },
+    "problems": [],
+    "expanded": {
+      "title": "Real-Time Monitoring \u00b7 IIoT Intrusion Detection",
+      "url": "/monitoring",
+      "height": 2229,
+      "headings": [
+        "H1: Real-Time Monitoring",
+        "H2: Network capture",
+        "SUMMARY: Technical details",
+        "H2: Devices",
+        "H2: Traffic checks over time",
+        "H2: Latest packet batches",
+        "H2: Packets per second",
+        "H2: Attack types in flagged batches",
+        "H2: Protocols in captured batches",
+        "H2: Devices in flagged batches",
+        "SUMMARY: How abnormal each batch looks \u00b7 Model reconstruction error"
+      ],
+      "charts": [
+        {
+          "canvas": "timeline-chart",
+          "type": "bar",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": null,
+          "y_axis": null,
+          "y_type": "linear",
+          "legend": true,
+          "datasets": [
+            "Normal",
+            "Unclassified anomaly",
+            "Suspected intrusion"
+          ],
+          "points": 18
+        },
+        {
+          "canvas": "live-chart",
+          "type": "scatter",
+          "visible": true,
+          "title": null,
+          "subtitle": null,
+          "x_axis": "Processing time (UTC)",
+          "y_axis": "Error \u00f7 cutoff",
+          "y_type": "linear",
+          "legend": false,
+          "datasets": [
+            "Processed batches",
+            "Model cutoff"
+          ],
+          "points": 62
+        }
+      ],
+      "unlabeledInputs": [],
+      "thWithoutScope": 0,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 59,
+          "kb": 0
+        },
+        {
+          "url": "/api/health",
+          "ms": 62,
+          "kb": 0
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 111,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 25,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 22,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 27,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 49,
+          "kb": 17
+        },
+        {
+          "url": "/api/monitoring/status",
+          "ms": 27,
+          "kb": 17
+        }
+      ],
+      "domNodes": 330
+    },
+    "phone_overflow_px": 0
+  },
+  "detection": {
+    "desktop": {
+      "title": "Attack Detection \u00b7 IIoT Intrusion Detection",
+      "url": "/detection",
+      "height": 2074,
+      "headings": [
+        "H1: Attack Detection / Prediction",
+        "H2: Detection feed",
+        "H2: Selected detection",
+        "H2: How to read this page"
+      ],
+      "charts": [],
+      "unlabeledInputs": [],
+      "thWithoutScope": 11,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 76,
+          "kb": 0
+        },
+        {
+          "url": "/api/detections?limit=25&offset=0",
+          "ms": 150,
+          "kb": 23
+        }
+      ],
+      "domNodes": 509
+    },
+    "problems": []
+  },
+  "history": {
+    "desktop": {
+      "title": "Attack History \u00b7 IIoT Intrusion Detection",
+      "url": "/history",
+      "height": 3000,
+      "headings": [
+        "H1: Attack History / Logs",
+        "H2: Stored detections"
+      ],
+      "charts": [],
+      "unlabeledInputs": [],
+      "thWithoutScope": 11,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 63,
+          "kb": 0
+        },
+        {
+          "url": "/api/detections?limit=50&offset=0",
+          "ms": 101,
+          "kb": 46
+        }
+      ],
+      "domNodes": 836
+    },
+    "problems": [],
+    "phone_overflow_px": 0
+  },
+  "upload": {
+    "desktop": {
+      "title": "Dataset Upload \u00b7 IIoT Intrusion Detection",
+      "url": "/upload",
+      "height": 1000,
+      "headings": [
+        "H1: Dataset Upload & Offline Prediction",
+        "H2: Upload a CSV file",
+        "H2: CSV inputs and results"
+      ],
+      "charts": [],
+      "unlabeledInputs": [],
+      "thWithoutScope": 8,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 157,
+          "kb": 0
+        },
+        {
+          "url": "/api/model/status",
+          "ms": 163,
+          "kb": 0
+        }
+      ],
+      "domNodes": 160
+    },
+    "problems": []
+  },
+  "evaluation": {
+    "desktop": {
+      "title": "Model Evaluation \u00b7 IIoT Intrusion Detection",
+      "url": "/evaluation",
+      "height": 3379,
+      "headings": [
+        "H1: Model Evaluation",
+        "H2: Held-out performance",
+        "H2: Class-wise performance",
+        "H2: Training and evaluation graphs",
+        "H2: Run provenance"
+      ],
+      "charts": [],
+      "unlabeledInputs": [
+        "model-select"
+      ],
+      "thWithoutScope": 12,
+      "api": [
+        {
+          "url": "/api/auth/session",
+          "ms": 64,
+          "kb": 0
+        },
+        {
+          "url": "/api/evaluation",
+          "ms": 87,
+          "kb": 32
+        },
+        {
+          "url": "/api/graphs/graphs/ann_accuracy.png",
+          "ms": 155,
+          "kb": 46
+        },
+        {
+          "url": "/api/graphs/graphs/ann_confidence.png",
+          "ms": 75,
+          "kb": 36
+        },
+        {
+          "url": "/api/graphs/graphs/ann_confusion_matrix.png",
+          "ms": 104,
+          "kb": 91
+        },
+        {
+          "url": "/api/graphs/graphs/ann_loss.png",
+          "ms": 209,
+          "kb": 40
+        },
+        {
+          "url": "/api/graphs/graphs/ann_roc.png",
+          "ms": 102,
+          "kb": 76
+        },
+        {
+          "url": "/api/graphs/graphs/autoencoder_loss.png",
+          "ms": 256,
+          "kb": 33
+        },
+        {
+          "url": "/api/graphs/graphs/binary_comparison.png",
+          "ms": 272,
+          "kb": 29
+        },
+        {
+          "url": "/api/graphs/graphs/class_wise_scores.png",
+          "ms": 241,
+          "kb": 57
+        },
+        {
+          "url": "/api/graphs/graphs/hybrid_confusion_matrix.png",
+          "ms": 245,
+          "kb": 91
+        },
+        {
+          "url": "/api/graphs/graphs/inference_time.png",
+          "ms": 270,
+          "kb": 29
+        },
+        {
+          "url": "/api/graphs/graphs/local_cpu_inference_time.png",
+          "ms": 273,
+          "kb": 27
+        },
+        {
+          "url": "/api/graphs/graphs/normal_anomaly.png",
+          "ms": 321,
+          "kb": 32
+        },
+        {
+          "url": "/api/graphs/graphs/predicted_categories.png",
+          "ms": 320,
+          "kb": 44
+        },
+        {
+          "url": "/api/graphs/graphs/reconstruction_errors.png",
+          "ms": 338,
+          "kb": 33
+        },
+        {
+          "url": "/api/graphs/graphs/threshold.png",
+          "ms": 414,
+          "kb": 46
+        },
+        {
+          "url": "/api/graphs/dataset/class_distribution.png",
+          "ms": 369,
+          "kb": 130
+        }
+      ],
+      "domNodes": 332
+    },
+    "problems": []
+  },
+  "about": {
+    "desktop": {
+      "title": "About \u00b7 IIoT Intrusion Detection",
+      "url": "/about",
+      "height": 1303,
+      "headings": [
+        "H2: What this system does",
+        "H2: Model architecture",
+        "H2: Class mapping",
+        "H2: Known limitations",
+        "H2: Running the application"
+      ],
+      "charts": [],
+      "unlabeledInputs": [],
+      "thWithoutScope": 2,
+      "api": [],
+      "domNodes": 99
+    },
+    "problems": []
+  },
+  "final_problems": []
+}

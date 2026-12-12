@@ -27,9 +27,11 @@ dataset/*
 *.joblib
 *.pkl
 
-# Database
+# Database (WAL mode adds -wal and -shm files next to the database)
 *.db
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 backend/database/.flask_secret
 
 # Jupyter

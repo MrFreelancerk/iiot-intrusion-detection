@@ -3,17 +3,28 @@
 import csv
 import io
 import json
+import logging
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 from flask import Blueprint, Response, current_app, jsonify, request, send_from_directory, session
 
+from backend.config import DISPLAY_TIMEZONE
 from backend.database import db
+from backend.detection.device_stats import is_local_address
+from backend.detection.live_monitor import list_interfaces
 from backend.detection.service import DetectionUnavailable
 from backend.routes.auth import login_required
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
+audit_log = logging.getLogger("iiot.audit")
 
 PREVIEW_ROWS = 100
+# Time ranges offered by the dashboard's period selector (None is all time).
+DASHBOARD_RANGES = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "all": None}
+# Bucket width of the activity chart for each period. All time chooses one
+# from the span of the stored records (db.ACTIVITY_BUCKET_SECONDS).
+ACTIVITY_BUCKET_SECONDS = {"1h": 300, "24h": 3600}
 
 
 def _parts():
@@ -22,6 +33,7 @@ def _parts():
 
 
 def _csv_response(filename, rows, columns):
+    rows = [{**row, "detected_at": _display_time(row.get("detected_at"))} for row in rows]
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore")
     writer.writeheader()
@@ -33,16 +45,33 @@ def _csv_response(filename, rows, columns):
     )
 
 
+def _display_time(value):
+    """Show a stored UTC timestamp in IST, keeping the offset so it stays unambiguous."""
+    if not value:
+        return value
+    try:
+        stamp = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return value
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp.astimezone(DISPLAY_TIMEZONE).isoformat(timespec="seconds")
+
+
 @api_bp.get("/health")
 def health():
     settings, service, monitor = _parts()
     status = service.status()
+    signed_in = bool(session.get("user_id"))
     return jsonify({
         "ok": True,
         "models_available": status["available"],
+        "registration_open": settings.allow_registration,
         "capture_authorized": settings.capture_authorized,
-        "capture_interface": settings.capture_interface or None,
+        # The interface name describes the host network; show it to signed-in users only.
+        "capture_interface": (settings.capture_interface or None) if signed_in else None,
         "monitor_running": monitor.status()["running"],
+        "simulator_enabled": settings.simulator_enabled,
     })
 
 
@@ -58,21 +87,66 @@ def model_status():
 def model_reload():
     _, service, _ = _parts()
     service.reload()
-    return jsonify(service.status())
+    status = service.status()
+    audit_log.info("Model reload by %r: available=%s", session.get("username"), status["available"])
+    return jsonify(status)
+
+
+def _dashboard_data(path, source="all", period="all", since=None):
+    """Everything on the dashboard that depends only on stored detections.
+
+    `source` and `since` are the dashboard's scope: every figure below covers the
+    same records. `recent` stays unscoped because it feeds the new-anomaly alert.
+    """
+    scope = {"source": source, "since": since}
+    # There is no device registry: a device is a local-network address that sent or
+    # received analyzed traffic. Internet hosts and broadcast addresses are not devices.
+    devices = [row for row in db.device_addresses(path, **scope) if is_local_address(row["address"])]
+    # Addresses seen in flagged records (attacks and unclassified anomalies).
+    affected = [row for row in db.flagged_records_by_address(path, **scope)
+                if is_local_address(row["address"])]
+    events = db.attack_events(path, **scope)
+    return {
+        "summary": db.summary(path, **scope),
+        "categories": db.category_distribution(path, **scope),
+        "attack_categories": db.category_distribution(path, attacks_only=True, **scope),
+        "recent": db.recent(path, 10),
+        "recent_suspicious": db.recent_suspicious(path, **scope),
+        "activity": db.processing_activity(path, source=source, since=since,
+                                           bucket_seconds=ACTIVITY_BUCKET_SECONDS.get(period)),
+        "kpis": {
+            "devices": len(devices),
+            "attack_source_devices": sum(row["attack_source"] for row in devices),
+            "affected_device_count": len(affected),
+            # Top addresses for the "most affected devices" chart; the count above
+            # covers every affected device, not only these.
+            "affected_devices": affected[:10],
+            "records_by_source": db.records_by_source(path, since=since),
+            "attack_events": sum(row["count"] for row in events),
+            "attack_events_by_type": events,
+            "attack_event_gap_seconds": db.ATTACK_EVENT_GAP_SECONDS,
+        },
+    }
 
 
 @api_bp.get("/dashboard")
 @login_required
 def dashboard():
     settings, service, monitor = _parts()
+    source = request.args.get("source", "all")
+    period = request.args.get("range", "all")
+    if source not in db.SOURCE_BATCHES or period not in DASHBOARD_RANGES:
+        return jsonify({"error": "Unknown dashboard source or time range."}), 400
+    # A range starts on a whole minute, so polls within the same minute share one
+    # cached result while the stored data is unchanged.
+    since = None
+    if DASHBOARD_RANGES[period]:
+        since = datetime.now(timezone.utc).replace(second=0, microsecond=0) - DASHBOARD_RANGES[period]
+    stored = service.cached(("dashboard", source, since),
+                            lambda: _dashboard_data(settings.database_path, source, period, since))
     return jsonify({
-        "summary": db.summary(settings.database_path),
-        "categories": db.category_distribution(settings.database_path),
-        "attack_categories": db.category_distribution(settings.database_path, attacks_only=True),
-        "recent": db.recent(settings.database_path, 10),
-        "recent_suspicious": db.recent_suspicious(settings.database_path),
-        "timeline": db.timeline(settings.database_path, 60),
-        "activity": db.processing_activity(settings.database_path),
+        **stored,
+        "scope": {"source": source, "range": period, "since": since.isoformat() if since else None},
         "monitor": monitor.status(),
         "model": service.status(),
     })
@@ -90,8 +164,10 @@ def upload():
 
     try:
         frame = _read_csv(uploaded, settings)
+        # Only the preview rows are kept in memory; every row is stored in SQLite.
         result = service.predict_frame(frame, user_id=session["user_id"], mode="csv",
-                                       filename=uploaded.filename)
+                                       filename=uploaded.filename,
+                                       keep_detections=PREVIEW_ROWS)
     except DetectionUnavailable as error:
         return jsonify({"error": str(error)}), 503
     except ValueError as error:
@@ -99,9 +175,11 @@ def upload():
         # parser errors (pandas.errors.ParserError is a ValueError subclass).
         return jsonify({"error": str(error)}), 400
 
-    detections = result.pop("detections")
-    result["preview"] = detections[:PREVIEW_ROWS]
-    result["preview_truncated"] = len(detections) > PREVIEW_ROWS
+    audit_log.info("Upload by %r: %r, %d rows, %d attacks (batch %d, %.0f ms)",
+                   session.get("username"), uploaded.filename, result["rows"],
+                   result["attacks"], result["batch_id"], result["duration_ms"])
+    result["preview"] = result.pop("detections")
+    result["preview_truncated"] = result["rows"] > PREVIEW_ROWS
     result["filename"] = uploaded.filename
     return jsonify(result), 201
 
@@ -176,11 +254,30 @@ def detections_export():
 @api_bp.get("/monitoring/status")
 @login_required
 def monitoring_status():
-    settings, _, monitor = _parts()
+    settings, service, monitor = _parts()
     status = monitor.status()
-    status["recent"] = db.live_timeline(settings.database_path, 60)
-    status["stats"] = db.live_monitor_stats(settings.database_path)
+    status.update(service.cached("live", lambda: {
+        "recent": db.live_timeline(settings.database_path, 60),
+        "stats": db.live_monitor_stats(settings.database_path),
+    }))
+    # Per-device and per-protocol counters of the current (or last) capture.
+    status["traffic"] = monitor.traffic()
+    simulator = _simulator()
+    status["simulator"] = ({"enabled": True, **simulator.status()} if simulator is not None
+                           else {"enabled": False})
     return jsonify(status)
+
+
+@api_bp.get("/monitoring/interfaces")
+@login_required
+def monitoring_interfaces():
+    """Network interfaces the server can capture on, for the interface picker."""
+    settings, _, _ = _parts()
+    try:
+        interfaces = list_interfaces()
+    except RuntimeError as error:
+        return jsonify({"error": str(error), "interfaces": []}), 503
+    return jsonify({"interfaces": interfaces, "configured": settings.capture_interface or None})
 
 
 @api_bp.post("/monitoring/start")
@@ -197,6 +294,8 @@ def monitoring_start():
         return jsonify({"error": str(error)}), 503
     except (ValueError, RuntimeError) as error:
         return jsonify({"error": str(error)}), 400
+    audit_log.info("Live monitoring started by %r on %r", session.get("username"),
+                   status.get("interface"))
     return jsonify(status), 202
 
 
@@ -204,7 +303,57 @@ def monitoring_start():
 @login_required
 def monitoring_stop():
     _, _, monitor = _parts()
-    return jsonify(monitor.stop())
+    status = monitor.stop()
+    audit_log.info("Live monitoring stopped by %r", session.get("username"))
+    return jsonify(status)
+
+
+def _simulator():
+    return current_app.extensions["iiot"].get("simulator")
+
+
+def _simulator_action(action, description):
+    """Run one simulator command and report problems as JSON errors."""
+    simulator = _simulator()
+    if simulator is None:
+        return jsonify({"error": "The device simulator is disabled on this server "
+                                 "(IIOT_SIMULATOR_ENABLED)."}), 403
+    try:
+        status = action(simulator)
+    except (ValueError, RuntimeError) as error:
+        return jsonify({"error": str(error)}), 400
+    audit_log.info("Device simulator: %s by %r", description, session.get("username"))
+    return jsonify({"enabled": True, **status})
+
+
+@api_bp.post("/simulator/start")
+@login_required
+def simulator_start():
+    return _simulator_action(lambda simulator: simulator.start(), "devices started")
+
+
+@api_bp.post("/simulator/stop")
+@login_required
+def simulator_stop():
+    return _simulator_action(lambda simulator: simulator.stop(), "devices stopped")
+
+
+@api_bp.post("/simulator/attack")
+@login_required
+def simulator_attack():
+    payload = request.get_json(silent=True) or {}
+    kind = str(payload.get("kind") or "")
+    return _simulator_action(
+        lambda simulator: simulator.start_attack(
+            kind, source=payload.get("source"), target=payload.get("target"),
+            seconds=payload.get("seconds") or 15),
+        f"attack {kind!r} started")
+
+
+@api_bp.post("/simulator/attack/stop")
+@login_required
+def simulator_attack_stop():
+    return _simulator_action(lambda simulator: simulator.stop_attack(), "attack stopped")
 
 
 @api_bp.get("/evaluation")

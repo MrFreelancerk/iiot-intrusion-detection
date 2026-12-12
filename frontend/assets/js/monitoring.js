@@ -4,13 +4,17 @@ mountShell();
 
 let liveChart = null;
 let timelineChart = null;
-let throughputChart = null;
+let deviceRateChart = null;
+let protocolMixChart = null;
+let deviceAttackChart = null;
 let timelineKey = null;
 let timer = null;
 let captureCommandPending = false;
 let captureAuthorized = null;
 let captureStatus = null;
 let refreshVersion = 0;
+let selectedDevices = new Set();
+let deviceFilterKey = null;
 
 function showCaptureMessage(message = '', kind = 'error') {
   const box = document.getElementById('mon-alert');
@@ -40,20 +44,80 @@ function renderCaptureOverview(status) {
   const latest = Date.parse(status.last_window_at);
   const context = [
     status.interface ? `${status.running ? 'Active' : 'Last'} interface: ${status.interface}` : null,
-    Number.isFinite(latest) ? `Last successful detection: ${errorFullTime.format(latest)} UTC` : 'No successful detection in this capture',
+    Number.isFinite(latest) ? `Last successful detection: ${formatTime(latest)}` : 'No successful detection in this capture',
   ].filter(Boolean);
   document.getElementById('capture-context').textContent = context.join(' · ');
   document.getElementById('capture-details').hidden = !status.last_error;
   document.getElementById('capture-error').textContent = status.last_error || '';
+  // A loopback capture can only contain the simulated devices; say so next to the status.
+  document.getElementById('mon-origin').classList.toggle('hidden', status.origin !== 'simulated');
+  if (status.running && status.interface_id) document.getElementById('interface').value = status.interface_id;
   updateCaptureControls();
 }
 
+/* Device selection: a "device" is the source address of a batch's first packet.
+   The picker is derived from the current payload, so it needs no extra endpoint. */
+function deviceOptions(rows) {
+  const counts = new Map();
+  for (const row of rows) {
+    const ip = row.source_ip;
+    if (!ip) continue;
+    counts.set(ip, (counts.get(ip) || 0) + 1);
+  }
+  return [...counts].sort(([leftName, left], [rightName, right]) => right - left || leftName.localeCompare(rightName));
+}
+
+function selectedDeviceSeries(rows) {
+  if (!selectedDevices.size) return [];
+  return deviceOptions(rows).map(([ip]) => ip).filter((ip) => selectedDevices.has(ip));
+}
+
+function deviceFiltered(rows) {
+  if (!selectedDevices.size) return rows;
+  return rows.filter((row) => row.source_ip && selectedDevices.has(row.source_ip));
+}
+
+function renderDeviceFilter(rows) {
+  const filter = document.getElementById('device-filter');
+  const note = document.getElementById('device-filter-note');
+  const options = deviceOptions(rows);
+  // A selection only persists while at least one of its addresses is still present.
+  for (const ip of [...selectedDevices]) {
+    if (!options.some(([address]) => address === ip)) selectedDevices.delete(ip);
+  }
+  note.textContent = selectedDevices.size
+    ? `${selectedDevices.size} of ${options.length} ${options.length === 1 ? 'device' : 'devices'} selected`
+    : options.length ? 'All devices' : 'No devices yet';
+  const key = JSON.stringify([options, [...selectedDevices].sort()]);
+  if (key === deviceFilterKey) return;
+  const focused = document.activeElement?.dataset?.device;
+  deviceFilterKey = key;
+  filter.innerHTML = !options.length ? '' : `
+    <button type="button" class="btn small secondary" data-device="*"
+            aria-pressed="${!selectedDevices.size}" title="Show every device in the recent batches">
+      All devices</button>
+    ${options.map(([ip, count]) => `
+      <button type="button" class="btn small secondary" data-device="${escapeHtml(ip)}"
+              aria-pressed="${selectedDevices.has(ip)}"
+              title="Show only batches whose first packet came from ${escapeHtml(ip)}">
+        ${escapeHtml(ip)}<small>${formatNumber(count)}</small>
+      </button>`).join('')}`;
+  if (focused) filter.querySelector(`[data-device="${CSS.escape(focused)}"]`)?.focus();
+}
+
+document.getElementById('device-filter').addEventListener('click', ({ target }) => {
+  const button = target.closest('button[data-device]');
+  if (!button) return;
+  const value = button.dataset.device;
+  if (value === '*') selectedDevices.clear();
+  else if (selectedDevices.has(value)) selectedDevices.delete(value);
+  else selectedDevices.add(value);
+  if (captureStatus) renderStatus(captureStatus);
+});
+
 const errorScaleControl = document.getElementById('live-error-scale');
 const modelEvidence = document.getElementById('model-evidence');
-const errorTime = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium', timeZone: 'UTC' });
-const errorFullTime = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC',
-});
+const errorTime = displayTimeFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const compactError = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 const preciseError = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 5 });
 const packetRate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -68,9 +132,14 @@ function formatError(value, compact = false) {
   return preciseError.format(value);
 }
 
+/* Result names match the dashboard. The autoencoder decides normal or anomaly and the
+   ANN classifier names the anomalies. A live batch is only ever a *suspected* attack:
+   live predictions are experimental, so the wording stays hedged. */
+const RESULT = { normal: 'Normal', review: 'Unclassified anomaly', attack: 'Suspected attack' };
+
 function liveErrorOutcome(row) {
-  if (row.traffic_status === 'NORMAL') return 'Normal';
-  return row.predicted_category === 'BENIGN' ? 'Unclassified anomaly' : 'Suspected intrusion';
+  if (row.traffic_status === 'NORMAL') return RESULT.normal;
+  return row.predicted_category === 'BENIGN' ? RESULT.review : RESULT.attack;
 }
 
 function liveErrorTicks(maximum, relative) {
@@ -103,8 +172,8 @@ function drawLive(rows, running) {
   errorScaleControl.value = relative ? 'relative' : 'raw';
   const mode = relative ? 'relative' : 'raw';
   document.getElementById('live-error-window').textContent = points.length
-    ? `Last ${points.length} processed ${points.length === 1 ? 'window' : 'windows'}${running ? '' : ' · Capture idle'}`
-    : 'No processed windows';
+    ? `Last ${points.length} checked ${points.length === 1 ? 'batch' : 'batches'}${running ? '' : ' · Capture idle'}`
+    : 'No checked batches';
 
   const key = JSON.stringify([mode, currentTheme(), rows]);
   if (key === liveChartKey) return;
@@ -113,21 +182,21 @@ function drawLive(rows, running) {
   const canPlot = points.length > 0 && Boolean(window.Chart);
   element.classList.toggle('hidden', !canPlot);
   empty.classList.toggle('hidden', canPlot);
-  empty.textContent = points.length ? 'The chart could not be loaded.' : 'No plottable live windows yet.';
+  empty.textContent = points.length ? 'The chart could not be loaded.' : 'No plottable live batches yet.';
   const omitted = rows.length - points.length;
-  const omissionNote = omitted ? ` ${omitted} windows had unavailable errors or processing times.` : '';
+  const omissionNote = omitted ? ` ${omitted} batches had unavailable reconstruction errors or processing times.` : '';
   if (!points.length) {
-    scaleNote.textContent = `Each point represents one processed window.${omissionNote}`;
+    scaleNote.textContent = `Each point is one checked batch.${omissionNote}`;
     reading.textContent = '';
     return;
   }
 
   scaleNote.textContent = relative
-    ? `Each point compares the error with that window’s cutoff. Above 1× was flagged. The scale compresses large values.${omissionNote}`
-    : `Raw reconstruction error in scaled MSE. The dashed line shows the stored cutoff; the scale compresses large values.${canNormalize ? '' : ' Relative view needs a positive, usable cutoff for every plotted window.'}${omissionNote}`;
+    ? `Each point compares a batch’s reconstruction error (how badly the autoencoder rebuilt it) with the detection threshold. Above 1× the batch is an anomaly and is passed to the ANN classifier, which names the attack type. The scale compresses large values.${omissionNote}`
+    : `Raw reconstruction error of the autoencoder. A batch above the dashed detection threshold is an anomaly; the scale compresses large values.${canNormalize ? '' : ' The relative view needs a usable threshold for every plotted batch.'}${omissionNote}`;
   const latest = points[points.length - 1];
-  const latestValue = relative ? `${formatError(latest.ratio, true)}× the cutoff` : `${formatError(latest.error)} MSE`;
-  reading.textContent = `Latest window: ${liveErrorOutcome(latest.row)} · ${latestValue}`;
+  const latestValue = relative ? `${formatError(latest.ratio, true)}× the threshold` : `reconstruction error ${formatError(latest.error)}`;
+  reading.textContent = `Latest batch: ${liveErrorOutcome(latest.row)} · ${latestValue}`;
   if (!canPlot) return;
 
   // A linear band up to 1× keeps the normal range visible. Above 1× each
@@ -146,31 +215,50 @@ function drawLive(rows, running) {
   const padding = Math.max((xTo - xFrom) * 0.025, xFrom === xTo ? 1000 : 1);
   const palette = chartPalette();
   const markerStyles = {
-    Normal: { point: 'circle', color: palette.normal },
-    'Unclassified anomaly': { point: 'rectRot', color: palette.threshold },
-    'Suspected intrusion': { point: 'rect', color: palette.anomaly },
+    [RESULT.normal]: { point: 'circle', color: palette.normal },
+    [RESULT.review]: { point: 'rectRot', color: palette.threshold },
+    [RESULT.attack]: { point: 'rect', color: palette.anomaly },
   };
   const markers = points.map(({ row }) => markerStyles[liveErrorOutcome(row)]);
   const cutoffPoints = relative
     ? [{ x: xFrom - padding, y: transform(1) }, { x: xTo + padding, y: transform(1) }]
     : points.map((point) => ({ x: point.x, y: validCutoff(point) ? transform(point.cutoff) : null }));
+  // A device selection splits the points into one series per device (colour
+  // per device, marker shape still per outcome); otherwise one mixed series.
+  const deviceSeries = selectedDeviceSeries(rows)
+    .filter((ip) => points.some((point) => point.row.source_ip === ip));
+  const windowDatasets = deviceSeries.length
+    ? deviceSeries.map((ip, index) => {
+        const color = palette.sources[index % palette.sources.length];
+        const devicePoints = points.filter((point) => point.row.source_ip === ip);
+        return {
+          label: ip,
+          data: devicePoints.map((point) => ({ ...point, y: transform(valueOf(point)) })),
+          pointStyle: devicePoints.map(({ row }) => markerStyles[liveErrorOutcome(row)].point),
+          pointBackgroundColor: color,
+          pointBorderWidth: 0,
+          pointRadius: 4,
+          pointHitRadius: 7,
+        };
+      })
+    : [{
+        label: 'Checked batches',
+        data: points.map((point) => ({ ...point, y: transform(valueOf(point)) })),
+        pointStyle: markers.map(({ point }) => point),
+        pointBackgroundColor: markers.map(({ color }) => color),
+        pointBorderWidth: 0,
+        pointRadius: 4,
+        pointHitRadius: 7,
+      }];
 
   liveChart = new Chart(element, {
     type: 'scatter',
     data: {
       datasets: [
-        {
-          label: 'Processed windows',
-          data: points.map((point) => ({ ...point, y: transform(valueOf(point)) })),
-          pointStyle: markers.map(({ point }) => point),
-          pointBackgroundColor: markers.map(({ color }) => color),
-          pointBorderWidth: 0,
-          pointRadius: 4,
-          pointHitRadius: 7,
-        },
+        ...windowDatasets,
         {
           type: 'line',
-          label: 'Model cutoff',
+          label: 'Detection threshold',
           data: cutoffPoints,
           borderColor: palette.threshold,
           borderDash: [5, 4],
@@ -191,7 +279,7 @@ function drawLive(rows, running) {
       scales: {
         x: {
           type: 'linear', min: xFrom - padding, max: xTo + padding,
-          title: { display: true, text: 'Prediction processing time (UTC)' },
+          title: { display: true, text: 'Processing time (IST)' },
           ticks: {
             maxTicksLimit: 6, maxRotation: 0, includeBounds: false,
             callback: (value) => errorTime.format(new Date(value)),
@@ -200,7 +288,7 @@ function drawLive(rows, running) {
         },
         y: {
           type: 'linear', min: yMin, max: yMax + Math.max((yMax - yMin) * 0.04, Number.EPSILON),
-          title: { display: true, text: relative ? 'Error ÷ cutoff' : 'Raw reconstruction error (MSE)' },
+          title: { display: true, text: relative ? 'Reconstruction error ÷ threshold' : 'Reconstruction error' },
           afterBuildTicks: (scale) => {
             scale.ticks = ticks.map((value) => ({ value: transform(value), rawValue: value }));
           },
@@ -212,14 +300,15 @@ function drawLive(rows, running) {
         tooltip: {
           filter: ({ datasetIndex }) => datasetIndex === 0,
           callbacks: {
-            title: ([item]) => `Processed ${errorFullTime.format(new Date(item.raw.x))} UTC`,
+            title: ([item]) => `Processed ${formatTime(item.raw.x)}`,
             label: ({ raw }) => {
               const lines = [
                 liveErrorOutcome(raw.row),
-                `Raw error: ${formatError(raw.error)} MSE`,
-                validCutoff(raw) ? `Stored cutoff: ${formatError(raw.cutoff)} MSE` : 'Stored cutoff unavailable',
+                ...(deviceSeries.length ? [`Device: ${raw.row.source_ip}`] : []),
+                `Reconstruction error: ${formatError(raw.error)}`,
+                validCutoff(raw) ? `Detection threshold: ${formatError(raw.cutoff)}` : 'Detection threshold unavailable',
               ];
-              if (Number.isFinite(raw.ratio)) lines.push(`Relative error: ${formatError(raw.ratio, true)}×`);
+              if (Number.isFinite(raw.ratio)) lines.push(`Error ÷ threshold: ${formatError(raw.ratio, true)}×`);
               return lines;
             },
           },
@@ -246,23 +335,24 @@ function drawTimeline(rows) {
   const empty = document.getElementById('timeline-empty');
   const note = document.getElementById('monitoring-outcome-note');
   const summary = document.getElementById('monitoring-outcome-summary');
-  const modeLabels = ['Normal', 'Unclassified anomaly', 'Suspected intrusion'];
-  const entries = rows.map((row) => ({ time: Date.parse(row.detected_at), outcome: liveErrorOutcome(row) }))
-    .filter(({ time }) => Number.isFinite(time));
+  const modeLabels = [RESULT.normal, RESULT.review, RESULT.attack];
+  const entries = rows.map((row) => ({
+    time: Date.parse(row.detected_at), outcome: liveErrorOutcome(row), device: row.source_ip,
+  })).filter(({ time }) => Number.isFinite(time));
   const canDraw = entries.length > 0 && Boolean(window.Chart);
   const totals = Object.fromEntries(modeLabels.map((label) => [label, 0]));
   entries.forEach(({ outcome }) => { totals[outcome] += 1; });
   summary.textContent = entries.length
-    ? `${formatNumber(totals.Normal)} normal · ${formatNumber(totals['Unclassified anomaly'])} unclassified · ${formatNumber(totals['Suspected intrusion'])} predicted attacks`
+    ? `${formatNumber(totals[RESULT.normal])} normal · ${formatNumber(totals[RESULT.review])} unclassified · ${formatNumber(totals[RESULT.attack])} suspected attacks`
     : '';
   timelineChart = destroyChart(timelineChart);
   canvas.classList.toggle('hidden', !canDraw);
   empty.classList.toggle('hidden', canDraw);
-  empty.textContent = entries.length ? 'The chart could not be loaded.' : 'No captured windows to chart yet.';
+  empty.textContent = entries.length ? 'The chart could not be loaded.' : 'No captured batches to chart yet.';
   document.getElementById('monitoring-outcome-window').textContent =
-    entries.length ? `Latest ${formatNumber(entries.length)} windows` : 'No windows';
+    entries.length ? `Latest ${formatNumber(entries.length)} batches` : 'No batches';
   if (!canDraw) {
-    note.textContent = 'Counts by prediction processing time (UTC).';
+    note.textContent = 'Packet batches checked over time (IST).';
     return;
   }
 
@@ -274,33 +364,52 @@ function drawTimeline(rows) {
     .find((seconds) => seconds >= targetSeconds) ?? Math.ceil(targetSeconds / 3600) * 3600;
   const width = bucketSeconds * 1000;
   const bucketLabel = bucketSeconds < 60 ? `${bucketSeconds} s` : `${bucketSeconds / 60} min`;
-  const counts = new Map();
-  for (const { time, outcome } of entries) {
-    const start = Math.floor(time / width) * width;
-    if (!counts.has(start)) counts.set(start, Object.fromEntries(modeLabels.map((label) => [label, 0])));
-    counts.get(start)[outcome] += 1;
-  }
+  const countBuckets = (subset) => {
+    const map = new Map();
+    for (const { time, outcome } of subset) {
+      const start = displayBucketStart(time, width);
+      if (!map.has(start)) map.set(start, Object.fromEntries(modeLabels.map((label) => [label, 0])));
+      map.get(start)[outcome] += 1;
+    }
+    return map;
+  };
+  const counts = countBuckets(entries);
+  // Two or more selected devices switch the chart to one bar group per device.
+  const deviceSeries = selectedDeviceSeries(rows)
+    .filter((ip) => entries.some(({ device }) => device === ip));
+  const multiDevice = deviceSeries.length > 1;
+  const perDevice = deviceSeries.map((ip) => [ip, countBuckets(entries.filter(({ device }) => device === ip))]);
   const buckets = [...counts.keys()].sort((a, b) => a - b);
   note.textContent = buckets.length === 1
-    ? `All timed windows were processed in one ${bucketLabel} interval (UTC).`
-    : `Windows per ${bucketLabel} of prediction processing time (UTC).`;
+    ? `All timed batches were checked in one ${bucketLabel} interval (IST), sorted into normal, suspected attack, or unclassified anomaly.`
+    : `Packet batches checked per ${bucketLabel} (IST), sorted into normal, suspected attack, or unclassified anomaly.`;
   const palette = chartPalette();
-  const axisTime = new Intl.DateTimeFormat(undefined, {
-    ...(Math.floor(firstTime / 86_400_000) !== Math.floor(lastTime / 86_400_000)
-      ? { month: 'short', day: 'numeric' } : {}),
+  const outcomeColors = [palette.normal, palette.threshold, palette.anomaly];
+  const axisTime = displayTimeFormat({
+    ...(displayDayIndex(firstTime) !== displayDayIndex(lastTime) ? { month: 'short', day: 'numeric' } : {}),
     hour: '2-digit', minute: '2-digit', second: bucketSeconds < 60 ? '2-digit' : undefined,
-    timeZone: 'UTC',
   });
-  timelineChart = new Chart(canvas, {
-    type: 'bar',
-    data: {
-      datasets: modeLabels.map((label, index) => ({
+  const timelineData = multiDevice
+    ? deviceSeries.flatMap((ip, deviceIndex) => modeLabels.map((label, index) => ({
+        label: `${ip} · ${label}`,
+        device: ip,
+        outcome: label,
+        stack: ip,
+        data: buckets.map((start) => ({
+          x: start + width / 2, y: perDevice[deviceIndex][1].get(start)?.[label] ?? 0, start,
+        })),
+        backgroundColor: outcomeColors[index],
+        maxBarThickness: 14,
+      })))
+    : modeLabels.map((label, index) => ({
         label,
         data: buckets.map((start) => ({ x: start + width / 2, y: counts.get(start)[label], start })),
-        backgroundColor: [palette.normal, palette.threshold, palette.anomaly][index],
+        backgroundColor: outcomeColors[index],
         maxBarThickness: 34,
-      })),
-    },
+      }));
+  timelineChart = new Chart(canvas, {
+    type: 'bar',
+    data: { datasets: timelineData },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
       interaction: { mode: 'index', intersect: false },
@@ -316,12 +425,46 @@ function drawTimeline(rows) {
         y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } },
       },
       plugins: {
-        legend: { position: 'bottom' },
+        // With per-device groups the raw dataset labels would list every
+        // device × outcome pair, so the legend stays on the three outcomes
+        // and clicking one toggles it across all selected devices.
+        legend: multiDevice ? {
+          position: 'bottom',
+          labels: {
+            generateLabels: (chart) => modeLabels.map((label, index) => {
+              const firstDataset = chart.data.datasets.findIndex((dataset) => dataset.outcome === label);
+              return {
+                text: label,
+                fillStyle: outcomeColors[index],
+                strokeStyle: outcomeColors[index],
+                pointStyle: 'rect',
+                datasetIndex: firstDataset,
+                hidden: firstDataset >= 0 && !chart.isDatasetVisible(firstDataset),
+              };
+            }),
+          },
+          onClick: (event, legendItem, legend) => {
+            const chart = legend.chart;
+            const firstDataset = chart.data.datasets.findIndex((dataset) => dataset.outcome === legendItem.text);
+            const show = firstDataset >= 0 && !chart.isDatasetVisible(firstDataset);
+            chart.data.datasets.forEach((dataset, index) => {
+              if (dataset.outcome === legendItem.text) chart.setDatasetVisibility(index, show);
+            });
+            chart.update();
+          },
+        } : { position: 'bottom' },
         tooltip: { callbacks: {
-          title: ([item]) => item ? `${errorFullTime.format(item.raw.start)} UTC · ${bucketLabel} interval` : '',
-          afterBody: ([item]) => item
-            ? `Total: ${formatNumber(Object.values(counts.get(item.raw.start)).reduce((sum, count) => sum + count, 0))} windows`
-            : '',
+          title: ([item]) => item ? `${formatTime(item.raw.start)} · ${bucketLabel} interval` : '',
+          afterBody: ([item]) => {
+            if (!item) return '';
+            if (multiDevice) {
+              const countsForDevice = perDevice.find(([address]) => address === item.dataset.device)[1].get(item.raw.start);
+              const total = countsForDevice
+                ? Object.values(countsForDevice).reduce((sum, count) => sum + count, 0) : 0;
+              return `${item.dataset.device} total: ${formatNumber(total)} batches`;
+            }
+            return `Total: ${formatNumber(Object.values(counts.get(item.raw.start)).reduce((sum, count) => sum + count, 0))} batches`;
+          },
         } },
       },
     },
@@ -332,26 +475,25 @@ function renderStatus(status) {
   const running = status.running;
   captureStatus = status;
   renderCaptureOverview(status);
-  raiseAnomalyAlerts(status.recent);
+  renderDeviceFilter(status.recent);
+  const rows = deviceFiltered(status.recent);
+  raiseAnomalyAlerts(rows);
 
-  // Live throughput: sampled from packet-counter deltas between polls.
-  sampleThroughput(status);
   document.getElementById('mon-packets').textContent = formatNumber(status.packets_captured);
   document.getElementById('mon-windows').textContent =
-    `${formatNumber(status.windows_processed)} windows emitted · ${running ? 'current capture' : 'last capture'}`;
+    `${formatNumber(status.windows_processed)} batches built · ${running ? 'current capture' : 'last capture'}`;
   document.getElementById('mon-anomalies').textContent = status.stats.window
     ? `${formatNumber(status.stats.anomalies)} of ${formatNumber(status.stats.window)}` : '—';
   document.getElementById('mon-attacks').textContent = status.stats.window
-    ? `${formatNumber(status.stats.attacks)} predicted attacks in recent live windows` : 'No processed live windows';
+    ? `${formatNumber(status.stats.attacks)} suspected attacks in recent live batches` : 'No live batches checked yet';
 
-  const rows = status.recent;
   const tbody = document.getElementById('live-body');
   fillTable(tbody, [...rows].reverse().slice(0, 12), (row) => {
     const outcome = liveErrorOutcome(row);
-    const style = outcome === 'Normal' ? 'normal' : row.predicted_category === 'BENIGN' ? 'unclassified' : 'attack';
+    const style = outcome === RESULT.normal ? 'normal' : row.predicted_category === 'BENIGN' ? 'unclassified' : 'attack';
     const processed = Date.parse(row.detected_at);
     return `<tr>
-      <td class="mono">${Number.isFinite(processed) ? escapeHtml(errorFullTime.format(processed)) : '—'}</td>
+      <td class="mono">${Number.isFinite(processed) ? escapeHtml(formatTime(processed, { zone: false })) : '—'}</td>
       <td><span class="window-outcome ${style}">${outcome}</span></td>
       <td>${categoryBadge(row.predicted_category)}</td>
     </tr>`;
@@ -360,81 +502,9 @@ function renderStatus(status) {
   liveCaptureRunning = running;
   if (modelEvidence.open) drawLive(rows, running);
   drawTimeline(rows);
-  drawThroughput(status);
   drawWindowBreakdowns(rows);
-}
-
-/* Rates are sampled in this browser while one capture is running. */
-const ppsHistory = [];
-let lastPacketSample = null;
-
-function sampleThroughput(status) {
-  const count = status.packets_captured;
-  if (!status.running || !Number.isFinite(count)) {
-    lastPacketSample = null;
-    ppsHistory.length = 0;
-    return;
-  }
-  const now = performance.now();
-  const session = `${status.interface}:${status.started_at}`;
-  const previous = lastPacketSample;
-  if (!previous || previous.session !== session || count < previous.count) {
-    ppsHistory.length = 0;
-  } else {
-    const elapsed = now - previous.time;
-    if (elapsed < 500) return;
-    const at = Date.now();
-    ppsHistory.push({ x: at, y: elapsed <= 10_000 ? (count - previous.count) * 1000 / elapsed : null });
-    while (ppsHistory.length && ppsHistory[0].x < at - 120_000) ppsHistory.shift();
-  }
-  lastPacketSample = { count, time: now, session };
-}
-
-function drawThroughput(status) {
-  const canvas = document.getElementById('throughput-chart');
-  const empty = document.getElementById('throughput-empty');
-  const latest = ppsHistory.at(-1)?.y ?? null;
-  document.getElementById('mon-pps').textContent = latest === null ? '—' : packetRate.format(latest);
-  const canDraw = status.running && ppsHistory.some((point) => point.y !== null) && Boolean(window.Chart);
-  canvas.classList.toggle('hidden', !canDraw);
-  empty.classList.toggle('hidden', canDraw);
-  empty.textContent = !status.running ? 'Start capture to see the packet rate.'
-    : !window.Chart ? 'The chart could not be loaded.' : 'Waiting for two fresh packet-counter samples.';
-  document.getElementById('throughput-note').textContent = 'Accepted packets per second sampled by this browser · Up to 2 minutes (UTC).';
-  throughputChart = destroyChart(throughputChart);
-  if (!canDraw) return;
-
-  const palette = chartPalette();
-  const sampleFrom = ppsHistory[0].x, sampleTo = ppsHistory.at(-1).x;
-  const padding = Math.max((sampleTo - sampleFrom) * 0.04, 1000);
-  throughputChart = new Chart(canvas, {
-    type: 'line',
-    data: {
-      datasets: [{
-        label: 'Accepted packets/s', data: ppsHistory,
-        borderColor: palette.series, backgroundColor: palette.series, borderWidth: 2,
-        pointRadius: ppsHistory.length === 1 ? 4 : 2, spanGaps: false,
-      }],
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false, animation: false,
-      scales: {
-        x: {
-          type: 'linear', min: sampleFrom - padding, max: sampleTo + padding,
-          ticks: { maxTicksLimit: 5, maxRotation: 0, callback: (value) => errorTime.format(value) },
-          grid: { display: false },
-        },
-        y: { beginAtZero: true },
-      },
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: {
-          title: ([item]) => item ? `${errorFullTime.format(item.raw.x)} UTC` : '',
-          label: (item) => `${packetRate.format(item.parsed.y)} accepted packets/s`,
-        } },
-      },
-    },
-  });
+  renderSimulator(status.simulator, status);
+  renderDeviceTraffic(status.traffic, running);
 }
 
 function countWindowLabels(rows, field, normalize = (value) => value) {
@@ -462,27 +532,365 @@ function renderWindowRanking(id, counts, total, color, emptyMessage) {
 
 function drawWindowBreakdowns(rows) {
   const palette = chartPalette();
-  const attacks = rows.filter((row) => liveErrorOutcome(row) === 'Suspected intrusion');
-  const flagged = rows.filter((row) => row.traffic_status === 'ANOMALY');
+  const attacks = rows.filter((row) => liveErrorOutcome(row) === RESULT.attack);
   const categories = countWindowLabels(attacks, 'predicted_category');
-  const protocols = countWindowLabels(rows, 'protocol', (value) => value.toUpperCase());
-  const sources = countWindowLabels(flagged, 'source_ip');
-  const coverage = (counts) => counts.reduce((sum, [, count]) => sum + count, 0);
 
   document.getElementById('live-categories-note').textContent =
-    `Share of ${formatNumber(attacks.length)} predicted-attack windows in the recent sample.`;
-  document.getElementById('protocol-note').textContent =
-    `First-packet protocol recorded for ${formatNumber(coverage(protocols))} of ${formatNumber(rows.length)} recent windows.`;
-  document.getElementById('talkers-note').textContent =
-    `Top 5 source IPs from first packets. Coverage: ${formatNumber(coverage(sources))} of ${formatNumber(flagged.length)} flagged windows. A window can include other devices.`;
-
+    `How the classifier split ${formatNumber(attacks.length)} suspected-attack ${attacks.length === 1 ? 'batch' : 'batches'} by attack type, in the last 60 batches.`;
   renderWindowRanking('live-categories-list', categories, attacks.length,
-    (name) => palette.categories[name] || palette.fallback, 'No predicted attacks in the recent sample.');
-  renderWindowRanking('protocol-list', protocols, rows.length,
-    (name) => ({ TCP: palette.series, UDP: palette.normal, ARP: palette.threshold }[name] || palette.fallback),
-    'No protocol labels are available for these windows.');
-  renderWindowRanking('talkers-list', sources.slice(0, 5), flagged.length, () => palette.series,
-    'No source IPs are available for flagged windows.');
+    (name) => palette.categories[name] || palette.fallback, 'No suspected attacks in the recent batches.');
+}
+
+/* ------------------------------------------------- devices in this capture
+   Counted by the server from every captured packet (status.traffic), so the
+   numbers survive a page reload. Each chart is created once and then updated
+   in place: the two-second refresh neither flickers nor closes a tooltip. */
+let simulatedNames = new Map();        // address -> name of a simulated device
+const deviceColorIndex = new Map();    // address -> palette position, stable while the page is open
+
+function deviceLabel(address) {
+  const name = simulatedNames.get(address);
+  return name ? `${name} (${address})` : address;
+}
+
+function deviceColor(address, palette) {
+  if (address === 'Other devices') return palette.fallback;
+  if (!deviceColorIndex.has(address)) deviceColorIndex.set(address, deviceColorIndex.size);
+  return palette.sources[deviceColorIndex.get(address) % palette.sources.length];
+}
+
+/* One line (or stacked area) per series over the server's time buckets. */
+function drawTrafficSeries(chart, { canvasId, emptyId, series, traffic, stacked, colorOf, labelOf }) {
+  const canvas = document.getElementById(canvasId);
+  const empty = document.getElementById(emptyId);
+  const names = Object.keys(series);
+  const hasTraffic = names.some((name) => series[name].some((value) => value > 0));
+  const canDraw = hasTraffic && Boolean(window.Chart);
+  canvas.classList.toggle('hidden', !canDraw);
+  empty.classList.toggle('hidden', canDraw);
+  empty.textContent = hasTraffic ? 'The chart could not be loaded.' : 'No packets captured in the last 5 minutes.';
+  if (!canDraw) return destroyChart(chart);
+
+  const width = traffic.bucket_seconds * 1000;
+  const starts = traffic.bucket_starts.map((seconds) => seconds * 1000);
+  const from = starts[0];
+  const to = starts[starts.length - 1] + width;
+  const datasets = names.map((name, index) => {
+    const color = colorOf(name);
+    return {
+      label: labelOf(name),
+      data: series[name].map((value, position) => ({ x: starts[position] + width / 2, y: value })),
+      borderColor: color,
+      backgroundColor: stacked ? `${color}99` : color,
+      borderWidth: 1.5,
+      pointRadius: 0,
+      pointHoverRadius: 3,
+      tension: 0,
+      fill: stacked ? (index === 0 ? 'origin' : '-1') : false,
+    };
+  });
+  if (chart) {
+    chart.data.datasets = datasets;
+    chart.options.scales.x.min = from;
+    chart.options.scales.x.max = to;
+    chart.update('none');
+    return chart;
+  }
+  return new Chart(canvas, {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: {
+          type: 'linear', min: from, max: to,
+          title: { display: true, text: 'Time (IST)' },
+          ticks: { maxTicksLimit: 6, maxRotation: 0, callback: (value) => errorTime.format(value) },
+          grid: { display: false },
+        },
+        y: { stacked, beginAtZero: true, title: { display: true, text: 'Packets per second' } },
+      },
+      plugins: {
+        legend: { position: 'bottom' },
+        tooltip: { callbacks: {
+          title: ([item]) => item ? formatTime(item.parsed.x) : '',
+          label: (item) => `${item.dataset.label}: ${packetRate.format(item.parsed.y)} packets/s`,
+        } },
+      },
+    },
+  });
+}
+
+/* Suspected-attack batches per sending device, one bar segment per attack type. */
+function drawDeviceAttacks(traffic) {
+  const canvas = document.getElementById('device-attack-chart');
+  const empty = document.getElementById('device-attack-empty');
+  const palette = chartPalette();
+  const attackers = traffic.devices.filter((device) => device.suspected_attacks > 0)
+    .sort((left, right) => right.suspected_attacks - left.suspected_attacks || left.address.localeCompare(right.address));
+  const total = attackers.reduce((sum, device) => sum + device.suspected_attacks, 0);
+  const shown = attackers.slice(0, 8);
+  document.getElementById('device-attack-badge').textContent = total
+    ? `${formatNumber(total)} suspected-attack ${total === 1 ? 'batch' : 'batches'} · ${attackers.length} ${attackers.length === 1 ? 'device' : 'devices'}`
+    : 'This capture';
+  const canDraw = shown.length > 0 && Boolean(window.Chart);
+  canvas.classList.toggle('hidden', !canDraw);
+  empty.classList.toggle('hidden', canDraw);
+  empty.textContent = shown.length ? 'The chart could not be loaded.' : 'No suspected attacks in this capture.';
+  if (!canDraw) {
+    deviceAttackChart = destroyChart(deviceAttackChart);
+    return;
+  }
+  const types = [...new Set(shown.flatMap((device) => Object.keys(device.attack_types)))].sort();
+  const data = {
+    labels: shown.map((device) => deviceLabel(device.address)),
+    datasets: types.map((type) => ({
+      label: type,
+      data: shown.map((device) => device.attack_types[type] || 0),
+      backgroundColor: palette.categories[type] || palette.fallback,
+      maxBarThickness: 22,
+    })),
+  };
+  if (deviceAttackChart) {
+    deviceAttackChart.data = data;
+    deviceAttackChart.update('none');
+    return;
+  }
+  deviceAttackChart = new Chart(canvas, {
+    type: 'bar',
+    data,
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false,
+      scales: {
+        x: { stacked: true, beginAtZero: true, ticks: { precision: 0 },
+             title: { display: true, text: 'Suspected-attack batches' } },
+        y: { stacked: true, grid: { display: false } },
+      },
+      plugins: {
+        legend: { position: 'bottom' },
+        tooltip: { callbacks: {
+          label: (item) => `${item.dataset.label}: ${formatNumber(item.parsed.x)} ${item.parsed.x === 1 ? 'batch' : 'batches'}`,
+        } },
+      },
+    },
+  });
+}
+
+/* The device's packets per second over the last minute, as a small inline drawing. */
+function deviceTrend(values, color) {
+  if (!Array.isArray(values) || !values.length) return '';
+  const width = 132;
+  const height = 30;
+  const peak = Math.max(...values);
+  const top = Math.max(1, peak);
+  const step = width / Math.max(1, values.length - 1);
+  const points = values.map((value, index) =>
+    `${(index * step).toFixed(1)},${(height - 2 - (value / top) * (height - 4)).toFixed(1)}`).join(' ');
+  return `<svg class="device-trend" viewBox="0 0 ${width} ${height}" role="img"
+               aria-label="Packets per second over the last minute, peak ${packetRate.format(peak)}">
+    <polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.5"/></svg>`;
+}
+
+function deviceResult(device) {
+  if (device.last_result === 'attack') {
+    return `<span class="badge alarm">${RESULT.attack}${device.last_attack_type ? ` · ${escapeHtml(device.last_attack_type)}` : ''}</span>`;
+  }
+  if (device.last_result === 'review') return `<span class="badge warn">${RESULT.review}</span>`;
+  if (device.last_result === 'normal') return `<span class="badge ok">${RESULT.normal}</span>`;
+  return '<span class="badge muted">No batch checked yet</span>';
+}
+
+function renderDeviceCards(traffic, running, simulated) {
+  const palette = chartPalette();
+  const local = traffic.devices.filter((device) => device.local);
+  const internet = traffic.devices.length - local.length;
+  document.getElementById('device-cards-badge').textContent = traffic.devices.length
+    ? `${local.length} local ${local.length === 1 ? 'device' : 'devices'}`
+      + (internet ? ` · ${internet} internet ${internet === 1 ? 'host' : 'hosts'}` : '')
+    : 'No devices yet';
+  const empty = document.getElementById('device-cards-empty');
+  empty.classList.toggle('hidden', local.length > 0);
+  empty.textContent = running ? 'Waiting for the first packets from a local device…'
+    : 'Start a capture to see the devices on the network.';
+  const shown = local.filter((device) => Array.isArray(device.trend));
+  const hidden = local.length - shown.length;
+  document.getElementById('device-cards').innerHTML = shown.map((device) => {
+    const details = simulated.get(device.address);
+    const color = deviceColor(device.address, palette);
+    const counts = [
+      ['Packets sent', device.packets],
+      ['Batches checked', device.batches],
+      ['Suspected attacks', device.suspected_attacks],
+      ['Unclassified anomalies', device.needs_review],
+      ['Times targeted', device.targeted],
+    ];
+    return `<article class="device-card" style="--device-color:${color}">
+      <header>
+        <span class="dot${device.active ? ' live' : ''}" title="${device.active ? 'Sent a packet in the last 10 seconds' : 'Quiet for more than 10 seconds'}"></span>
+        <strong>${escapeHtml(details ? details.name : device.address)}</strong>
+        ${details ? `<span class="mono">${escapeHtml(device.address)}</span>` : ''}
+      </header>
+      ${details ? `<p class="device-role">${escapeHtml(details.role)} · simulated</p>` : ''}
+      ${deviceTrend(device.trend, color)}
+      <dl>${counts.map(([label, value]) => `<div><dt>${label}</dt><dd>${formatNumber(value)}</dd></div>`).join('')}</dl>
+      <footer>${deviceResult(device)}<span>Last packet ${escapeHtml(formatClock(device.last_seen * 1000))}</span></footer>
+    </article>`;
+  }).join('') + (hidden > 0 ? `<p class="live-error-note">${hidden} more local ${hidden === 1 ? 'device is' : 'devices are'} not shown.</p>` : '');
+}
+
+function renderDeviceTraffic(traffic, running) {
+  if (!traffic) return;
+  const palette = chartPalette();
+  // Register colours in a stable order (local devices first, by first appearance).
+  traffic.devices.forEach((device) => deviceColor(device.address, palette));
+
+  const byDevice = traffic.packets_per_second_by_device;
+  const complete = traffic.bucket_starts.length - 2;      // the newest bucket is still filling
+  const rate = Object.values(byDevice).reduce((sum, values) => sum + (values[complete] || 0), 0);
+  document.getElementById('mon-pps').textContent = running ? packetRate.format(rate) : '—';
+  const named = Object.keys(byDevice).filter((name) => name !== 'Other devices').length;
+  document.getElementById('device-rate-badge').textContent = named
+    ? `Last 5 minutes · ${named} ${named === 1 ? 'device' : 'devices'}` : 'Last 5 minutes';
+
+  deviceRateChart = drawTrafficSeries(deviceRateChart, {
+    canvasId: 'device-rate-chart', emptyId: 'device-rate-empty', series: byDevice, traffic, stacked: false,
+    colorOf: (name) => deviceColor(name, palette), labelOf: deviceLabel,
+  });
+  const protocolColors = { TCP: palette.sources[0], UDP: palette.sources[1], ICMP: palette.sources[3],
+                           ARP: palette.sources[4], Other: palette.fallback };
+  protocolMixChart = drawTrafficSeries(protocolMixChart, {
+    canvasId: 'protocol-mix-chart', emptyId: 'protocol-mix-empty',
+    series: traffic.packets_per_second_by_protocol, traffic, stacked: true,
+    colorOf: (name) => protocolColors[name] || palette.fallback, labelOf: (name) => name,
+  });
+  drawDeviceAttacks(traffic);
+  renderDeviceCards(traffic, running, simulatedDevices);
+}
+
+/* ------------------------------------------- simulated devices (test environment)
+   Shown only when the server enables the simulator (IIOT_SIMULATOR_ENABLED). */
+let simulatedDevices = new Map();      // address -> { name, role, description }
+let simulatorPending = false;
+let simulatorControlsKey = null;
+
+function renderSimulator(simulator, status) {
+  const panel = document.getElementById('simulator-panel');
+  const enabled = Boolean(simulator && simulator.enabled);
+  panel.classList.toggle('hidden', !enabled);
+  if (!enabled) {
+    simulatedDevices = new Map();
+    simulatedNames = new Map();
+    return;
+  }
+  simulatedDevices = new Map(simulator.devices.map((device) => [device.address, device]));
+  simulatedNames = new Map(simulator.devices.map((device) => [device.address, device.name]));
+
+  const state = document.getElementById('simulator-state');
+  state.textContent = simulator.running ? 'Running' : 'Stopped';
+  state.className = `badge ${simulator.running ? 'ok' : 'muted'}`;
+  const start = document.getElementById('simulator-start');
+  const stop = document.getElementById('simulator-stop');
+  start.classList.toggle('hidden', simulator.running);
+  stop.classList.toggle('hidden', !simulator.running);
+  start.disabled = simulatorPending;
+  stop.disabled = simulatorPending;
+
+  // Build the attacker/target pickers and the attack buttons once; rebuilding
+  // them on every poll would reset what the operator selected.
+  const key = JSON.stringify([simulator.devices.map((device) => device.address), simulator.attacks.map((attack) => attack.kind)]);
+  if (key !== simulatorControlsKey) {
+    simulatorControlsKey = key;
+    const option = (device, chosen) =>
+      `<option value="${escapeHtml(device.address)}"${chosen ? ' selected' : ''}>${escapeHtml(device.name)} · ${escapeHtml(device.address)}</option>`;
+    document.getElementById('simulator-source').innerHTML = simulator.devices
+      .filter((device) => device.role !== 'Gateway').map((device) => option(device, device.role === 'Attacker')).join('');
+    document.getElementById('simulator-target').innerHTML = simulator.devices
+      .filter((device) => device.role !== 'Attacker').map((device) => option(device, device.role === 'Gateway')).join('');
+    document.getElementById('simulator-attacks').innerHTML = simulator.attacks.map((attack) =>
+      `<button class="btn small secondary" type="button" data-kind="${escapeHtml(attack.kind)}"
+               title="${escapeHtml(attack.description)}">${escapeHtml(attack.label)}</button>`).join('');
+  }
+  const attacking = Boolean(simulator.attack);
+  document.querySelectorAll('#simulator-attacks button').forEach((button) => {
+    button.disabled = simulatorPending || !simulator.running || attacking;
+  });
+  document.getElementById('simulator-source').disabled = !simulator.running || attacking;
+  document.getElementById('simulator-target').disabled = !simulator.running || attacking;
+  const stopAttack = document.getElementById('simulator-attack-stop');
+  stopAttack.classList.toggle('hidden', !attacking);
+  stopAttack.disabled = simulatorPending;
+
+  const capturing = status.running && status.origin === 'simulated';
+  const lines = [];
+  if (attacking) {
+    const attack = simulator.attack;
+    lines.push(`${attack.label} running from ${deviceLabel(attack.source)} against ${deviceLabel(attack.target)} · ends in ${attack.seconds_left} s. `
+      + `The simulator describes this traffic as ${attack.resembles}-like; what the model makes of it is in the charts below.`);
+  } else if (simulator.running) {
+    lines.push(capturing ? 'The simulated devices are being captured.'
+      : 'The devices are sending traffic. Choose the loopback interface above and start capture to see them.');
+  }
+  if (simulator.errors.length) lines.push(`Simulator problem: ${simulator.errors[simulator.errors.length - 1]}`);
+  document.getElementById('simulator-note').textContent = lines.join(' ');
+}
+
+async function simulatorCommand(path, body = {}) {
+  simulatorPending = true;
+  try {
+    await api(`/api/simulator/${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (path === 'start') selectLoopbackWhenIdle();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    simulatorPending = false;
+    await refresh();
+  }
+}
+
+document.getElementById('simulator-start').addEventListener('click', () => simulatorCommand('start'));
+document.getElementById('simulator-stop').addEventListener('click', () => simulatorCommand('stop'));
+document.getElementById('simulator-attack-stop').addEventListener('click', () => simulatorCommand('attack/stop'));
+document.getElementById('simulator-attacks').addEventListener('click', ({ target }) => {
+  const button = target.closest('button[data-kind]');
+  if (!button) return;
+  simulatorCommand('attack', {
+    kind: button.dataset.kind,
+    source: document.getElementById('simulator-source').value,
+    target: document.getElementById('simulator-target').value,
+  });
+});
+
+/* ------------------------------------------------------- interface picker
+   The server lists the interfaces it can capture on, with the names a person
+   recognises ("Wi-Fi"), so nobody has to type a device path. */
+let interfaceOptions = [];
+
+async function loadInterfaces() {
+  const select = document.getElementById('interface');
+  try {
+    const data = await api('/api/monitoring/interfaces');
+    interfaceOptions = data.interfaces;
+    const wanted = (data.configured || '').toLowerCase();
+    select.innerHTML = '<option value="">Choose an interface</option>' + interfaceOptions.map((item) => {
+      const details = [item.address || 'no address', item.loopback ? 'test environment' : null].filter(Boolean).join(' · ');
+      const configured = wanted && [item.id, item.name, item.description].some((value) => value.toLowerCase() === wanted);
+      return `<option value="${escapeHtml(item.id)}" title="${escapeHtml(item.description)}"${configured ? ' selected' : ''}>`
+        + `${escapeHtml(item.name)} · ${escapeHtml(details)}</option>`;
+    }).join('');
+  } catch (error) {
+    select.innerHTML = '<option value="">Interfaces unavailable</option>';
+    showCaptureMessage(`Could not list the network interfaces. ${error.message}`, 'warn');
+  }
+  if (captureStatus && captureStatus.running && captureStatus.interface_id) select.value = captureStatus.interface_id;
+}
+
+function selectLoopbackWhenIdle() {
+  const select = document.getElementById('interface');
+  const loopback = interfaceOptions.find((item) => item.loopback);
+  if (loopback && !select.value && !(captureStatus && captureStatus.running)) select.value = loopback.id;
 }
 
 async function refresh() {
@@ -498,7 +906,7 @@ async function refresh() {
     badge.className = 'badge warn';
     document.getElementById('capture-context').textContent = 'Showing the last available capture metrics.';
     document.getElementById('live-error-window').textContent = 'Refresh failed';
-    document.getElementById('throughput-note').textContent = 'Capture status could not be refreshed. Any plotted samples are from the last successful poll.';
+    document.getElementById('device-rate-badge').textContent = 'Refresh failed · last loaded data';
     document.getElementById('mon-pps').textContent = '—';
   }
 }
@@ -507,12 +915,10 @@ async function detectAuthorization() {
   try {
     const health = await api('/api/health');
     captureAuthorized = health.capture_authorized;
-    const input = document.getElementById('interface');
-    if (health.capture_interface && !input.value) input.value = health.capture_interface;
     if (!captureAuthorized) {
       showCaptureMessage('Live capture is disabled on this server.', 'warn');
     } else if (!health.models_available) {
-      showCaptureMessage('The model bundle is unavailable. Load it to classify captured windows.', 'warn');
+      showCaptureMessage('The model bundle is unavailable. Load it to classify captured batches.', 'warn');
     }
   } catch (error) {
     showCaptureMessage('Could not check capture authorization.', 'warn');
@@ -525,7 +931,7 @@ async function sendCaptureCommand(action) {
   const starting = action === 'start';
   const interfaceName = input.value.trim();
   if (starting && !interfaceName) {
-    showCaptureMessage('Enter a network interface to start capture.');
+    showCaptureMessage('Choose a network interface to start capture.');
     input.focus();
     return;
   }
@@ -556,7 +962,14 @@ document.getElementById('stop-btn').addEventListener('click', () => sendCaptureC
 document.getElementById('refresh-btn').addEventListener('click', refresh);
 
 detectAuthorization();
+loadInterfaces();
 refresh();
 timer = setInterval(refresh, 2000);
+document.addEventListener('themechange', () => {
+  // Axis and grid colours come from the theme, so these charts are rebuilt rather than updated.
+  deviceRateChart = destroyChart(deviceRateChart);
+  protocolMixChart = destroyChart(protocolMixChart);
+  deviceAttackChart = destroyChart(deviceAttackChart);
+});
 document.addEventListener('themechange', refresh);
 window.addEventListener('beforeunload', () => clearInterval(timer));

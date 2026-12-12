@@ -1,0 +1,434 @@
+{
+  "run_id": "final-02",
+  "evaluation_partition": "test",
+  "test_rows": 835884,
+  "source_predictions": "results/predictions/test_predictions.csv",
+  "rescored_utc": "2026-12-11T12:06:43.216439+00:00",
+  "decision_rule": "two_stage",
+  "threshold": {
+    "value": 0.11835722028838791,
+    "objective": "f1",
+    "calibration_partition": "validation"
+  },
+  "stored_file_check": {
+    "rows": 835884,
+    "written_under": "ann_on_every_row",
+    "agreement": {
+      "ae_status": 1.0,
+      "ann_on_every_row": 1.0,
+      "two_stage": 0.6145003373673859
+    },
+    "stored_threshold": 0.5660131531706398
+  },
+  "rules": {
+    "two_stage": {
+      "description": "The autoencoder decides normal or anomaly; only anomalies are named by the ANN.",
+      "binary": {
+        "accuracy": 0.9875305664422336,
+        "macro_precision": 0.865009853944647,
+        "macro_recall": 0.9768274461019999,
+        "macro_f1": 0.9128210353126457,
+        "weighted_f1": 0.9883580880483763,
+        "classes": [
+          "BENIGN",
+          "ATTACK"
+        ],
+        "confusion_matrix": [
+          [
+            25831,
+            926
+          ],
+          [
+            9497,
+            799630
+          ]
+        ],
+        "class_wise": [
+          {
+            "category": "BENIGN",
+            "precision": 0.7311764039855072,
+            "recall": 0.9653922338079755,
+            "f1": 0.8321172585970846,
+            "support": 26757
+          },
+          {
+            "category": "ATTACK",
+            "precision": 0.9988433039037868,
+            "recall": 0.9882626583960243,
+            "f1": 0.9935248120282067,
+            "support": 809127
+          }
+        ],
+        "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns.",
+        "false_positive_rate": 0.03460776619202452,
+        "false_negative_rate": 0.011737341603975642
+      },
+      "multiclass": {
+        "accuracy": 0.9807006713850247,
+        "macro_precision": 0.7562454597772912,
+        "macro_recall": 0.6768319984209812,
+        "macro_f1": 0.700201639704307,
+        "weighted_f1": 0.9797588120089856,
+        "classes": [
+          "BENIGN",
+          "RECON",
+          "DOS",
+          "DDOS",
+          "MITM",
+          "MALWARE",
+          "WEB",
+          "BRUTEFORCE"
+        ],
+        "confusion_matrix": [
+          [
+            25831,
+            364,
+            0,
+            0,
+            494,
+            1,
+            41,
+            26
+          ],
+          [
+            3567,
+            4566,
+            12,
+            21,
+            244,
+            6,
+            155,
+            30
+          ],
+          [
+            4,
+            177,
+            173945,
+            915,
+            3,
+            59,
+            0,
+            0
+          ],
+          [
+            2,
+            294,
+            2573,
+            551706,
+            7,
+            205,
+            0,
+            0
+          ],
+          [
+            5374,
+            381,
+            0,
+            0,
+            5927,
+            0,
+            196,
+            23
+          ],
+          [
+            1,
+            121,
+            17,
+            109,
+            2,
+            57580,
+            0,
+            0
+          ],
+          [
+            358,
+            57,
+            0,
+            0,
+            50,
+            0,
+            129,
+            3
+          ],
+          [
+            191,
+            31,
+            0,
+            0,
+            13,
+            0,
+            5,
+            68
+          ]
+        ],
+        "class_wise": [
+          {
+            "category": "BENIGN",
+            "precision": 0.7311764039855072,
+            "recall": 0.9653922338079755,
+            "f1": 0.8321172585970846,
+            "support": 26757
+          },
+          {
+            "category": "RECON",
+            "precision": 0.7621432148222334,
+            "recall": 0.5308685036623648,
+            "f1": 0.6258223684210527,
+            "support": 8601
+          },
+          {
+            "category": "DOS",
+            "precision": 0.9852617150107337,
+            "recall": 0.9933867495131437,
+            "f1": 0.9893075501208588,
+            "support": 175103
+          },
+          {
+            "category": "DDOS",
+            "precision": 0.9981094561565695,
+            "recall": 0.9944465173120495,
+            "f1": 0.9962746199227476,
+            "support": 554787
+          },
+          {
+            "category": "MITM",
+            "precision": 0.8793768545994065,
+            "recall": 0.49802537601882196,
+            "f1": 0.6359100906603723,
+            "support": 11901
+          },
+          {
+            "category": "MALWARE",
+            "precision": 0.9953155520215726,
+            "recall": 0.9956769842642227,
+            "f1": 0.9954962353368315,
+            "support": 57830
+          },
+          {
+            "category": "WEB",
+            "precision": 0.24524714828897337,
+            "recall": 0.21608040201005024,
+            "f1": 0.22974176313446126,
+            "support": 597
+          },
+          {
+            "category": "BRUTEFORCE",
+            "precision": 0.4533333333333333,
+            "recall": 0.22077922077922077,
+            "f1": 0.29694323144104806,
+            "support": 308
+          }
+        ],
+        "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns."
+      }
+    },
+    "ann_on_every_row": {
+      "description": "The ANN names every row; the autoencoder is advisory.",
+      "binary": {
+        "accuracy": 0.9924738360825186,
+        "macro_precision": 0.9337723322413213,
+        "macro_recall": 0.946784792435228,
+        "macro_f1": 0.9401750299530232,
+        "weighted_f1": 0.9925294447058806,
+        "classes": [
+          "BENIGN",
+          "ATTACK"
+        ],
+        "confusion_matrix": [
+          [
+            24027,
+            2730
+          ],
+          [
+            3561,
+            805566
+          ]
+        ],
+        "class_wise": [
+          {
+            "category": "BENIGN",
+            "precision": 0.8709221400608961,
+            "recall": 0.8979706245094742,
+            "f1": 0.8842395804581838,
+            "support": 26757
+          },
+          {
+            "category": "ATTACK",
+            "precision": 0.9966225244217465,
+            "recall": 0.9955989603609816,
+            "f1": 0.9961104794478625,
+            "support": 809127
+          }
+        ],
+        "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns.",
+        "false_positive_rate": 0.10202937549052585,
+        "false_negative_rate": 0.004401039639018349
+      },
+      "multiclass": {
+        "accuracy": 0.9834689980906441,
+        "macro_precision": 0.722337053775337,
+        "macro_recall": 0.7411913466261302,
+        "macro_f1": 0.7287766987312694,
+        "weighted_f1": 0.9836604179485776,
+        "classes": [
+          "BENIGN",
+          "RECON",
+          "DOS",
+          "DDOS",
+          "MITM",
+          "MALWARE",
+          "WEB",
+          "BRUTEFORCE"
+        ],
+        "confusion_matrix": [
+          [
+            24027,
+            1103,
+            0,
+            0,
+            1399,
+            1,
+            166,
+            61
+          ],
+          [
+            1429,
+            6137,
+            12,
+            21,
+            609,
+            6,
+            299,
+            88
+          ],
+          [
+            3,
+            177,
+            173945,
+            915,
+            4,
+            59,
+            0,
+            0
+          ],
+          [
+            2,
+            294,
+            2573,
+            551706,
+            7,
+            205,
+            0,
+            0
+          ],
+          [
+            2004,
+            1032,
+            0,
+            0,
+            8384,
+            0,
+            403,
+            78
+          ],
+          [
+            1,
+            121,
+            17,
+            109,
+            2,
+            57580,
+            0,
+            0
+          ],
+          [
+            85,
+            168,
+            0,
+            0,
+            144,
+            0,
+            192,
+            8
+          ],
+          [
+            37,
+            105,
+            0,
+            0,
+            60,
+            0,
+            11,
+            95
+          ]
+        ],
+        "class_wise": [
+          {
+            "category": "BENIGN",
+            "precision": 0.8709221400608961,
+            "recall": 0.8979706245094742,
+            "f1": 0.8842395804581838,
+            "support": 26757
+          },
+          {
+            "category": "RECON",
+            "precision": 0.6716646601729233,
+            "recall": 0.7135216835251715,
+            "f1": 0.6919607622054347,
+            "support": 8601
+          },
+          {
+            "category": "DOS",
+            "precision": 0.9852617150107337,
+            "recall": 0.9933867495131437,
+            "f1": 0.9893075501208588,
+            "support": 175103
+          },
+          {
+            "category": "DDOS",
+            "precision": 0.9981094561565695,
+            "recall": 0.9944465173120495,
+            "f1": 0.9962746199227476,
+            "support": 554787
+          },
+          {
+            "category": "MITM",
+            "precision": 0.7902724102177396,
+            "recall": 0.7044786152424166,
+            "f1": 0.7449133718347402,
+            "support": 11901
+          },
+          {
+            "category": "MALWARE",
+            "precision": 0.9953155520215726,
+            "recall": 0.9956769842642227,
+            "f1": 0.9954962353368315,
+            "support": 57830
+          },
+          {
+            "category": "WEB",
+            "precision": 0.1792717086834734,
+            "recall": 0.32160804020100503,
+            "f1": 0.2302158273381295,
+            "support": 597
+          },
+          {
+            "category": "BRUTEFORCE",
+            "precision": 0.2878787878787879,
+            "recall": 0.30844155844155846,
+            "f1": 0.29780564263322884,
+            "support": 308
+          }
+        ],
+        "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns."
+      }
+    },
+    "effect_of_the_autoencoder_decision": {
+      "benign_rows_called_anomalous": 4304,
+      "attack_rows_called_normal": 8820,
+      "attack_detections_lost": 5936,
+      "benign_false_alarms_avoided": 1804
+    }
+  },
+  "note": "Both rules use the same frozen models and the same held-out rows. The reconstruction errors and ANN probabilities come from the stored predictions; only the decision differs."
+}

@@ -26,6 +26,33 @@ class DetectionService:
         self._load_error = None
         self._attempted = predictor is not None
         self._lock = threading.Lock()
+        # Dashboard queries are cached until the stored data changes, so many
+        # open dashboards polling every second share one result.
+        self._cache = {}
+        self._cache_fingerprint = None
+        self._cache_lock = threading.Lock()
+
+    # ------------------------------------------------------------------- cache
+    def cached(self, key, compute, max_entries=64):
+        """Return a stored query result while the database is unchanged.
+
+        The fingerprint (newest detection id, newest batch id, batch count) is
+        read in well under a millisecond and changes on every insert or batch
+        deletion by any writer, so results are never stale. Callers must treat
+        the returned value as read-only.
+        """
+        fingerprint = db.data_fingerprint(self.settings.database_path)
+        with self._cache_lock:
+            if fingerprint != self._cache_fingerprint:
+                self._cache.clear()
+                self._cache_fingerprint = fingerprint
+            elif key in self._cache:
+                return self._cache[key]
+        value = compute()
+        with self._cache_lock:
+            if self._cache_fingerprint == fingerprint and len(self._cache) < max_entries:
+                self._cache[key] = value
+        return value
 
     # ------------------------------------------------------------------ models
     def load(self):
@@ -39,7 +66,9 @@ class DetectionService:
             try:
                 from backend.detection.predictor import Predictor
 
-                self._predictor = Predictor.from_directory(self.settings.model_directory)
+                self._predictor = Predictor.from_directory(
+                    self.settings.model_directory,
+                    batch_size=getattr(self.settings, "inference_batch_size", 256))
                 self._load_error = None
             except Exception as error:  # surface the real cause to the UI
                 self._load_error = f"{type(error).__name__}: {error}"
@@ -71,45 +100,61 @@ class DetectionService:
             "features": len(predictor.preprocessor.names),
             "classes": list(predictor.classes),
             "threshold": predictor.threshold,
+            # Calibrated alert threshold on 1 - P(BENIGN); None for bundles without one.
+            "attack_threshold": getattr(predictor, "attack_threshold", None),
             "model_directory": str(self.settings.model_directory),
         }
 
     # -------------------------------------------------------------- prediction
-    def predict_frame(self, frame, user_id, mode, filename=None):
+    def predict_frame(self, frame, user_id, mode, filename=None, keep_detections=None, origin=None):
         """Predict every row, persist the batch and return a summary.
 
         Large uploads are pushed through the predictor in chunks so memory use
-        stays bounded on the target laptop.
+        stays bounded on the target laptop. `keep_detections` limits how many
+        per-row results are kept for the response (None keeps all of them); the
+        counters always cover every row and every row is stored in SQLite.
         """
         predictor = self.load()
         if not isinstance(frame, pd.DataFrame) or frame.empty:
             raise ValueError("The uploaded data contains no rows.")
+        # Validate the whole file before anything is stored, so a bad value in a
+        # late row cannot leave a half-written batch behind, and the reported row
+        # position refers to the file rather than to one chunk.
+        predictor.preprocessor.transform(frame)
 
         started = perf_counter()
-        batch_id = db.create_batch(self.settings.database_path, user_id, mode, filename)
-        results = []
+        batch_id = db.create_batch(self.settings.database_path, user_id, mode, filename,
+                                   origin=origin)
+        kept, totals = [], Summary()
         chunk_size = predictor.batch_size
-
-        for start in range(0, len(frame), chunk_size):
-            chunk = frame.iloc[start:start + chunk_size].copy()
-            # A stable record number for the response; ignore any provided one.
-            if "record_id" in chunk.columns:
-                chunk = chunk.drop(columns=["record_id"])
-            chunk.insert(0, "record_id", range(start, start + len(chunk)))
-            predicted = predictor.predict_batch(chunk)
-            if mode == "live":
-                self._attach_live_metadata(predicted, chunk)
-            results.extend(predicted)
-            db.insert_detections(self.settings.database_path, batch_id, predicted)
+        try:
+            for start in range(0, len(frame), chunk_size):
+                chunk = frame.iloc[start:start + chunk_size].copy()
+                # A stable record number for the response; ignore any provided one.
+                if "record_id" in chunk.columns:
+                    chunk = chunk.drop(columns=["record_id"])
+                chunk.insert(0, "record_id", range(start, start + len(chunk)))
+                predicted = predictor.predict_batch(chunk)
+                if mode == "live":
+                    self._attach_live_metadata(predicted, chunk)
+                db.insert_detections(self.settings.database_path, batch_id, predicted)
+                totals.add(predicted)
+                if keep_detections is None:
+                    kept.extend(predicted)
+                elif len(kept) < keep_detections:
+                    kept.extend(predicted[:keep_detections - len(kept)])
+        except Exception:
+            db.delete_batch(self.settings.database_path, batch_id)
+            raise
 
         duration_ms = (perf_counter() - started) * 1000
-        db.update_batch(self.settings.database_path, batch_id, len(results), duration_ms)
+        db.update_batch(self.settings.database_path, batch_id, totals.rows, duration_ms)
         return {
             "batch_id": batch_id,
-            "rows": len(results),
+            "rows": totals.rows,
             "duration_ms": round(duration_ms, 1),
-            **summarise(results),
-            "detections": results,
+            **totals.as_dict(),
+            "detections": kept,
         }
 
     @staticmethod
@@ -120,8 +165,9 @@ class DetectionService:
                 if column not in result and column in row and pd.notna(row[column]):
                     result[column] = row[column]
 
-    def predict_records(self, records, user_id, mode="live", filename=None):
-        return self.predict_frame(pd.DataFrame(records), user_id, mode, filename)
+    def predict_records(self, records, user_id, mode="live", filename=None, origin=None):
+        """Predict captured windows. `origin` records where a live batch came from."""
+        return self.predict_frame(pd.DataFrame(records), user_id, mode, filename, origin=origin)
 
     # -------------------------------------------------------------- evaluation
     def evaluation(self):
@@ -154,18 +200,34 @@ class DetectionService:
         }
 
 
-def summarise(results):
-    """Counters shared by the upload response and the dashboard."""
-    categories = {}
-    for result in results:
-        categories[result["predicted_category"]] = categories.get(result["predicted_category"], 0) + 1
-    anomalies = sum(result["traffic_status"] == "ANOMALY" for result in results)
-    attacks = sum(result["traffic_status"] == "ANOMALY"
-                  and result["predicted_category"] != "BENIGN" for result in results)
-    return {
-        "normal": len(results) - anomalies,
-        "anomalies": anomalies,
-        "attacks": attacks,
-        "category_counts": dict(sorted(categories.items(), key=lambda item: -item[1])),
-    }
+class Summary:
+    """Running counters shared by the upload response and the dashboard."""
 
+    def __init__(self):
+        self.rows = 0
+        self.anomalies = 0
+        self.attacks = 0
+        self.categories = {}
+
+    def add(self, results):
+        for result in results:
+            category = result["predicted_category"]
+            anomaly = result["traffic_status"] == "ANOMALY"
+            self.rows += 1
+            self.anomalies += anomaly
+            self.attacks += anomaly and category != "BENIGN"
+            self.categories[category] = self.categories.get(category, 0) + 1
+        return self
+
+    def as_dict(self):
+        return {
+            "normal": self.rows - self.anomalies,
+            "anomalies": self.anomalies,
+            "attacks": self.attacks,
+            "category_counts": dict(sorted(self.categories.items(), key=lambda item: -item[1])),
+        }
+
+
+def summarise(results):
+    """Counters for a list of results (kept for callers that hold every row)."""
+    return Summary().add(results).as_dict()

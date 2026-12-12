@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard · IIoT Intrusion Detection</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.dataset.sidebar = localStorage.getItem('iiot-sidebar') === 'collapsed' ? 'collapsed' : 'open'</script>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
@@ -18,99 +18,153 @@
       <div id="alert-box" class="hidden"></div>
       <div id="anomaly-alert" class="alert alarm hidden" role="alert"></div>
 
-      <section class="grid grid-4">
-        <div class="card stat total">
-          <div class="label">Analyzed records</div>
-          <div class="value" id="stat-total">—</div>
-          <div class="hint" id="stat-batches">—</div>
+      <div class="status-strip" aria-label="System status">
+        <div class="status-items">
+          <span class="status-item"><span class="status-label">Model</span><span id="model-status">—</span></span>
+          <span class="status-item"><span class="status-label">Capture</span><span id="monitor-status">—</span></span>
+          <span class="status-item"><span class="status-label">Last record</span><span id="last-inference" class="status-value">—</span></span>
         </div>
-        <div class="card stat normal">
-          <div class="label">Predicted attacks</div>
-          <div class="value" id="stat-attacks">—</div>
-          <div class="hint">ANN assigned an attack category</div>
+        <div class="status-strip-meta">
+          <span class="status-caveat" title="A loaded model says nothing about the network. These states report the detection system, not network safety.">System state only · not network safety</span>
+          <a class="status-action" href="/monitoring">Open monitoring →</a>
         </div>
-        <div class="card stat anomaly">
-          <div class="label">Unclassified anomalies</div>
-          <div class="value" id="stat-unclassified">—</div>
-          <div class="hint">Autoencoder flagged · ANN predicted BENIGN</div>
+      </div>
+
+      <section aria-labelledby="overview-title">
+        <div class="scope-bar">
+          <div>
+            <h2 id="overview-title">Overview</h2>
+            <p class="scope-summary" id="scope-summary" role="status">Loading results…</p>
+          </div>
+          <div class="scope-controls" id="scope-controls">
+            <div class="segmented" role="group" aria-label="Data source">
+              <button type="button" data-scope="source" data-value="all" aria-pressed="true">All sources <span></span></button>
+              <button type="button" data-scope="source" data-value="csv" aria-pressed="false">CSV upload <span></span></button>
+              <button type="button" data-scope="source" data-value="live" aria-pressed="false">Live capture <span></span></button>
+              <button type="button" data-scope="source" data-value="simulated" aria-pressed="false">Simulated <span></span></button>
+            </div>
+            <div class="segmented" role="group" aria-label="Time period">
+              <button type="button" data-scope="range" data-value="1h" aria-pressed="false">Last hour</button>
+              <button type="button" data-scope="range" data-value="24h" aria-pressed="false">Last 24 hours</button>
+              <button type="button" data-scope="range" data-value="all" aria-pressed="true">All time</button>
+            </div>
+          </div>
         </div>
-        <div class="card stat attack">
-          <div class="label">Anomaly rate</div>
-          <div class="value" id="stat-anomaly-rate">—</div>
-          <div class="hint" id="stat-anomaly-detail">Share of analyzed records flagged</div>
+
+        <div class="kpi-grid" id="kpi-grid" aria-busy="true">
+          <article class="card kpi" title="Distinct local-network addresses in the analyzed traffic.">
+            <header><h3>Devices observed</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg></span></header>
+            <p class="kpi-value" id="kpi-devices">—</p>
+            <p class="kpi-sub" id="kpi-devices-sub">Loading…</p>
+          </article>
+          <article class="card kpi" title="Feature records checked by the models.">
+            <header><h3>Records analyzed</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></span></header>
+            <p class="kpi-value" id="kpi-records">—</p>
+            <p class="kpi-sub" id="kpi-records-sub">Loading…</p>
+          </article>
+          <article class="card kpi kpi-attack" id="kpi-events-card" title="Attack records grouped by device, attack type and time.">
+            <header><h3>Detected attack events</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span></header>
+            <p class="kpi-value" id="kpi-events">—</p>
+            <p class="kpi-sub" id="kpi-events-sub">Loading…</p>
+          </article>
+          <article class="card kpi kpi-warn" id="kpi-unclassified-card" title="Flagged anomalies the classifier could not match to an attack type.">
+            <header><h3>Unclassified anomalies</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></header>
+            <p class="kpi-value" id="kpi-unclassified">—</p>
+            <p class="kpi-sub" id="kpi-unclassified-sub">Loading…</p>
+          </article>
+          <article class="card kpi kpi-attack" id="kpi-affected-card" title="Local-network addresses in flagged records — not confirmed compromised devices.">
+            <header><h3>Affected devices</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="6" height="12" rx="1.5"/><rect x="10" y="5" width="6" height="15" rx="1.5"/><path d="M17 3h4M19 1v4"/></svg></span></header>
+            <p class="kpi-value" id="kpi-affected">—</p>
+            <p class="kpi-sub" id="kpi-affected-sub">Loading…</p>
+          </article>
+          <article class="card kpi kpi-accent" id="kpi-rate-card" title="Flagged records as a share of records analyzed.">
+            <header><h3>Anomaly rate</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 18a9 9 0 1 1 14 0"/><path d="M12 12.4l3.6-4"/><circle cx="12" cy="12.6" r="1.3"/></svg></span></header>
+            <p class="kpi-value" id="kpi-rate">—</p>
+            <p class="kpi-sub" id="kpi-rate-sub">Loading…</p>
+          </article>
         </div>
       </section>
 
-      <section class="grid grid-sidebar" style="margin-top:18px">
-        <div class="card">
+      <section class="card chart-card" style="margin-top:18px" aria-labelledby="activity-title">
+        <div class="card-header">
+          <h2 id="activity-title">Network activity over time</h2>
+          <span class="chart-freshness" id="last-update">Waiting for results</span>
+        </div>
+        <p class="hint" id="activity-note">Processing time (IST)</p>
+        <div class="chart-box tall">
+          <canvas id="traffic-chart" role="img" aria-label="Analyzed records by IST time bucket"></canvas>
+          <p id="traffic-empty" class="empty hidden">No analyzed records yet.</p>
+        </div>
+      </section>
+
+      <section class="grid grid-2" style="margin-top:18px" aria-labelledby="outcomes-title">
+        <div class="card chart-card">
           <div class="card-header">
-            <h2>Detection outcomes</h2>
-            <span class="badge muted" id="last-update">Waiting for results</span>
+            <h2 id="outcomes-title">Detection outcomes</h2>
           </div>
-          <p class="hint">How the autoencoder and classifier handled all analyzed records.</p>
-          <div id="outcomes" class="hidden">
-            <div class="outcome-bar" aria-hidden="true">
-              <span class="normal"></span><span class="unclassified"></span><span class="attack"></span>
+          <p class="hint">All analyzed records</p>
+          <div id="outcomes" class="outcome-body hidden">
+            <div class="outcome-chart">
+              <canvas id="outcome-chart" role="img" aria-label="Analyzed records by detection outcome"></canvas>
             </div>
             <ul id="outcome-list" class="outcome-list"></ul>
           </div>
           <p id="outcome-empty" class="empty hidden">No analyzed records yet.</p>
-          <details class="processing-history" id="processing-history">
-            <summary>View prediction processing history</summary>
-            <p id="processing-note" class="hint">Prediction processing time (UTC) · 24 hours through the latest prediction.</p>
-            <div class="chart-box tall">
-              <canvas id="traffic-chart" role="img" aria-label="Analyzed records by UTC processing hour and detection outcome"></canvas>
-              <p id="traffic-empty" class="empty hidden">No analyzed records yet.</p>
-            </div>
-          </details>
         </div>
 
-        <div class="card">
-          <div class="card-header"><h2>System status</h2></div>
-          <dl class="kv">
-            <dt>Model bundle</dt><dd id="model-status">—</dd>
-            <dt>Live capture</dt><dd id="monitor-status">—</dd>
-            <dt>Classification threshold</dt><dd id="threshold">—</dd>
-            <dt>Feature count</dt><dd id="feature-count">—</dd>
-          </dl>
-          <div class="alert info" style="margin-top:16px">
-            Detections store model output only. Network details appear when the source
-            (CSV metadata or capture) provides them.
+        <div class="card chart-card">
+          <div class="card-header">
+            <h2>Suspicious activity trend</h2>
           </div>
-          <div class="btn-row">
-            <a class="btn small" href="/monitoring">Open monitoring</a>
-            <a class="btn small secondary" href="/upload">Upload CSV</a>
+          <p class="hint" id="suspicious-trend-note">Flagged records (IST)</p>
+          <div class="chart-box" id="suspicious-trend-box">
+            <canvas id="suspicious-trend-chart" role="img" aria-label="Flagged records by IST time bucket and outcome"></canvas>
           </div>
+          <p id="suspicious-trend-empty" class="empty hidden">No flagged records in this selection.</p>
         </div>
       </section>
 
       <section class="grid grid-2" style="margin-top:18px">
-        <div class="card">
+        <div class="card chart-card">
           <div class="card-header">
-            <h2>Predicted attack categories</h2>
+            <h2>Detected attack categories</h2>
           </div>
-          <p class="hint" id="category-note">Share of records assigned an attack category after the autoencoder flagged them.</p>
-          <ul id="category-rank" class="monitoring-rank" aria-label="Predicted attack categories by record count"></ul>
-          <p id="category-empty" class="empty hidden">No predicted attacks yet.</p>
+          <p class="hint" id="category-note">Classified attack records</p>
+          <div class="chart-box" id="category-chart-box">
+            <canvas id="category-chart" role="img" aria-label="Attack types detected, by record count"></canvas>
+          </div>
+          <p id="category-empty" class="empty hidden">No attacks detected yet.</p>
         </div>
 
-        <section class="card suspicious-panel" aria-labelledby="suspicious-title">
+        <div class="card chart-card">
           <div class="card-header">
-            <h2 id="suspicious-title">Recent suspicious activity</h2>
-            <a class="btn small secondary" href="/history">View history</a>
+            <h2>Most affected devices</h2>
           </div>
-          <p class="suspicious-note">Up to 10 flagged records · Processing times in UTC</p>
-          <div class="suspicious-filters" id="suspicious-filters" role="group" aria-label="Filter by detection outcome">
-            <button type="button" class="btn small secondary" data-outcome="all" aria-pressed="true" disabled>All flagged <span></span></button>
-            <button type="button" class="btn small secondary" data-outcome="attack" aria-pressed="false" disabled>Predicted attacks <span></span></button>
-            <button type="button" class="btn small secondary" data-outcome="unclassified" aria-pressed="false" disabled>Unclassified <span></span></button>
+          <p class="hint" id="devices-note">Local IPs in flagged traffic</p>
+          <div class="chart-box" id="devices-chart-box">
+            <canvas id="devices-chart" role="img" aria-label="Devices by flagged-record count"></canvas>
           </div>
-          <p id="suspicious-status" class="suspicious-note hidden" role="status"></p>
-          <div id="suspicious-list" class="suspicious-list" role="region"
-               aria-label="Flagged records" tabindex="0" aria-busy="true">
-            <p class="empty">Loading flagged records…</p>
+          <p id="devices-empty" class="empty hidden">No flagged records in this selection.</p>
+        </div>
+      </section>
+
+      <section class="card suspicious-panel" style="margin-top:18px" aria-labelledby="suspicious-title">
+        <div class="card-header">
+          <div class="suspicious-heading">
+            <h2 id="suspicious-title">Recent detection alerts</h2>
+            <p class="suspicious-note">Latest 10 flagged records · IST</p>
           </div>
-        </section>
+          <a class="btn small secondary" href="/detection">View all detections</a>
+        </div>
+        <div class="segmented suspicious-filters" id="suspicious-filters" role="group" aria-label="Filter by detection outcome">
+          <button type="button" data-outcome="all" aria-pressed="true" disabled>All <span></span></button>
+          <button type="button" data-outcome="attack" aria-pressed="false" disabled>Attacks <span></span></button>
+          <button type="button" data-outcome="unclassified" aria-pressed="false" disabled>Unclassified <span></span></button>
+        </div>
+        <p id="suspicious-status" class="suspicious-note hidden" role="status"></p>
+        <div id="suspicious-list" class="suspicious-list" aria-busy="true">
+          <p class="empty">Loading recent alerts…</p>
+        </div>
       </section>
     </main>
   </div>

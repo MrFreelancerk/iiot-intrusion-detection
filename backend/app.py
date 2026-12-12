@@ -1,18 +1,19 @@
 """Flask application factory for the IIoT intrusion detection dashboard."""
 
-from datetime import timedelta
-
-from flask import Flask, jsonify, request, session
+from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from backend.config import (FRONTEND_DIR, REMEMBER_SESSION_LIFETIME, SESSION_LIFETIME,
-                            Settings)
+from backend.config import FRONTEND_DIR, SESSION_LIFETIME, Settings
 from backend.database import db
 from backend.detection.live_monitor import LiveMonitor
 from backend.detection.service import DetectionService
 from backend.routes.api import api_bp
 from backend.routes.auth import auth_bp
 from backend.routes.pages import pages_bp
+from backend.security import (LifetimeSessionInterface, apply_security_headers,
+                              content_security_policy, inline_script_hashes,
+                              reject_cross_origin_writes)
 
 
 def create_app(settings=None, predictor=None):
@@ -23,22 +24,26 @@ def create_app(settings=None, predictor=None):
         MAX_CONTENT_LENGTH=settings.max_upload_bytes,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        # Cookies are not marked Secure because the demo runs on http://localhost,
-        # where a Secure cookie would never be sent.
-        SESSION_COOKIE_SECURE=False,
+        # Secure cookies are only sent over HTTPS, so they stay off for the
+        # http://localhost demonstration and are enabled with IIOT_SECURE_COOKIES.
+        SESSION_COOKIE_SECURE=settings.secure_cookies,
         PERMANENT_SESSION_LIFETIME=SESSION_LIFETIME,
     )
+    # Each session carries its own lifetime (8 h, or 30 days when remembered).
+    app.session_interface = LifetimeSessionInterface()
 
-    @app.before_request
-    def remember_session_lifetime():
-        """Apply each session's own lifetime when its cookie is refreshed.
+    if settings.trusted_proxies:
+        # Behind a reverse proxy, trust its X-Forwarded-* headers so the client
+        # address (login throttling, audit log) and HTTPS scheme are correct.
+        hops = settings.trusted_proxies
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)
 
-        Sign-in sets the lifetime for the login response; this hook keeps a
-        remembered session on 30 days for every later request even if another
-        sign-in changed the shared default.
-        """
-        app.permanent_session_lifetime = (REMEMBER_SESSION_LIFETIME if session.get("remember")
-                                          else SESSION_LIFETIME)
+    policy = content_security_policy(inline_script_hashes(FRONTEND_DIR))
+    app.before_request(reject_cross_origin_writes)
+
+    @app.after_request
+    def security_headers(response):
+        return apply_security_headers(response, policy, settings.secure_cookies)
 
     db.init_db(settings.database_path)
     service = DetectionService(settings, predictor=predictor)
@@ -46,7 +51,14 @@ def create_app(settings=None, predictor=None):
         "settings": settings,
         "service": service,
         "monitor": LiveMonitor(service, settings),
+        "simulator": None,
     }
+    if settings.simulator_enabled:
+        # The loopback-only device simulator is a test environment; it is created
+        # only when IIOT_SIMULATOR_ENABLED=true and started from the monitoring page.
+        from simulator import SimulatedNetwork
+
+        app.extensions["iiot"]["simulator"] = SimulatedNetwork()
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(pages_bp)
@@ -65,8 +77,9 @@ def create_app(settings=None, predictor=None):
 
     @app.errorhandler(Exception)
     def unexpected(error):
-        app.logger.exception("Unhandled error")
-        message = f"Unexpected server error: {type(error).__name__}"
+        app.logger.exception("Unhandled error on %s %s", request.method, request.path)
+        # Details stay in the server log; the client only learns that it failed.
+        message = "Unexpected server error. The details were written to the server log."
         if request.path.startswith("/api/"):
             return jsonify({"error": message}), 500
         return message, 500
@@ -75,5 +88,11 @@ def create_app(settings=None, predictor=None):
 
 
 if __name__ == "__main__":
+    # Development server only. Use `python -m backend.serve` for the production server.
     # `python -m backend.app` from the project root keeps the `backend` package importable.
-    create_app().run(host="127.0.0.1", port=5001, debug=False)
+    from backend.security import configure_logging
+
+    development_settings = Settings()
+    configure_logging(development_settings.log_level, development_settings.log_file)
+    create_app(development_settings).run(host="127.0.0.1", port=development_settings.port,
+                                         debug=False)

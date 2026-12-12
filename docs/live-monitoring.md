@@ -15,8 +15,9 @@ which interface was watched and who authorized it.
 ## 2. Pipeline
 
 ```text
-Scapy AsyncSniffer (IP or ARP)
-  -> non-overlapping window of 10 packets or 5 seconds (whichever comes first)
+Scapy AsyncSniffer (IP or ARP, without the dashboard's own TCP port)
+  -> packets sorted by conversation: the two addresses exchanging them (§6)
+  -> per conversation: non-overlapping window of 10 packets or 5 seconds (whichever comes first)
   -> extract_features(window)            # 46 values, documented definitions
   -> to_schema(features, model names)    # exact saved feature order; missing name = hard error
   -> Predictor.predict_batch([row])      # same scaler and models as CSV upload
@@ -31,21 +32,22 @@ cannot produce a name the saved schema requires, the window fails with a visible
 
 | Saved feature | Live computation | Confidence |
 |---|---|---|
-| `flow_duration` | window span in microseconds | medium |
+| `flow_duration` | window span in **seconds** (corrected 2026-12-11; the training values are in seconds, §7) | medium: unit established, flow semantics unknown |
 | `Header_Length` | mean IPv4 header bytes | medium |
 | `Protocol Type` | IP protocol number of the first packet | high |
 | `Duration` | mean TTL | high (matches published `Duration` ≈ TTL) |
-| `Rate`, `Srate`, `Drate` | packets (total / outbound / inbound) per second | low: unit and denominator are not confirmed |
+| `Rate`, `Srate`, `Drate` | packets per second; `Srate` repeats `Rate` and `Drate` is 0, as in every training row examined (corrected 2026-12-11, §7) | medium for the representation; the rate's denominator is not confirmed |
 | `*_flag_number` | 1 if any packet in the window has that TCP flag | medium |
 | `*_count` | count of packets with that flag | medium |
 | `HTTP`, `HTTPS`, `DNS`, `Telnet`, `SMTP`, `SSH`, `IRC`, `DHCP` | fraction of window packets using the service port | low: the released CSVs treat these as protocol indicators, not port fractions |
 | `TCP`, `UDP`, `ARP`, `ICMP`, `IPv` | fraction of window packets with that protocol | low |
-| `LLC` | always `0.0` | low: LLC frames are not decoded |
+| `LLC` | same value as `IPv`, as in the training data and the released extractor (corrected 2026-12-11, §7) | high |
 | `Tot sum`, `Min`, `Max`, `AVG`, `Std` | frame-length statistics | medium |
 | `Tot size` | mean frame length (duplicates `AVG`) | low |
 | `IAT` | mean inter-packet interval in microseconds | **low: the released CSVs appear to store absolute capture time here** |
 | `Number` | packets in the window | high |
-| `Magnitue`, `Radius`, `Covariance`, `Variance`, `Weight` | directional length statistics as documented | low |
+| `Magnitue`, `Radius` | sqrt(2·AVG) and sqrt(2)·Std, relations that hold in the real training rows (corrected 2026-12-11, §7) | medium |
+| `Covariance`, `Variance`, `Weight` | directional length statistics as documented | low: the training definitions cannot be reconstructed (§7) |
 | `urg_count` | count of packets with TCP URG | medium (dataset column is not part of the official 39-column output) |
 
 The `IAT` row is the most dangerous. If the training CSVs really contain absolute capture
@@ -152,3 +154,92 @@ reproduction whose parity is still being validated."
 
 Not verified: real capture on an interface, true model inference on captured windows, and
 agreement with the generator that produced the 46-column training CSVs (including `IAT`).
+
+## 6. Per-device capture and the simulated test environment (2026-12-11)
+
+### 6.1 Conversations, devices and windows
+
+Several devices talk at once on a real network, so their packets arrive interleaved. Before
+windows are formed, `PacketCapture` sorts packets by **conversation** (the two addresses that
+exchange them). Each conversation fills its own 10-packet window, and the window is attributed
+to the device that sent the conversation's first packet (`source_ip`); the other address is
+`destination_ip`. A quiet conversation is flushed after 5 seconds by the monitor loop. At most
+512 conversations are tracked; the longest-idle one is emitted and forgotten beyond that.
+
+This is a decision for **device attribution**, not a parity fix:
+
+- `extract_features` is unchanged, and a capture with a single conversation produces exactly
+  the same windows as before.
+- The official CICIoT2023 extractor windows *consecutive* packets of one capture file (§4a).
+  When several devices talk at once, per-conversation windows therefore contain different
+  packets than consecutive windows would. `IIOT_CAPTURE_GROUPING=interface` restores
+  consecutive windows (a window is then named after its first packet).
+- Live feature parity is still unverified. In the first loopback run every batch, including
+  normal simulated sensor traffic, was labelled as a suspected attack with reconstruction
+  errors far above the cutoff, which is the behaviour §3 predicts for `IAT`.
+
+### 6.2 Device counters
+
+`backend/detection/device_stats.py` counts every captured packet per source address and per
+protocol in two-second buckets for the last five minutes, and every checked batch per device
+(batches, suspected attacks by attack type, needs review, times targeted). The counters are in
+memory, are cleared when a capture starts, and are returned as `traffic` by
+`GET /api/monitoring/status`. An address is a **local device** when it is in a private,
+loopback or link-local range; other addresses are internet hosts.
+
+### 6.3 Interfaces on Windows
+
+Scapy names a Windows adapter `\Device\NPF_{GUID}`; "Wi-Fi" is its friendly name.
+`GET /api/monitoring/interfaces` lists id, name, description and address, the monitoring page
+shows them in a picker, and `LiveMonitor.start` accepts any of the three. Verified on the
+project laptop (Windows, Npcap, Scapy 2.8.0): seven adapters listed, loopback capture works
+without administrator rights.
+
+### 6.4 Simulated devices
+
+`simulator/` (see `simulator/README.md`) runs five simulated devices and a simulated attacker
+on loopback addresses 127.0.10.x, with three rate-limited attacks. A capture on a loopback
+interface is stored with `batches.origin = 'simulated'`, the monitoring page shows
+"Simulated devices · test environment", and the dashboard lists such records as
+"Simulated devices (test)". Simulated traffic tests the pipeline and the charts only.
+
+Measured on 2026-12-11 (project laptop, pinned environment, real `final-02` bundle): simulator
+started from the page, loopback capture for about 75 seconds including a port scan and a UDP
+flood: 3,296 packets, 337 batches, 8 local addresses, no capture or processing error, no
+browser console error from the application.
+
+### 6.5 Still unverified
+
+- Capture of real devices (Wi-Fi hotspot or another shared network) on Windows.
+- Whether packets are dropped at high rates: capture, inference and the simulator share one
+  Python process, and the simulator's send rate fell well below its limit during capture.
+- Everything in §5 about live accuracy.
+
+## 7. Live-feature diagnosis and corrections (2026-12-11)
+
+Full report: `docs/live-feature-diagnosis.md`. Data: `results/dataset/live_feature_diagnosis.json`
+(`python -m training.live_feature_diagnosis`).
+
+- **Six definitions corrected** against the training data itself (the scaler statistics and
+  the 31 real rows of `reload_fixture.json`): `LLC`, `Srate`, `Drate`, `flow_duration`,
+  `Magnitue`, `Radius`. For normal simulated traffic the mean squared distance from the
+  training distribution fell from 36.9 million to 663 and the median reconstruction error from
+  445,072 to 39.8. Simulated port scans are now labelled RECON (50 of 50) and UDP floods MIRAI
+  (143 of 143).
+- **Still out of distribution:** `IAT`, `ack_count`, `syn_count`, `fin_count`, `urg_count`,
+  `rst_count`, `Header_Length`, `Number`, `Weight`, `Variance`, `Covariance`. Normal traffic
+  is still never labelled BENIGN and every error is still above the cutoff.
+- **`IAT` follows the class in the training data** (about 166 million for benign and recon
+  rows, about 83 million for DDoS, DoS and Mirai, a few milliseconds for spoofing, web and
+  brute force) and the model uses it: changing only `IAT` changes 9 to 12 of 31 real-row
+  predictions and turns a simulated port scan or UDP flood into BENIGN. The §3 warning about
+  `IAT` is therefore confirmed, and stronger than stated there.
+- **The released extractor is not the generator of the training CSVs.** `Std` uses the
+  population formula in the training data (sample formula in the released extractor), and the
+  flag and protocol columns are 0/1 in the training data (fractions in the released
+  extractor). A match in §4a therefore shows agreement with the released extractor, not with
+  the training data.
+- **Proposed, awaiting the project owner:** retrain both models on the 25 columns that can be
+  reproduced live (`docs/live-feature-diagnosis.md` §5).
+- `results/dataset/feature_parity.csv` predates the corrections and was not regenerated here
+  (the official PCAP is not on the Windows computer).

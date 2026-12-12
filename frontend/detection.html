@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Attack Detection · IIoT Intrusion Detection</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <title>Attack Detection &amp; History · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.dataset.sidebar = localStorage.getItem('iiot-sidebar') === 'collapsed' ? 'collapsed' : 'open'</script>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
-<body data-page="detection" data-title="Attack Detection / Prediction"
-      data-subtitle="Per-window model output. Unlabelled live traffic has no ground truth, so correctness is never claimed.">
+<body data-page="detection" data-title="Attack Detection &amp; History"
+      data-subtitle="Every stored prediction, newest first, with the model evidence behind each one.">
   <div class="shell">
     <aside class="sidebar" id="sidebar"></aside>
     <main class="main">
@@ -17,76 +17,96 @@
 
       <section class="card">
         <div class="card-header">
-          <h2>Detection feed</h2>
-          <a class="btn small secondary" href="/api/detections/export.csv">Export CSV</a>
+          <h2>Stored detections</h2>
+          <a class="btn small secondary" id="export-link" href="/api/detections/export.csv">Download CSV</a>
         </div>
         <div class="toolbar">
           <div class="field">
             <label for="filter-status">Traffic status</label>
             <select id="filter-status">
-              <option value="">All</option>
-              <option value="NORMAL">Normal</option>
+              <option value="">All records</option>
               <option value="ANOMALY">Anomaly</option>
+              <option value="NORMAL">Normal</option>
             </select>
           </div>
           <div class="field">
-            <label for="filter-category">Category</label>
+            <label for="filter-category">Predicted category</label>
             <select id="filter-category">
-              <option value="">All categories</option>
+              <option value="">All types</option>
               <option value="BENIGN">BENIGN</option>
               <option value="RECON">RECON</option>
               <option value="DOS">DOS</option>
               <option value="DDOS">DDOS</option>
-              <option value="SPOOFING">SPOOFING</option>
-              <option value="MIRAI">MIRAI</option>
+              <option value="MITM">MITM</option>
+              <option value="MALWARE">MALWARE</option>
               <option value="WEB">WEB</option>
               <option value="BRUTEFORCE">BRUTEFORCE</option>
             </select>
           </div>
-          <button class="btn secondary" id="feed-refresh">Refresh</button>
+          <button class="btn secondary" id="feed-refresh" type="button">Refresh</button>
+          <span class="badge muted" id="result-count" role="status">loading…</span>
         </div>
-        <div class="table-wrap">
+        <p class="hint" id="feed-note">The list refreshes every 6 seconds. Select a row, or a point in the chart below, to see that record's evidence. The CSV download follows the filters.</p>
+        <div class="table-wrap detection-table" tabindex="0" role="region" aria-label="Stored detections">
           <table>
             <thead>
               <tr>
-                <th>#</th><th>Detected</th><th>Status</th><th>Category</th><th>Detection result</th>
-                <th>Error</th><th>Threshold</th><th>Confidence</th><th>Source</th><th>Dest.</th><th>Protocol</th>
+                <th scope="col">ID</th><th scope="col">Time (IST)</th><th scope="col">Traffic status</th>
+                <th scope="col">Predicted category</th><th scope="col">Reconstruction error</th>
+                <th scope="col">Threshold</th><th scope="col">Confidence</th><th scope="col">Source</th>
+                <th scope="col">Destination</th><th scope="col">Protocol</th>
               </tr>
             </thead>
-            <tbody id="feed-body"><tr><td colspan="11" class="empty">No detections yet.</td></tr></tbody>
+            <tbody id="feed-body"><tr><td colspan="10" class="empty">No stored detections yet.</td></tr></tbody>
           </table>
         </div>
         <div class="btn-row" style="margin-top:14px">
-          <button class="btn secondary small" id="older">Older</button>
+          <button class="btn secondary small" id="newer" type="button">Newer</button>
           <span class="badge muted" id="page-indicator">page 1</span>
-          <button class="btn secondary small" id="newer">Newer</button>
+          <button class="btn secondary small" id="older" type="button">Older</button>
         </div>
       </section>
 
-      <section class="grid grid-2" style="margin-top:18px">
+      <section class="grid grid-sidebar" id="evidence" style="margin-top:18px">
         <div class="card">
-          <div class="card-header"><h2>Selected detection</h2></div>
+          <div class="card-header">
+            <h2>How unusual each listed record looks</h2>
+            <span class="badge muted" id="error-chart-count">Waiting for results</span>
+          </div>
+          <p class="hint" id="error-chart-note">Each point is one record from the list above, oldest to newest. The reconstruction error measures how badly the autoencoder rebuilt a record, that is, how different the record is from normal traffic. A record above the dashed detection threshold is an anomaly and is passed to the ANN classifier. Red points are anomalies the classifier named as an attack, amber points are unclassified anomalies, green points are normal.</p>
+          <div class="chart-box tall">
+            <canvas id="error-chart" role="img" aria-label="Reconstruction error of each listed record against the detection threshold"
+                    aria-describedby="error-chart-note"></canvas>
+            <p id="error-chart-empty" class="empty hidden">No records to chart.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>Selected record</h2></div>
           <dl class="kv" id="detail-panel">
-            <dt>Status</dt><dd>Select a row to inspect the stored prediction.</dd>
+            <dt>Status</dt><dd>Select a row or a chart point to inspect the stored prediction.</dd>
           </dl>
         </div>
-        <div class="card">
-          <div class="card-header"><h2>How to read this page</h2></div>
-          <ul class="list">
-            <li><span>Normal</span><span class="badge ok">below threshold</span></li>
-            <li><span>Anomaly, classified</span><span class="badge warn">suspected intrusion</span></li>
-            <li><span>Anomaly, ANN says BENIGN</span><span class="badge info">needs investigation</span></li>
-            <li><span>Confidence</span><span>max softmax probability, not proven correctness</span></li>
-          </ul>
-          <div class="alert warn" style="margin-top:14px">
-            CSV rows and captured windows are different inputs. Never describe stored CSV
-            predictions as live network detection.
-          </div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-header"><h2>How to read this page</h2></div>
+        <ul class="list">
+          <li><span>Normal</span><span>reconstruction error at or below the detection threshold; reported as BENIGN, and the ANN classifier is not run</span></li>
+          <li><span>Anomaly</span><span>reconstruction error above the detection threshold; the record is passed to the ANN classifier</span></li>
+          <li><span>Predicted category</span><span>the attack type the ANN classifier gave an anomaly; an anomaly it calls BENIGN is unclassified and needs review</span></li>
+          <li><span>Confidence</span><span>probability the ANN classifier gave the category it chose, not proof that the prediction is correct</span></li>
+        </ul>
+        <div class="alert warn" style="margin-top:14px">
+          CSV rows and captured windows are different inputs. Never describe stored CSV
+          predictions as live network detection. Unlabelled live traffic has no ground truth,
+          so correctness is never claimed.
         </div>
       </section>
     </main>
   </div>
 
+  <script src="/assets/vendor/chart.umd.min.js"></script>
   <script src="/assets/js/common.js"></script>
   <script src="/assets/js/detection.js"></script>
 </body>

@@ -1,8 +1,8 @@
 # CICIoT2023 dataset audit
 
-Run `final-01` (development mode: False)
+Run `final-02` (development mode: False)
 
-Input directory: `/kaggle/input/datasets/himadri07/ciciot2023`.
+Input directory: `/kaggle/input/ciciot2023`.
 
 Found 3 CSV files, 2,319,327,087 bytes and 7,845,673 rows.
 

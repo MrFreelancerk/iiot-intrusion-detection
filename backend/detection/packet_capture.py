@@ -1,8 +1,17 @@
-"""Authorized live packet capture in fixed windows.
+"""Authorized live packet capture in fixed windows, grouped per conversation.
 
 Scapy is imported lazily so the Flask application starts even when capture
-support is not installed. Capture requires root/CAP_NET_RAW and an interface the
-operator is authorized to monitor.
+support is not installed. Capture requires root/CAP_NET_RAW (Linux) or Npcap
+(Windows) and an interface the operator is authorized to monitor.
+
+Grouping. Several devices talk at the same time on a real network, so their
+packets arrive interleaved. Packets are therefore sorted into conversations
+(the two addresses that exchange them) before the fixed 10-packet windows are
+formed, and each window is attributed to the device that started the
+conversation. A capture that contains a single conversation produces exactly
+the windows it produced before. The official CICIoT2023 extractor windows
+consecutive packets of one capture file; `grouping="interface"` keeps that
+behaviour for parity experiments (see docs/live-monitoring.md).
 """
 
 import threading
@@ -56,20 +65,47 @@ def summarise_packet(packet):
     return record
 
 
-class PacketCapture:
-    """Capture packets and emit non-overlapping windows to a callback."""
+GROUPINGS = ("conversation", "interface")
 
-    def __init__(self, interface, on_window, window_packets=10, window_seconds=5.0):
+
+def conversation_key(record):
+    """The two addresses of a packet, in a fixed order, so both directions match."""
+    return tuple(sorted((str(record["source_ip"]), str(record["destination_ip"]))))
+
+
+class PacketCapture:
+    """Capture packets and emit non-overlapping windows to a callback.
+
+    `on_window(packets, source_ip, destination_ip)` receives one window. The source
+    is the device that sent the first packet of the conversation, the destination
+    is the address it was talking to. `on_packet(record)` (optional) sees every
+    accepted packet, which is how the per-device traffic counters are fed.
+    """
+
+    def __init__(self, interface, on_window, window_packets=10, window_seconds=5.0,
+                 grouping="conversation", on_packet=None, max_conversations=512,
+                 exclude_tcp_port=None, clock=time.monotonic):
         if not interface:
             raise ValueError("A capture interface is required.")
         if window_packets < 1:
             raise ValueError("Capture window must contain at least one packet.")
+        if grouping not in GROUPINGS:
+            raise ValueError(f"Capture grouping must be one of {', '.join(GROUPINGS)}.")
         self.interface = interface
         self.on_window = on_window
+        self.on_packet = on_packet
         self.window_packets = int(window_packets)
         self.window_seconds = float(window_seconds)
-        self._packets = []
-        self._window_started = None
+        self.grouping = grouping
+        self.max_conversations = int(max_conversations)
+        # The dashboard's own web traffic (browser <-> this server) is not device
+        # traffic; leaving its port out stops the monitor from analysing itself.
+        self.capture_filter = ("ip or arp" if not exclude_tcp_port
+                               else f"(ip or arp) and not (tcp port {int(exclude_tcp_port)})")
+        self._clock = clock
+        # key -> {"packets": [...], "started": time of the first buffered packet,
+        #         "source": initiator, "destination": peer, "seen": last packet time}
+        self._conversations = {}
         self._lock = threading.Lock()
         self._sniffer = None
         self.packets_captured = 0
@@ -84,7 +120,7 @@ class PacketCapture:
         from scapy.all import AsyncSniffer
 
         self._sniffer = AsyncSniffer(iface=self.interface, prn=self._handle,
-                                     store=False, filter="ip or arp")
+                                     store=False, filter=self.capture_filter)
         self._sniffer.start()
 
     def stop(self):
@@ -92,26 +128,75 @@ class PacketCapture:
             self._sniffer.stop()
             self._sniffer = None
         with self._lock:
-            self._packets = []
-            self._window_started = None
+            self._conversations = {}
 
     def _handle(self, packet):
         record = summarise_packet(packet)
-        if record is None:
-            return
-        now = time.monotonic()
-        window = None
+        if record is not None:
+            self.add_packet(record)
+
+    def add_packet(self, record):
+        """Add one parsed packet to its conversation; emit the window if it is complete."""
+        if self.on_packet is not None:
+            self.on_packet(record)
+        now = self._clock()
+        ready = []
         with self._lock:
             self.packets_captured += 1
-            if self._window_started is None:
-                self._window_started = now
-            self._packets.append(record)
-            full = len(self._packets) >= self.window_packets
-            expired = now - self._window_started >= self.window_seconds
-            if full or expired:
-                window = self._packets
-                self._packets = []
-                self._window_started = None
-                self.windows_emitted += 1
-        if window:
-            self.on_window(window)
+            key = conversation_key(record) if self.grouping == "conversation" else "*"
+            entry = self._conversations.get(key)
+            if entry is None:
+                entry = {"packets": [], "started": now, "seen": now,
+                         "source": record["source_ip"], "destination": record["destination_ip"]}
+                self._conversations[key] = entry
+            if not entry["packets"]:
+                entry["started"] = now
+                if self.grouping == "interface":
+                    # Without conversations a window can only be named after its first packet.
+                    entry["source"] = record["source_ip"]
+                    entry["destination"] = record["destination_ip"]
+            entry["packets"].append(record)
+            entry["seen"] = now
+            if (len(entry["packets"]) >= self.window_packets
+                    or now - entry["started"] >= self.window_seconds):
+                ready.append(self._take(entry))
+            ready.extend(self._make_room())
+        self._emit(ready)
+
+    def flush_expired(self):
+        """Emit partial windows older than `window_seconds`.
+
+        A quiet device may never send a tenth packet, so the monitor calls this
+        regularly; otherwise its last packets would wait in memory forever.
+        """
+        now = self._clock()
+        ready = []
+        with self._lock:
+            for entry in self._conversations.values():
+                if entry["packets"] and now - entry["started"] >= self.window_seconds:
+                    ready.append(self._take(entry))
+        self._emit(ready)
+
+    def _take(self, entry):
+        """Remove and return the buffered window of one conversation (lock held)."""
+        window = (entry["packets"], entry["source"], entry["destination"])
+        entry["packets"] = []
+        self.windows_emitted += 1
+        return window
+
+    def _make_room(self):
+        """Forget the longest-idle conversations beyond the limit (lock held).
+
+        Their buffered packets are emitted first, so nothing is dropped silently.
+        """
+        ready = []
+        while len(self._conversations) > self.max_conversations:
+            oldest = min(self._conversations, key=lambda key: self._conversations[key]["seen"])
+            entry = self._conversations.pop(oldest)
+            if entry["packets"]:
+                ready.append(self._take(entry))
+        return ready
+
+    def _emit(self, windows):
+        for packets, source_ip, destination_ip in windows:
+            self.on_window(packets, source_ip, destination_ip)

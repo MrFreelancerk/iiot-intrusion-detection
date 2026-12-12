@@ -1,0 +1,206 @@
+{
+  "purpose": "Frozen record of the hard-gate rule as stored before recalibration. The decision-rule script must reproduce it from results/predictions/test_predictions.csv, which proves the re-scoring harness before its new numbers are trusted.",
+  "captured_utc": "2026-12-10",
+  "captured_from": "results/metrics/hybrid_metrics.json (pre-recalibration, run final-01)",
+  "evaluation_partition": "test",
+  "test_rows": 835884,
+  "binary_attack_rule": "Autoencoder gate passed and ANN argmax is non-BENIGN",
+  "binary": {
+    "accuracy": 0.9877375329591187,
+    "macro_precision": 0.8673081720884355,
+    "macro_recall": 0.975452714040417,
+    "macro_f1": 0.9138181700970188,
+    "weighted_f1": 0.9885237669461786,
+    "classes": [
+      "BENIGN",
+      "ATTACK"
+    ],
+    "confusion_matrix": [
+      [
+        25749,
+        1008
+      ],
+      [
+        9242,
+        799885
+      ]
+    ],
+    "class_wise": [
+      {
+        "category": "BENIGN",
+        "precision": 0.7358749392700981,
+        "recall": 0.9623276152034982,
+        "f1": 0.8340027207358943,
+        "support": 26757
+      },
+      {
+        "category": "ATTACK",
+        "precision": 0.9987414049067728,
+        "recall": 0.9885778128773357,
+        "f1": 0.9936336194581433,
+        "support": 809127
+      }
+    ],
+    "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns.",
+    "false_positive_rate": 0.03767238479650185,
+    "false_negative_rate": 0.011422187122664304
+  },
+  "multiclass": {
+    "accuracy": 0.9808334649305406,
+    "macro_precision": 0.753558363140276,
+    "macro_recall": 0.679089015745995,
+    "macro_f1": 0.7014850721442437,
+    "weighted_f1": 0.9799540135590573,
+    "classes": [
+      "BENIGN",
+      "RECON",
+      "DOS",
+      "DDOS",
+      "SPOOFING",
+      "MIRAI",
+      "WEB",
+      "BRUTEFORCE"
+    ],
+    "confusion_matrix": [
+      [
+        25749,
+        395,
+        0,
+        0,
+        539,
+        1,
+        46,
+        27
+      ],
+      [
+        3491,
+        4620,
+        12,
+        21,
+        264,
+        6,
+        156,
+        31
+      ],
+      [
+        4,
+        177,
+        173945,
+        915,
+        3,
+        59,
+        0,
+        0
+      ],
+      [
+        2,
+        294,
+        2573,
+        551706,
+        7,
+        205,
+        0,
+        0
+      ],
+      [
+        5201,
+        406,
+        0,
+        0,
+        6065,
+        0,
+        205,
+        24
+      ],
+      [
+        1,
+        121,
+        17,
+        109,
+        2,
+        57580,
+        0,
+        0
+      ],
+      [
+        354,
+        60,
+        0,
+        0,
+        50,
+        0,
+        129,
+        4
+      ],
+      [
+        189,
+        31,
+        0,
+        0,
+        14,
+        0,
+        5,
+        69
+      ]
+    ],
+    "class_wise": [
+      {
+        "category": "BENIGN",
+        "precision": 0.7358749392700981,
+        "recall": 0.9623276152034982,
+        "f1": 0.8340027207358943,
+        "support": 26757
+      },
+      {
+        "category": "RECON",
+        "precision": 0.7568807339449541,
+        "recall": 0.5371468433903035,
+        "f1": 0.6283577014620877,
+        "support": 8601
+      },
+      {
+        "category": "DOS",
+        "precision": 0.9852617150107337,
+        "recall": 0.9933867495131437,
+        "f1": 0.9893075501208588,
+        "support": 175103
+      },
+      {
+        "category": "DDOS",
+        "precision": 0.9981094561565695,
+        "recall": 0.9944465173120495,
+        "f1": 0.9962746199227476,
+        "support": 554787
+      },
+      {
+        "category": "SPOOFING",
+        "precision": 0.8734158986175116,
+        "recall": 0.5096210402487186,
+        "f1": 0.6436720615547891,
+        "support": 11901
+      },
+      {
+        "category": "MIRAI",
+        "precision": 0.9953155520215726,
+        "recall": 0.9956769842642227,
+        "f1": 0.9954962353368315,
+        "support": 57830
+      },
+      {
+        "category": "WEB",
+        "precision": 0.23844731977818853,
+        "recall": 0.21608040201005024,
+        "f1": 0.22671353251318102,
+        "support": 597
+      },
+      {
+        "category": "BRUTEFORCE",
+        "precision": 0.44516129032258067,
+        "recall": 0.22402597402597402,
+        "f1": 0.2980561555075594,
+        "support": 308
+      }
+    ],
+    "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns."
+  }
+}

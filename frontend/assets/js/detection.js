@@ -1,43 +1,117 @@
-/* Detection feed with stored per-row details and pagination. */
+/* Attack detection and history: one filtered, paginated list of every stored
+   prediction, with the model evidence (reconstruction error against the detection
+   threshold and the class probabilities) behind each record. */
 
 mountShell();
 
 const PAGE_SIZE = 25;
+const REFRESH_MS = 6000;
 let offset = 0;
 let total = 0;
 let items = [];
 let selected = null;
+let errorChart = null;
+let chartKey = null;
+let chartRows = [];
+let loadVersion = 0;
 
-function queryString() {
-  const params = new URLSearchParams({ limit: PAGE_SIZE, offset });
-  const status = document.getElementById('filter-status').value;
-  const category = document.getElementById('filter-category').value;
-  if (status) params.set('status', status);
-  if (category) params.set('category', category);
-  return params.toString();
+/* Traffic status is the autoencoder's result (stage 1); the name tells the two kinds of anomaly apart. */
+const OUTCOMES = {
+  normal: { status: 'Normal', name: 'Normal', badge: 'ok' },
+  attack: { status: 'Anomaly', name: 'Attack', badge: 'alarm' },
+  review: { status: 'Anomaly', name: 'Unclassified anomaly', badge: 'warn' },
+};
+const OUTCOME_REASONS = {
+  normal: 'The reconstruction error is at or below the detection threshold, so the autoencoder treats the record as normal traffic. It is reported as BENIGN and the ANN classifier is not run.',
+  attack: 'The reconstruction error is above the detection threshold, so the record is an anomaly. The ANN classifier assigned it this attack category.',
+  review: 'The reconstruction error is above the detection threshold, so the record is an anomaly. The ANN classifier found no known attack category, so a person should review it.',
+};
+// Records stored while the classifier still ran on every record can be attacks below the threshold.
+const EARLIER_RULE_REASON = 'This record was stored under the earlier decision rule, in which the ANN classifier ran on every record: it was reported although its reconstruction error is at or below the detection threshold.';
+
+/* The autoencoder decides normal or anomaly; the ANN classifier names the anomalies. */
+function outcomeOf(row) {
+  if (row.traffic_status !== 'ANOMALY') return 'normal';
+  return row.predicted_category === 'BENIGN' ? 'review' : 'attack';
 }
 
+function outcomeBadge(row) {
+  const outcome = OUTCOMES[outcomeOf(row)];
+  return `<span class="badge ${outcome.badge}">${outcome.status}</span>`;
+}
+
+function categoryCell(row) {
+  const note = outcomeOf(row) === 'review' ? ' <span class="hint">unclassified</span>' : '';
+  return `${categoryBadge(row.predicted_category)}${note}`;
+}
+
+function formatScore(value) {
+  const number = Number(value);
+  if (value === null || value === undefined || !Number.isFinite(number)) return '—';
+  if (number === 0) return '0';
+  return number >= 0.01 && number < 100000 ? number.toFixed(4) : number.toExponential(2);
+}
+
+function formatConfidence(value) {
+  if (value === null || value === undefined) return '—';
+  const text = formatPercent(value, 1);
+  return text === '100.0%' && value < 1 ? '>99.9%' : text;
+}
+
+/* ------------------------------------------------------------------ filters */
+function filters() {
+  return {
+    status: document.getElementById('filter-status').value,
+    category: document.getElementById('filter-category').value,
+  };
+}
+
+function filterParams() {
+  const { status, category } = filters();
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (category) params.set('category', category);
+  return params;
+}
+
+function syncExportLink() {
+  const query = filterParams().toString();
+  document.getElementById('export-link').href = `/api/detections/export.csv${query ? `?${query}` : ''}`;
+}
+
+/* ------------------------------------------------------------ selected record */
 function renderDetail(item) {
   const panel = document.getElementById('detail-panel');
   if (!item) {
-    panel.innerHTML = '<dt>Status</dt><dd>Select a row to inspect the stored prediction.</dd>';
+    panel.innerHTML = '<dt>Status</dt><dd>Select a row or a chart point to inspect the stored prediction.</dd>';
     return;
   }
-  const probabilities = item.detail.class_probabilities || {};
-  const entries = Object.entries(probabilities).sort((a, b) => b[1] - a[1]);
+  const outcome = outcomeOf(item);
+  const error = Number(item.reconstruction_error);
+  const cutoff = Number(item.threshold);
+  const ratio = Number.isFinite(error) && Number.isFinite(cutoff) && cutoff > 0 ? error / cutoff : null;
+  const comparison = ratio === null ? 'not available'
+    : `${ratio >= 100000 ? ratio.toExponential(1) : Number(ratio.toPrecision(3))}× the threshold · ${ratio > 1 ? 'above' : 'at or below'}`;
+  const reason = outcome !== 'normal' && ratio !== null && ratio <= 1 ? EARLIER_RULE_REASON : OUTCOME_REASONS[outcome];
+  const probabilities = Object.entries((item.detail && item.detail.class_probabilities) || {})
+    .sort((left, right) => right[1] - left[1]);
   panel.innerHTML = `
-    <dt>Traffic status</dt><dd>${statusBadge(item)}</dd>
-    <dt>Predicted category</dt><dd>${categoryBadge(item.predicted_category)}</dd>
-    <dt>Detection result</dt><dd>${escapeHtml(item.detection_status)}</dd>
-    <dt>Reconstruction error</dt><dd class="mono">${Number(item.reconstruction_error).toPrecision(6)}</dd>
-    <dt>Threshold</dt><dd class="mono">${Number(item.threshold).toPrecision(6)}</dd>
-    <dt>Confidence</dt><dd class="mono">${item.confidence === null ? 'not executed' : formatPercent(item.confidence)}</dd>
-    <dt>Timestamp</dt><dd class="mono">${escapeHtml(formatTime(item.detected_at))}</dd>
+    <dt>Record</dt><dd class="mono">#${escapeHtml(item.id)}</dd>
+    <dt>Traffic status</dt><dd>${outcomeBadge(item)}</dd>
+    <dt>Predicted category</dt><dd>${categoryCell(item)}</dd>
+    <dt>Why</dt><dd>${reason}</dd>
+    <dt>Reconstruction error</dt><dd class="mono">${formatScore(item.reconstruction_error)}</dd>
+    <dt>Detection threshold</dt><dd class="mono">${formatScore(item.threshold)}</dd>
+    <dt>Error vs threshold</dt><dd class="mono">${comparison}</dd>
+    <dt>Prediction confidence</dt><dd class="mono">${item.confidence === null || item.confidence === undefined
+      ? 'not applicable (the ANN classifier runs on anomalies only)' : formatConfidence(item.confidence)}</dd>
+    <dt>Time</dt><dd class="mono">${escapeHtml(formatTime(item.detected_at))}</dd>
     <dt>Source IP</dt><dd class="mono">${escapeHtml(item.source_ip || 'not provided')}</dd>
     <dt>Destination IP</dt><dd class="mono">${escapeHtml(item.destination_ip || 'not provided')}</dd>
     <dt>Protocol</dt><dd class="mono">${escapeHtml(item.protocol || 'not provided')}</dd>
-    <dt>Inference</dt><dd class="mono">${item.inference_ms === null ? '—' : `${Number(item.inference_ms).toFixed(3)} ms/row`}</dd>
-    ${entries.length ? `<dt>Class probabilities</dt><dd>${entries.map(([name, value]) => `
+    <dt>Inference</dt><dd class="mono">${item.inference_ms === null || item.inference_ms === undefined
+      ? '—' : `${Number(item.inference_ms).toFixed(3)} ms/row`}</dd>
+    ${probabilities.length ? `<dt>Class probabilities</dt><dd>${probabilities.map(([name, value]) => `
       <div style="display:flex;align-items:center;gap:8px;margin:4px 0">
         <span style="width:96px;font-size:0.76rem">${escapeHtml(name)}</span>
         <div class="progress" style="flex:1"><span style="width:${(value * 100).toFixed(1)}%"></span></div>
@@ -45,64 +119,267 @@ function renderDetail(item) {
       </div>`).join('')}</dd>` : ''}`;
 }
 
-function render() {
-  const tbody = document.getElementById('feed-body');
-  fillTable(tbody, items, (row, index) => `
-    <tr data-index="${index}" style="cursor:pointer">
-      <td class="mono">${row.id}</td>
-      <td class="mono">${escapeHtml(formatTime(row.detected_at))}</td>
-      <td>${statusBadge(row)}</td>
-      <td>${categoryBadge(row.predicted_category)}</td>
-      <td class="truncate" title="${escapeHtml(row.detection_status)}">${escapeHtml(row.detection_status)}</td>
-      <td class="mono">${Number(row.reconstruction_error).toPrecision(4)}</td>
-      <td class="mono">${Number(row.threshold).toPrecision(4)}</td>
-      <td class="mono">${row.confidence === null ? '—' : formatPercent(row.confidence, 1)}</td>
-      <td class="mono truncate">${escapeHtml(row.source_ip || '—')}</td>
-      <td class="mono truncate">${escapeHtml(row.destination_ip || '—')}</td>
-      <td class="mono">${escapeHtml(row.protocol || '—')}</td>
-    </tr>`, 11);
-
-  tbody.querySelectorAll('tr[data-index]').forEach((row) => {
-    row.addEventListener('click', () => {
-      selected = items[Number(row.dataset.index)];
-      renderDetail(selected);
-      tbody.querySelectorAll('tr').forEach((tr) => tr.classList.remove('selected-row'));
-      row.classList.add('selected-row');
-    });
+function markSelectedRow() {
+  document.querySelectorAll('#feed-body tr[data-id]').forEach((row) => {
+    const isSelected = selected !== null && Number(row.dataset.id) === selected.id;
+    row.classList.toggle('selected-row', isSelected);
+    row.setAttribute('aria-selected', String(isSelected));
   });
+}
+
+function selectRecord(item, { reveal = false } = {}) {
+  selected = item;
+  renderDetail(item);
+  markSelectedRow();
+  drawErrorChart();
+  if (reveal) document.getElementById('evidence').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* -------------------------------------------------------------------- table */
+function renderTable() {
+  const tbody = document.getElementById('feed-body');
+  tbody.innerHTML = items.length
+    ? items.map((row) => `
+      <tr data-id="${escapeHtml(row.id)}" tabindex="0" aria-selected="false">
+        <td class="mono">${escapeHtml(row.id)}</td>
+        <td class="mono">${escapeHtml(formatTime(row.detected_at, { zone: false }))}</td>
+        <td>${outcomeBadge(row)}</td>
+        <td>${categoryCell(row)}</td>
+        <td class="mono">${formatScore(row.reconstruction_error)}</td>
+        <td class="mono">${formatScore(row.threshold)}</td>
+        <td class="mono">${formatConfidence(row.confidence)}</td>
+        <td class="mono truncate">${escapeHtml(row.source_ip || '—')}</td>
+        <td class="mono truncate">${escapeHtml(row.destination_ip || '—')}</td>
+        <td class="mono">${escapeHtml(row.protocol || '—')}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="10" class="empty">No stored detections match these filters.</td></tr>';
+  markSelectedRow();
 
   const page = Math.floor(offset / PAGE_SIZE) + 1;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  document.getElementById('page-indicator').textContent = `page ${page} of ${pages} · ${formatNumber(total)} records`;
+  document.getElementById('page-indicator').textContent = `page ${page} of ${pages}`;
+  document.getElementById('result-count').textContent = `${formatNumber(total)} ${total === 1 ? 'record' : 'records'}`;
   document.getElementById('older').disabled = offset + PAGE_SIZE >= total;
   document.getElementById('newer').disabled = offset === 0;
 }
 
-async function load() {
+function rowFromEvent(event) {
+  const row = event.target.closest('tr[data-id]');
+  return row ? items.find((item) => item.id === Number(row.dataset.id)) : null;
+}
+
+document.getElementById('feed-body').addEventListener('click', (event) => {
+  const item = rowFromEvent(event);
+  if (item) selectRecord(item, { reveal: true });
+});
+document.getElementById('feed-body').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const item = rowFromEvent(event);
+  if (!item) return;
+  event.preventDefault();
+  selectRecord(item, { reveal: true });
+});
+
+/* ------------------------------------------------------------ evidence chart */
+const SUPERSCRIPT_DIGITS = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+
+/* Axis labels for the reconstruction-error chart.
+   A log axis puts a tick at every 1, 2, 3 … 9 step of each power of ten, and
+   labelling all of them makes the labels overlap. Only the 1, 2 and 5 steps
+   are labelled (0.1, 0.2, 0.5, 1, 2 …); when the axis spans more than three
+   powers of ten, only the powers of ten are. Returning null removes the tick
+   and its grid line, so the axis stays evenly readable. */
+function formatErrorTick(value, scale) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  if (!scale || scale.type !== 'logarithmic' || number <= 0) return String(Number(number.toPrecision(3)));
+
+  const exponent = Math.floor(Math.log10(number) + 1e-9);
+  const mantissa = number / 10 ** exponent;
+  const step = Math.round(mantissa);
+  if (Math.abs(mantissa - step) > 1e-6) return null;
+  const decades = Math.log10(scale.max / scale.min);
+  if (!(decades > 3 ? [1] : [1, 2, 5]).includes(step)) return null;
+
+  if (number >= 0.001 && number < 100000) return String(Number(number.toPrecision(1)));
+  const power = `10${String(exponent).split('').map((digit) => SUPERSCRIPT_DIGITS[digit]).join('')}`;
+  return step === 1 ? power : `${step}×${power}`;
+}
+
+/* Reconstruction error of the listed records against the threshold stored with each one.
+   The chart follows the list: same filters, same page, oldest record on the left.
+   It is created once and then updated in place, so the 6-second refresh neither
+   flickers nor closes an open tooltip. */
+function drawErrorChart() {
+  const canvas = document.getElementById('error-chart');
+  const empty = document.getElementById('error-chart-empty');
+  const rows = items.slice().reverse().filter((row) => Number.isFinite(Number(row.reconstruction_error)));
+  const canDraw = rows.length > 0 && Boolean(window.Chart);
+  document.getElementById('error-chart-count').textContent = rows.length
+    ? `${formatNumber(rows.length)} listed ${rows.length === 1 ? 'record' : 'records'}` : 'No records';
+  canvas.classList.toggle('hidden', !canDraw);
+  empty.classList.toggle('hidden', canDraw);
+  empty.textContent = rows.length ? 'The chart could not be loaded.' : 'No records to chart for these filters.';
+  if (!canDraw) {
+    errorChart = destroyChart(errorChart);
+    chartKey = null;
+    return;
+  }
+
+  const key = JSON.stringify([selected ? selected.id : null, rows.map((row) =>
+    [row.id, row.reconstruction_error, row.threshold, row.traffic_status, row.predicted_category])]);
+  if (key === chartKey) return;
+  chartKey = key;
+  chartRows = rows;
+
+  const palette = chartPalette();
+  const outcomeColors = { normal: palette.normal, review: palette.threshold, attack: palette.anomaly };
+  const errors = rows.map((row) => Number(row.reconstruction_error));
+  const cutoffs = rows.map((row) =>
+    (row.threshold === null || row.threshold === undefined ? null : Number(row.threshold)));
+  const isSelected = (row) => selected !== null && row.id === selected.id;
+  // Errors span many orders of magnitude between normal and attack traffic, so
+  // a log axis keeps both the threshold and the outliers readable.
+  const scaleType = [...errors, ...cutoffs].filter(Number.isFinite).every((value) => value > 0)
+    ? 'logarithmic' : 'linear';
+  const data = {
+    labels: rows.map((row) => `#${row.id}`),
+    datasets: [
+      {
+        label: 'Reconstruction error',
+        data: errors,
+        borderColor: palette.series,
+        backgroundColor: palette.seriesFill,
+        borderWidth: 1.5,
+        pointBackgroundColor: rows.map((row) => outcomeColors[outcomeOf(row)]),
+        pointBorderColor: rows.map((row) => (isSelected(row) ? palette.series : outcomeColors[outcomeOf(row)])),
+        pointBorderWidth: rows.map((row) => (isSelected(row) ? 3 : 1)),
+        pointRadius: rows.map((row) => (isSelected(row) ? 7 : 3)),
+        pointHoverRadius: 6,
+        fill: true,
+        tension: 0,
+      },
+      {
+        label: 'Detection threshold',
+        data: cutoffs,
+        borderColor: palette.threshold,
+        borderWidth: 1.5,
+        borderDash: [5, 4],
+        pointRadius: 0,
+        pointHoverRadius: 0,
+        fill: false,
+      },
+    ],
+  };
+
+  if (errorChart && errorChart.options.scales.y.type === scaleType) {
+    errorChart.data = data;
+    errorChart.update('none');
+    return;
+  }
+  errorChart = destroyChart(errorChart);
+  errorChart = new Chart(canvas, {
+    type: 'line',
+    data,
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: 'index', intersect: false },
+      onClick: (event, elements) => {
+        if (elements.length && chartRows[elements[0].index]) selectRecord(chartRows[elements[0].index]);
+      },
+      onHover: (event, elements) => {
+        event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Record ID (oldest to newest in the list)' },
+          ticks: { maxTicksLimit: 10, maxRotation: 0 },
+          grid: { display: false },
+        },
+        y: {
+          type: scaleType,
+          beginAtZero: scaleType === 'linear',
+          title: { display: true, text: scaleType === 'logarithmic' ? 'Reconstruction error (log scale)' : 'Reconstruction error' },
+          ticks: { callback(value) { return formatErrorTick(value, this); } },
+        },
+      },
+      plugins: {
+        legend: { position: 'bottom' },
+        tooltip: { callbacks: {
+          title: ([item]) => {
+            const row = item ? chartRows[item.dataIndex] : null;
+            return row ? `Record #${row.id} · ${formatTime(row.detected_at)}` : '';
+          },
+          label: (item) => `${item.dataset.label}: ${formatScore(item.parsed.y)}`,
+          afterBody: ([item]) => {
+            const row = item ? chartRows[item.dataIndex] : null;
+            if (!row) return '';
+            const outcome = outcomeOf(row);
+            return outcome === 'attack' ? `Attack · ${row.predicted_category}` : OUTCOMES[outcome].name;
+          },
+        } },
+      },
+    },
+  });
+}
+
+/* --------------------------------------------------------------------- data */
+/* Requests can overlap (two quick filter changes, or a filter change during the
+   6-second refresh). Only the newest request may update the page; an older
+   response that arrives late is dropped. */
+async function load({ background = false } = {}) {
+  const version = ++loadVersion;
   try {
-    const data = await api(`/api/detections?${queryString()}`);
+    const params = filterParams();
+    params.set('limit', PAGE_SIZE);
+    params.set('offset', offset);
+    const data = await api(`/api/detections?${params}`);
+    if (version !== loadVersion) return undefined;
     items = data.items;
     total = data.total;
     if (offset >= total && offset > 0) {
       offset = Math.max(0, Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE);
-      return load();
+      return load({ background });
     }
-    render();
+    // Keep the selection across refreshes; use the fresh copy when it is still listed.
+    if (selected) selected = items.find((item) => item.id === selected.id) || selected;
+    renderTable();
+    drawErrorChart();
+    syncExportLink();
   } catch (error) {
-    toast(error.message, 'error');
+    if (version !== loadVersion) return undefined;
+    if (!background) toast(error.message, 'error');
+    document.getElementById('result-count').textContent = 'refresh failed';
   }
+  return undefined;
 }
 
-document.getElementById('filter-status').addEventListener('change', () => { offset = 0; load(); });
-document.getElementById('filter-category').addEventListener('change', () => { offset = 0; load(); });
-document.getElementById('feed-refresh').addEventListener('click', load);
+function reloadFromFirstPage() {
+  offset = 0;
+  load();
+}
+
+document.getElementById('filter-status').addEventListener('change', reloadFromFirstPage);
+document.getElementById('filter-category').addEventListener('change', reloadFromFirstPage);
+document.getElementById('feed-refresh').addEventListener('click', () => load());
 document.getElementById('older').addEventListener('click', () => {
-  if (offset + PAGE_SIZE < total) { offset += PAGE_SIZE; load(); }
+  if (offset + PAGE_SIZE < total) {
+    offset += PAGE_SIZE;
+    load();
+  }
 });
 document.getElementById('newer').addEventListener('click', () => {
   offset = Math.max(0, offset - PAGE_SIZE);
   load();
 });
+document.addEventListener('themechange', () => {
+  // Axis and grid colours come from the theme, so rebuild rather than update.
+  errorChart = destroyChart(errorChart);
+  chartKey = null;
+  drawErrorChart();
+});
 
 load();
-setInterval(load, 6000);
+setInterval(() => load({ background: true }), REFRESH_MS);

@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from backend.config import DISPLAY_TIMEZONE
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -25,7 +27,10 @@ CREATE TABLE IF NOT EXISTS batches (
     filename TEXT,
     rows INTEGER NOT NULL DEFAULT 0,
     duration_ms REAL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    -- Where a live batch came from: 'network' for a real interface, 'simulated'
+    -- for the loopback test environment. NULL for CSV uploads and older rows.
+    origin TEXT
 );
 CREATE TABLE IF NOT EXISTS detections (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,17 +51,78 @@ CREATE TABLE IF NOT EXISTS detections (
 CREATE INDEX IF NOT EXISTS idx_detections_batch ON detections(batch_id);
 CREATE INDEX IF NOT EXISTS idx_detections_time ON detections(detected_at);
 CREATE INDEX IF NOT EXISTS idx_detections_category ON detections(predicted_category);
+-- Covering indexes for the dashboard counters and hourly activity: the
+-- aggregates read these small indexes instead of the wide detection rows
+-- (each row also stores its full JSON payload).
+DROP INDEX IF EXISTS idx_detections_outcome;
+CREATE INDEX IF NOT EXISTS idx_detections_summary
+    ON detections(traffic_status, predicted_category, reconstruction_error, threshold);
+CREATE INDEX IF NOT EXISTS idx_detections_time_outcome
+    ON detections(detected_at, traffic_status, predicted_category);
+-- Dashboard overview: holds every column the source- and time-scoped counters, the
+-- device count and the attack-event grouping read, so they are answered from this
+-- index (by time range) without touching the wide detection rows.
+CREATE INDEX IF NOT EXISTS idx_detections_scope
+    ON detections(detected_at, traffic_status, predicted_category, batch_id,
+                  source_ip, destination_ip, reconstruction_error, threshold);
+-- Lets the live-only panels find captured windows without scanning CSV rows.
+CREATE INDEX IF NOT EXISTS idx_batches_mode ON batches(mode);
 """
+
+
+# Category names of model bundles exported up to run final-02 and the names used since
+# (see LEGACY_CLASS_NAMES in backend/detection/predictor.py).
+RENAMED_CATEGORIES = {"SPOOFING": "MITM", "MIRAI": "MALWARE"}
+
+# Which batches each dashboard source covers. A live capture of the loopback test
+# environment is 'simulated' and is never counted as 'live'.
+SOURCE_BATCHES = {
+    "all": "1 = 1",
+    "csv": "mode = 'csv'",
+    "live": "mode = 'live' AND origin IS NOT 'simulated'",
+    "simulated": "origin = 'simulated'",
+}
+
+# Attack records of one type from one device that follow each other within this many
+# seconds belong to one attack event. A capture window is at most a few seconds long,
+# so a full minute without such a record means that burst has ended.
+ATTACK_EVENT_GAP_SECONDS = 60
 
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _stored_time(moment):
+    """An aware datetime as text that orders correctly against the stored UTC timestamps."""
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _scope(source="all", since=None):
+    """Conditions (each starting with AND) that limit detections `d` to a dashboard scope.
+
+    `source` is a key of SOURCE_BATCHES; `since` is an aware datetime or None for all time.
+    """
+    condition, params = "", []
+    if source != "all":
+        # A primary-key probe per visited row; an IN list would be rebuilt for every
+        # query from all batches of the source (one batch per captured window).
+        condition += (" AND EXISTS (SELECT 1 FROM batches WHERE id = d.batch_id"
+                      f" AND {SOURCE_BATCHES[source]})")
+    if since is not None:
+        condition += " AND d.detected_at >= ?"
+        params.append(_stored_time(since))
+    return condition, params
+
+
+# Seconds a writer waits for another writer (live monitor, upload) before failing.
+BUSY_TIMEOUT_SECONDS = 15
+
+
 @contextmanager
 def connection(path):
     """Yield a row-based connection and always close it."""
-    con = sqlite3.connect(Path(path))
+    con = sqlite3.connect(Path(path), timeout=BUSY_TIMEOUT_SECONDS)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     try:
@@ -69,7 +135,24 @@ def connection(path):
 def init_db(path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with connection(path) as con:
+        # Write-ahead logging lets the dashboard keep reading while the live
+        # monitor or an upload writes. The setting is stored in the database file.
+        con.execute("PRAGMA journal_mode = WAL")
         con.executescript(SCHEMA)
+        # Databases created before the `origin` column existed gain it here;
+        # their existing batches keep NULL (origin unknown).
+        columns = {row["name"] for row in con.execute("PRAGMA table_info(batches)")}
+        if "origin" not in columns:
+            con.execute("ALTER TABLE batches ADD COLUMN origin TEXT")
+        # Detections stored before the class list named these two categories MITM and
+        # MALWARE are renamed once, so history, filters and exports use one set of names.
+        if con.execute("PRAGMA user_version").fetchone()[0] < 1:
+            for old, new in RENAMED_CATEGORIES.items():
+                con.execute("UPDATE detections SET predicted_category = ? WHERE predicted_category = ?",
+                            (new, old))
+                con.execute("UPDATE detections SET detail_json = REPLACE(detail_json, ?, ?)"
+                            " WHERE instr(detail_json, ?) > 0", (f'"{old}"', f'"{new}"', f'"{old}"'))
+            con.execute("PRAGMA user_version = 1")
 
 
 def create_user(path, username, password_hash):
@@ -90,12 +173,12 @@ def find_user(path, username):
     return dict(row) if row else None
 
 
-def create_batch(path, user_id, mode, filename=None, rows=0, duration_ms=None):
+def create_batch(path, user_id, mode, filename=None, rows=0, duration_ms=None, origin=None):
     with connection(path) as con:
         cursor = con.execute(
-            "INSERT INTO batches (user_id, mode, filename, rows, duration_ms, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, mode, filename, rows, duration_ms, utc_now()),
+            "INSERT INTO batches (user_id, mode, filename, rows, duration_ms, created_at, origin)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user_id, mode, filename, rows, duration_ms, utc_now(), origin),
         )
         return cursor.lastrowid
 
@@ -130,73 +213,184 @@ def insert_detections(path, batch_id, results):
         )
 
 
+def data_fingerprint(path):
+    """Cheap marker that changes whenever detections or batches are added or removed.
+
+    Ids are AUTOINCREMENT (never reused) and detections are append-only apart
+    from whole-batch deletion, which changes the batch count.
+    """
+    with connection(path) as con:
+        return tuple(con.execute(
+            "SELECT (SELECT MAX(id) FROM detections), (SELECT MAX(id) FROM batches),"
+            " (SELECT COUNT(*) FROM batches)"
+        ).fetchone())
+
+
+def delete_batch(path, batch_id):
+    """Remove a batch and (by cascade) its detections, e.g. after a failed upload."""
+    with connection(path) as con:
+        con.execute("DELETE FROM batches WHERE id = ?", (batch_id,))
+
+
+def list_users(path):
+    with connection(path) as con:
+        rows = con.execute("SELECT id, username, created_at FROM users ORDER BY id").fetchall()
+    return [dict(row) for row in rows]
+
+
+def set_password(path, username, password_hash):
+    with connection(path) as con:
+        cursor = con.execute("UPDATE users SET password_hash = ? WHERE username = ?",
+                             (password_hash, username))
+        if cursor.rowcount == 0:
+            raise ValueError(f"No user named {username!r}.")
+
+
 def update_batch(path, batch_id, rows, duration_ms):
     with connection(path) as con:
         con.execute("UPDATE batches SET rows = ?, duration_ms = ? WHERE id = ?",
                     (rows, duration_ms, batch_id))
 
 
-def summary(path):
-    """Dashboard counters. Attacks require an anomaly that the ANN labelled."""
+def summary(path, source="all", since=None):
+    """Dashboard counters for one source and time range, one meaning per number.
+
+    * attacks: the classifier assigned an attack category.
+    * autoencoder_flagged: reconstruction error above the stored cutoff,
+      whatever the classifier said.
+    * unclassified: flagged by the autoencoder while the classifier said BENIGN.
+    * anomalous: attacks + unclassified (every record that is not NORMAL).
+    """
+    scope, params = _scope(source, since)
+    batch_params = [] if since is None else [_stored_time(since)]
     with connection(path) as con:
-        row = con.execute(
-            """
+        row = con.execute(f"""
             SELECT COUNT(*) AS total,
-                   COALESCE(SUM(traffic_status = 'NORMAL'), 0) AS normal,
-                   COALESCE(SUM(traffic_status = 'ANOMALY'), 0) AS anomalous,
-                   COALESCE(SUM(traffic_status = 'ANOMALY'
-                                AND predicted_category <> 'BENIGN'), 0) AS attacks,
-                   COALESCE(SUM(traffic_status = 'ANOMALY'
-                                AND predicted_category = 'BENIGN'), 0) AS unclassified
-            FROM detections
-            """
-        ).fetchone()
-        batches = con.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
-        latest = con.execute("SELECT MAX(detected_at) FROM detections").fetchone()[0]
+                   COALESCE(SUM(d.traffic_status = 'NORMAL'), 0) AS normal,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY'), 0) AS anomalous,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY'
+                                AND d.predicted_category <> 'BENIGN'), 0) AS attacks,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY'
+                                AND d.predicted_category = 'BENIGN'), 0) AS unclassified,
+                   COALESCE(SUM(d.reconstruction_error > d.threshold), 0) AS autoencoder_flagged,
+                   MAX(d.detected_at) AS last_detection
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE 1 = 1{scope}
+        """, params).fetchone()
+        batches = con.execute(
+            f"SELECT COUNT(*) FROM batches WHERE {SOURCE_BATCHES[source]}"
+            f"{' AND created_at >= ?' if batch_params else ''}", batch_params).fetchone()[0]
     result = dict(row)
+    total = result["total"]
     result["batches"] = batches
-    result["last_detection"] = latest
-    result["anomaly_rate"] = result["anomalous"] / result["total"] if result["total"] else None
+    result["anomaly_rate"] = result["anomalous"] / total if total else None
+    result["attack_rate"] = result["attacks"] / total if total else None
+    result["autoencoder_rate"] = result["autoencoder_flagged"] / total if total else None
     return result
 
 
-def category_distribution(path, *, attacks_only=False):
-    where = "WHERE traffic_status = 'ANOMALY' AND predicted_category <> 'BENIGN'" if attacks_only else ""
+def category_distribution(path, *, attacks_only=False, source="all", since=None):
+    scope, params = _scope(source, since)
+    attacks = " AND d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'" if attacks_only else ""
     with connection(path) as con:
         rows = con.execute(f"""
-            SELECT predicted_category AS category, COUNT(*) AS count FROM detections
-            {where} GROUP BY predicted_category ORDER BY count DESC, category
-        """).fetchall()
+            SELECT d.predicted_category AS category, COUNT(*) AS count
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE 1 = 1{attacks}{scope}
+            GROUP BY d.predicted_category ORDER BY count DESC, category
+        """, params).fetchall()
     return [dict(row) for row in rows]
 
 
-def processing_activity(path):
-    """Count outcomes in the 24 UTC hours ending with the latest prediction hour."""
+# IST-aligned bucket widths of the dashboard activity chart, smallest first.
+ACTIVITY_BUCKET_SECONDS = (300, 3600, 86400, 604800)
+# With more buckets than this the width is raised (and weekly buckets keep only
+# the most recent ones), so one chart stays readable at any stored-data span.
+ACTIVITY_MAX_BUCKETS = 60
+
+
+def _display_offset_seconds():
+    """The IST offset in seconds (fixed: IST has no daylight saving)."""
+    return int(DISPLAY_TIMEZONE.utcoffset(None).total_seconds())
+
+
+def _bucket_start(moment, width_seconds):
+    """The start of the IST-aligned bucket of `width_seconds` containing `moment`.
+
+    Buckets start on the IST clock, like every time the pages show: adding the
+    IST offset, flooring to the width and subtracting the offset again puts an
+    hourly bucket at 22:00 IST rather than 22:30 (a UTC hour).
+    """
+    shifted = moment.timestamp() + _display_offset_seconds()
+    start = (shifted // width_seconds) * width_seconds - _display_offset_seconds()
+    return datetime.fromtimestamp(start, tz=timezone.utc)
+
+
+def _stored_moment(text):
+    """A stored `detected_at` value as an aware UTC datetime."""
+    moment = datetime.fromisoformat(text)
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def processing_activity(path, source="all", since=None, bucket_seconds=None):
+    """Count records per IST-aligned time bucket covering the selected scope.
+
+    Returns {"bucket_seconds": width, "buckets": rows}. Each row is one bucket:
+    its UTC `start` instant and its `normal`, `unclassified` and `attacks`
+    records, which are mutually exclusive, so their sum is every record
+    analyzed in that bucket. The window is the selected time range; for all
+    time it is the span of the stored records of the source. `bucket_seconds`
+    fixes the width; None chooses the smallest width that keeps the chart
+    within ACTIVITY_MAX_BUCKETS buckets.
+
+    The times are processing times: when the detector analyzed each record.
+    For a CSV upload that is when the file was processed, not when the traffic
+    was originally observed.
+
+    One range query per bucket reads only the covering (detected_at, status,
+    category) index, which is several times faster than grouping by a text
+    expression once the table holds hundreds of thousands of rows.
+    """
+    scope, _ = _scope(source)
     with connection(path) as con:
-        con.execute("BEGIN")
-        latest = con.execute("SELECT MAX(detected_at) FROM detections").fetchone()[0]
-        if latest is None:
-            return []
-        last_hour = datetime.fromisoformat(latest).astimezone(timezone.utc).replace(
-            minute=0, second=0, microsecond=0)
-        first_hour = last_hour - timedelta(hours=23)
-        last_exclusive = last_hour + timedelta(hours=1)
-        rows = con.execute("""
-            SELECT SUBSTR(detected_at, 1, 13) || ':00:00Z' AS hour,
-                   SUM(traffic_status = 'NORMAL') AS normal,
-                   SUM(traffic_status = 'ANOMALY' AND predicted_category = 'BENIGN') AS unclassified,
-                   SUM(traffic_status = 'ANOMALY' AND predicted_category <> 'BENIGN') AS attacks
-            FROM detections
-            WHERE detected_at >= ? AND detected_at < ?
-            GROUP BY hour
-        """, (first_hour.isoformat(timespec="minutes"),
-              last_exclusive.isoformat(timespec="minutes"))).fetchall()
-    counts = {row["hour"]: dict(row) for row in rows}
-    activity = []
-    for offset in range(24):
-        hour = (first_hour + timedelta(hours=offset)).strftime("%Y-%m-%dT%H:00:00Z")
-        activity.append(counts.get(hour, {"hour": hour, "normal": 0, "unclassified": 0, "attacks": 0}))
-    return activity
+        if since is not None:
+            first_moment, last_moment = since, datetime.now(timezone.utc)
+        else:
+            earliest, latest = con.execute(
+                f"SELECT MIN(d.detected_at), MAX(d.detected_at)"
+                f" FROM detections AS d INDEXED BY idx_detections_scope"
+                f" WHERE 1 = 1{scope}"
+            ).fetchone()
+            if earliest is None:
+                return {"bucket_seconds": ACTIVITY_BUCKET_SECONDS[-1], "buckets": []}
+            first_moment, last_moment = _stored_moment(earliest), _stored_moment(latest)
+        if bucket_seconds is None:
+            span = (last_moment - first_moment).total_seconds()
+            for candidate in ACTIVITY_BUCKET_SECONDS:
+                bucket_seconds = candidate
+                if span / candidate <= ACTIVITY_MAX_BUCKETS:
+                    break
+        width = timedelta(seconds=bucket_seconds)
+        first = _bucket_start(first_moment, bucket_seconds)
+        count = int((last_moment - first) / width) + 1
+        overflow = count - ACTIVITY_MAX_BUCKETS
+        if overflow > 0:  # only reachable with weekly buckets on very old data
+            first += width * overflow
+            count = ACTIVITY_MAX_BUCKETS
+        buckets = []
+        for index in range(count):
+            start = first + width * index
+            end = start + width
+            normal, unclassified, attacks = con.execute(f"""
+                SELECT COALESCE(SUM(d.traffic_status = 'NORMAL'), 0),
+                       COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'), 0),
+                       COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'), 0)
+                FROM detections AS d INDEXED BY idx_detections_scope
+                WHERE d.detected_at >= ? AND d.detected_at < ?{scope}
+            """, (start.strftime("%Y-%m-%dT%H:%M:%S"), end.strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
+            buckets.append({"start": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "normal": normal,
+                            "unclassified": unclassified, "attacks": attacks})
+    return {"bucket_seconds": bucket_seconds, "buckets": buckets}
 
 
 def batch_detections(path, batch_id):
@@ -215,20 +409,127 @@ def recent(path, limit=20):
     return [dict(row) for row in rows]
 
 
-def recent_suspicious(path, limit=10):
-    """Get recent AE-flagged records with their recorded ingestion source."""
+def recent_suspicious(path, limit=10, source="all", since=None):
+    """Get recent AE-flagged records of a scope with their recorded ingestion source.
+
+    `source_mode` is 'csv', 'live' or 'simulated' (a live capture of the loopback
+    test environment), so simulated traffic is never listed as a real capture.
+    """
+    scope, params = _scope(source, since)
     with connection(path) as con:
-        rows = con.execute("""
-            SELECT d.id, d.batch_id, b.mode AS source_mode, d.detected_at,
+        rows = con.execute(f"""
+            SELECT d.id, d.batch_id,
+                   CASE WHEN b.origin = 'simulated' THEN 'simulated' ELSE b.mode END AS source_mode,
+                   d.detected_at,
                    d.predicted_category, d.reconstruction_error, d.threshold, d.confidence,
                    d.source_ip, d.destination_ip, d.protocol
-            FROM detections AS d
+            FROM detections AS d INDEXED BY idx_detections_scope
             JOIN batches AS b ON b.id = d.batch_id
-            WHERE d.traffic_status = 'ANOMALY'
+            WHERE d.traffic_status = 'ANOMALY'{scope}
             ORDER BY d.detected_at DESC, d.id DESC
             LIMIT ?
-        """, (limit,)).fetchall()
+        """, (*params, limit)).fetchall()
     return [dict(row) for row in rows]
+
+
+def records_by_source(path, since=None):
+    """Stored records per ingestion source ('csv', 'live', 'simulated') in a time range."""
+    scope, params = _scope("all", since)
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT CASE WHEN b.origin = 'simulated' THEN 'simulated' ELSE b.mode END AS source,
+                   COUNT(*) AS count
+            FROM detections AS d INDEXED BY idx_detections_scope
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE 1 = 1{scope}
+            GROUP BY source
+        """, params).fetchall()
+    counts = {source: 0 for source in SOURCE_BATCHES if source != "all"}
+    counts.update({row["source"]: row["count"] for row in rows})
+    return counts
+
+
+def device_addresses(path, source="all", since=None):
+    """Every address in a scope, and whether it sent a record classified as an attack.
+
+    Addresses come from the records themselves (captures and CSV files that carry
+    them); the caller decides which of them are devices on the monitored network.
+    """
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        pairs = con.execute(f"""
+            SELECT d.source_ip, d.destination_ip,
+                   MAX(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN') AS attack
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE (d.source_ip IS NOT NULL OR d.destination_ip IS NOT NULL){scope}
+            GROUP BY d.source_ip, d.destination_ip
+        """, params).fetchall()
+    attack_source = {}
+    for source_ip, destination_ip, attack in pairs:
+        if source_ip is not None:
+            attack_source[source_ip] = attack_source.get(source_ip, False) or bool(attack)
+        if destination_ip is not None:
+            attack_source.setdefault(destination_ip, False)
+    return [{"address": address, "attack_source": flagged}
+            for address, flagged in sorted(attack_source.items())]
+
+
+def flagged_records_by_address(path, source="all", since=None):
+    """Flagged records per address in a scope, most associated first.
+
+    A flagged record is any anomaly: classified as an attack or left
+    unclassified. An address is counted once per record it appears in, as
+    source or as destination; a record whose two addresses are the same counts
+    once. The caller decides which addresses are devices on the monitored
+    network, so the association means appearance in flagged traffic, never a
+    confirmed role.
+    """
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        pairs = con.execute(f"""
+            SELECT d.source_ip, d.destination_ip, COUNT(*) AS count
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE d.traffic_status = 'ANOMALY'
+              AND (d.source_ip IS NOT NULL OR d.destination_ip IS NOT NULL){scope}
+            GROUP BY d.source_ip, d.destination_ip
+        """, params).fetchall()
+    counts = {}
+    for source_ip, destination_ip, count in pairs:
+        for address in {source_ip, destination_ip}:
+            if address is not None:
+                counts[address] = counts.get(address, 0) + count
+    return [{"address": address, "flagged": flagged}
+            for address, flagged in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
+
+
+def attack_events(path, source="all", since=None, gap_seconds=ATTACK_EVENT_GAP_SECONDS):
+    """Count attack events per attack type in a scope, most frequent type first.
+
+    Many records can belong to one attack, so records are grouped: an event is a run
+    of attack records with the same attack type and the same origin in which no two
+    consecutive records are more than `gap_seconds` apart. The origin is the source
+    address, or the batch for records without one (CSV rows), so one upload gives at
+    most one event per attack type.
+    """
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        # Oldest first, in the order of the index, so one pass can compare each record
+        # with the previous record of the same origin and attack type.
+        rows = con.execute(f"""
+            SELECT d.source_ip, d.batch_id, d.predicted_category, d.detected_at
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'{scope}
+            ORDER BY d.detected_at
+        """, params)
+        last_seen, events = {}, {}
+        for source_ip, batch_id, category, detected_at in rows:
+            run = (source_ip or f"batch {batch_id}", category)
+            moment = datetime.fromisoformat(detected_at).timestamp()
+            if run not in last_seen or moment - last_seen[run] > gap_seconds:
+                events[category] = events.get(category, 0) + 1
+            last_seen[run] = moment
+    return [{"category": category, "count": count}
+            for category, count in sorted(events.items(), key=lambda item: (-item[1], item[0]))]
 
 
 def query(path, category=None, status=None, limit=100, offset=0):
@@ -263,16 +564,6 @@ def all_matching(path, category=None, status=None):
     return [dict(row) for row in rows]
 
 
-def timeline(path, limit=60):
-    """Most recent detections of any source, oldest first, for the dashboard chart."""
-    with connection(path) as con:
-        rows = con.execute(
-            "SELECT id, traffic_status, predicted_category, reconstruction_error,"
-            " threshold, detected_at FROM detections ORDER BY id DESC LIMIT ?", (limit,)
-        ).fetchall()
-    return [dict(row) for row in reversed(rows)]
-
-
 def live_timeline(path, limit=60):
     """Most recent captured windows, oldest first, for the monitoring charts.
 
@@ -283,7 +574,7 @@ def live_timeline(path, limit=60):
         rows = con.execute(
             "SELECT d.id, d.traffic_status, d.predicted_category, d.reconstruction_error,"
             " d.threshold, d.confidence, d.detected_at, d.source_ip, d.destination_ip,"
-            " d.protocol FROM detections AS d"
+            " d.protocol, d.inference_ms, b.origin FROM detections AS d"
             " JOIN batches AS b ON b.id = d.batch_id"
             " WHERE b.mode = 'live' ORDER BY d.id DESC LIMIT ?", (limit,)
         ).fetchall()

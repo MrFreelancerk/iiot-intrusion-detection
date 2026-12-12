@@ -72,6 +72,16 @@ def _from_archive(source, directory):
     return _from_directory(directory)
 
 
+def _split_metadata(path):
+    """Return the run's split description, or {} when the metadata cannot be read."""
+    try:
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    split = metadata.get("split") if isinstance(metadata, dict) else None
+    return split if isinstance(split, dict) else {}
+
+
 def _copy(source, target):
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
@@ -119,7 +129,9 @@ def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=
                     _copy(path, results_directory / folder / path.relative_to(origin))
                     copied[folder] = copied.get(folder, 0) + 1
 
+        split = _split_metadata(bundle_directory / "model_metadata.json")
         return {"run_id": manifest["run_id"], "development": manifest["development"],
+                "reportable": split.get("reportable"), "split_policy": split.get("policy"),
                 "bundle": str(bundle_directory), "model_directory": str(model_directory),
                 "results_directory": str(results_directory), "model_files": len(BUNDLE_FILES),
                 "result_files": copied, "results_found": bool(copied)}
@@ -145,6 +157,10 @@ def main(argv=None):
         print("  results: not in this source, so the evaluation page stays empty")
     if report["development"]:
         print("Development run installed: use it to check the application, never for the report.")
+    elif report["reportable"] is False:
+        print(f"WARNING: run {report['run_id']} used a {report['split_policy']!r} split without "
+              "capture-session isolation (reportable: false). Its metrics are for development "
+              "only; label them that way in any report.")
     print("Next: python -m backend.app")
     return 0
 

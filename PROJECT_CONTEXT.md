@@ -3,7 +3,7 @@
 **Purpose:** a single briefing for AI coding assistants. Read this first, then the documents it
 points to. It describes the project as it exists today, including what is *not* verified.
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-11.
 
 ---
 
@@ -12,12 +12,19 @@ Last updated: 2026-12-08.
 An academic final-year project: **deep-learning anomaly detection and intrusion identification
 in IIoT networks**, trained on the public **CICIoT2023** dataset.
 
-Two-stage detection:
+Detection is a two-stage model (decision rule `two_stage`, the architecture of the client's
+requirement document; restored 2026-12-11, `specs/model-development.md` §19):
 
-1. **Autoencoder** (trained only on benign traffic) computes a reconstruction error. An error
-   strictly **above** a frozen threshold marks the flow as `ANOMALY`; otherwise `NORMAL`.
-2. **ANN classifier** (8 classes) runs **only** on anomalous flows and proposes an attack
-   category. Benign flows never reach the ANN.
+1. **Stage 1, autoencoder** (trained only on benign traffic) computes a reconstruction error.
+   An error strictly **above** the frozen threshold makes the record an ANOMALY; every other
+   record is NORMAL and is reported BENIGN without running the classifier.
+2. **Stage 2, ANN classifier** (8 classes) runs on anomalies only and names the attack
+   category with its probability. An anomaly it calls BENIGN is reported as "Unclassified
+   anomaly requiring investigation" and is never counted as a detected attack.
+
+Between 2026-12-10 and 2026-12-11 the ANN classified every record and the autoencoder was
+advisory (`ann_primary`); the measured comparison of the two rules is in
+`docs/model-development.md`, "Decision rule and operating point".
 
 The deliverable is a local web application: a Flask + SQLite backend serving a plain
 HTML/CSS/JavaScript dashboard, with CSV upload prediction, a model-evaluation page, and
@@ -36,6 +43,7 @@ student laptop; inference runs on the **local CPU**.
 | `docs/model-development.md` | How to run the training notebooks and transfer artifacts |
 | `docs/web-application.md` | Setup, endpoints, schema, verified/unverified lists |
 | `docs/live-monitoring.md` | Live extractor, confidence per feature, parity gate |
+| `docs/client-requirements-review.md` | The client's requirement document (2026-12-11) checked item by item: met, partly met, open |
 | `specs/dataset-audit.md` | M01 audit requirements |
 
 `specs/requirements.md`, `specs/plan.md` and `specs/tasks.md` are **empty placeholders**. Do not
@@ -44,8 +52,9 @@ invent their contents; the requirements live in the files above.
 ## 3. Repository map
 
 ```text
-frontend/            9 pages (login, register, dashboard, upload, evaluation, monitoring,
-                     detection, history, about), one stylesheet, vanilla JS, bundled Chart.js
+frontend/            8 pages (login, register, dashboard, upload, evaluation, monitoring,
+                     detection [+ history, merged 2026-12-11], about), one stylesheet, vanilla JS,
+                     bundled Chart.js
 backend/
   app.py             Flask factory; session config; JSON error handlers
   config.py          Settings from env vars, paths, limits
@@ -58,6 +67,8 @@ backend/
                      packet_capture.py, live_monitor.py
   models/            Installed model bundle (nine files); empty until installed
   requirements.txt   Pinned backend stack
+simulator/           Loopback-only simulated IIoT devices and attack buttons (test environment,
+                     off unless IIOT_SIMULATOR_ENABLED=true; see simulator/README.md)
 training/
   config.py          46 FEATURES, 8 CLASSES, LABEL_GROUPS, hyperparameters, threshold policy
   utils.py           audit / prepare / train / evaluate / export + local CPU verify CLI
@@ -82,18 +93,22 @@ Variance, Weight
 
 Note the dataset's own misspelling **`Magnitue`** — never "fix" it.
 
-**8 classes:** `BENIGN, RECON, DOS, DDOS, SPOOFING, MIRAI, WEB, BRUTEFORCE`.
+**8 classes:** `BENIGN, RECON, DOS, DDOS, MITM, MALWARE, WEB, BRUTEFORCE`. MITM and MALWARE are
+the client's names for the dataset groups "Spoofing" and "Mirai" (same labels; the installed
+`final-02` bundle still stores SPOOFING and MIRAI and is translated when it is loaded).
 `LABEL_GROUPS` maps every raw CICIoT2023 label spelling to one of these; the audit fails on an
 unmapped label instead of dropping it.
 
 The project owner confirmed the **46-feature** contract on 2026-12-08. Do not add or fabricate
-features to reach 71. Display aliases
-`SPOOFING -> MITM` and `MIRAI -> MALWARE` are used in the UI for `CATEGORY_ALIASES` but still
-await written client approval (`specs/architecture.md` §6).
+features to reach 71; the clients confirmed on 2026-12-11 that "71" in their document was a
+mistake.
 
-Preprocessing: deduplicate exact feature vectors (conflicting labels discarded), stratified
-70/15/15 split with seed 42, `StandardScaler` fitted on **training rows only**, persisted with
-the model bundle and reused at inference. Never re-fit at inference.
+Preprocessing: deduplicate exact feature vectors (conflicting labels discarded), capture-session-
+isolated 70/15/15 split with seed 42, `StandardScaler` fitted on **training rows only**, persisted
+with the model bundle and reused at inference. Never re-fit at inference. Sessions come from a
+supplied session column or one source CSV per capture; a merged multi-label CSV is rejected, and
+the duplicate-aware row split is development-only and marked `reportable: false`
+(`SPLIT_POLICY` in `training/config.py`).
 
 ## 5. Model artifacts
 
@@ -107,7 +122,7 @@ ann.keras            8-class classifier
 scaler.joblib        fitted StandardScaler
 feature_schema.json  the 46 names in training order
 class_mapping.json   index -> class name
-threshold.json       frozen value + operating_points.{f1_max,target_fpr}
+threshold.json       frozen stage-1 threshold, decision rule + the recorded candidates
 model_metadata.json  run settings, package versions, provenance
 reload_fixture.json  fixed held-out rows for reload comparison
 ```
@@ -132,18 +147,25 @@ against the same held-out evidence; neither is universally "correct".
 ## 6. Application layer
 
 **Auth (implemented, tested):** username (3–32 `[A-Za-z0-9_]`) + password (min 8), stored as
-salted `werkzeug` hashes. Flask signed-cookie sessions (`HttpOnly`, `SameSite=Lax`, 8 h,
-not `Secure` because the demo is `http://localhost`). Session is cleared on sign-in (fixation)
-and on logout. Login failures return one generic message so usernames cannot be enumerated;
-repeated failures lock the username+IP for `IIOT_LOGIN_LOCKOUT_SECONDS` (in-process counters,
-cleared by restart). Page routes redirect to `/login`; API routes return JSON `401`, never HTML.
+salted `werkzeug` hashes. Flask signed-cookie sessions (`HttpOnly`, `SameSite=Lax`; `Secure`
+only with `IIOT_SECURE_COOKIES=true` behind HTTPS). Lifetime is 8 h, or 30 days with "Keep me
+signed in", decided per session and enforced by the server (`backend/security.py`). Session is
+cleared on sign-in (fixation) and on logout. Login failures return one generic message so
+usernames cannot be enumerated; repeated failures lock the username+IP for
+`IIOT_LOGIN_LOCKOUT_SECONDS` (bounded in-process table, cleared by restart). Self-registration
+can be closed with `IIOT_ALLOW_REGISTRATION=false`; accounts are then created with
+`python -m backend.manage`. API `POST` requests whose `Origin`/`Referer` names another site get
+`403`. Every response carries a CSP and hardening headers; API responses are `no-store`.
+Sign-ins, failures, lockouts, uploads, reloads and capture start/stop go to the `iiot.audit`
+log. Page routes redirect to `/login`; API routes return JSON `401`, never HTML.
 
 **Database:** `users`, `batches(mode CHECK('csv','live'))`, `detections` (includes
 `detail_json`, the full predictor payload). "Detected attacks" requires
 `traffic_status = 'ANOMALY'` **and** a non-BENIGN category, so an anomaly classified benign stays
 an anomaly requiring investigation.
 
-**Pages:** login, register, dashboard, upload, evaluation, monitoring, detection, history, about.
+**Pages:** login, register, dashboard, upload, evaluation, monitoring, detection (Attack Detection &
+History, merged 2026-12-11; `/history` redirects to it), about.
 No build step, no framework. `frontend/assets/js/common.js` holds the API helper, sidebar/topbar
 shell, badges, formatters and the 401 redirect.
 
@@ -164,7 +186,10 @@ GET  /api/graphs/<folder>/<file>
 `IIOT_RESULTS_DIR`, `IIOT_MAX_UPLOAD_MB` (64), `IIOT_MAX_UPLOAD_ROWS` (200000),
 `IIOT_MAX_BATCH_ROWS` (50000), `IIOT_CAPTURE_INTERFACE`, `IIOT_CAPTURE_AUTHORIZED`,
 `IIOT_CAPTURE_WINDOW` (10), `IIOT_CAPTURE_WINDOW_SECONDS` (5),
-`IIOT_LOGIN_MAX_ATTEMPTS` (5), `IIOT_LOGIN_LOCKOUT_SECONDS` (60).
+`IIOT_LOGIN_MAX_ATTEMPTS` (5), `IIOT_LOGIN_LOCKOUT_SECONDS` (60), `IIOT_INFERENCE_BATCH`
+(2048), `IIOT_ALLOW_REGISTRATION` (true), `IIOT_HOST` (127.0.0.1), `IIOT_PORT` (5001),
+`IIOT_THREADS` (8), `IIOT_SECURE_COOKIES` (false), `IIOT_TRUSTED_PROXIES` (0),
+`IIOT_LOG_LEVEL` (INFO), `IIOT_LOG_FILE`. Full table in `docs/deployment.md`.
 
 ## 7. Live capture — read this before touching it
 
@@ -191,9 +216,11 @@ or tune thresholds around live capture until parity with the training generator 
 
 | Area | State |
 |---|---|
-| Training pipeline code | Implemented; the full `final-01` run was executed on Kaggle |
-| Model bundle | `final-01` installed locally (gitignored): 9 files, checksums verified, CPU reload passes |
-| Flask backend, auth, SQLite, APIs | Implemented; full suite (**48** tests) passes on Python 3.12 + TF 2.21 |
+| Training pipeline code | Implemented; `final-02` (ANN 50 epochs, autoencoder 150) was executed on Kaggle |
+| Model bundle | `final-02` installed locally (gitignored): 9 files, checksums verified. On Windows (Python 3.11.4, TF 2.21.0) all 31 reload-fixture rows match the Kaggle outputs (categories exact, max relative error delta 3e-6) |
+| Held-out metrics | `final-02`, 835,884 test rows: ANN accuracy 0.9835, macro-F1 0.729, attack recall 0.9956, benign FPR 10.2%. Split is row-level without session isolation (`reportable: false`): development metrics only |
+| Flask backend, auth, SQLite, APIs | Implemented; suite of **73** tests passes on Windows (Python 3.11.4 + TF 2.21.0); 7 training tests skip without matplotlib |
+| Production serving | `python -m backend.serve` (Waitress) verified on Windows with the real bundle: 50,000-row upload in 16-22 s while 8 clients poll the dashboard with no errors (idle poll p95 39 ms). See `docs/deployment.md` |
 | Artifact importer | Implemented; **6** tests pass |
 | Model-dev logic tests | Pass (thresholds, gating, validation, inference contract) |
 | Frontend | Implemented; all nine pages rendered in headless Chrome at 1440x1000 with no console errors; phone/tablet widths not checked |
@@ -205,9 +232,10 @@ A `dev-fast-01` practice run existed once (3 epochs → ANN test accuracy ≈ 0.
 autoencoder with FPR 1.0). Those numbers only prove the workflow ran; **never** quote them as
 project results.
 
-Environment note: the project `.venv` is **Python 3.12.13** with the pinned stack
-(TensorFlow 2.21.0, Keras 3.13.2), matching the export environment. The system Python 3.14 has
-no TensorFlow wheels — always use `.venv/bin/python`.
+Environment note: `.venv` (Python 3.12) and `.venv313` were created on Linux and only run there.
+On Windows use `.venv-win` (Python 3.11.4, TensorFlow 2.21.0, Keras 3.15.1, Waitress 3.0.2),
+created with `python -m venv .venv-win` and `backend/requirements.txt`. TensorFlow 2.21 has no
+wheels for Python 3.14.
 
 ## 9. Parallel (Kaggle) workflow
 
@@ -240,22 +268,26 @@ Development runs contain no reportable metrics and the importer refuses them.
 ## 11. Commands
 
 ```bash
-# tests (`.venv` is Python 3.12.13 with TensorFlow 2.21; the system 3.14 has no TF wheels)
-.venv/bin/python -m unittest tests.test_backend -v
-.venv/bin/python -m unittest tests.test_artifact_import -v
-.venv/bin/python -m unittest discover -s tests -v      # all 48 tests
+# tests (Linux .venv; on Windows use .\.venv-win\Scripts\python)
+.venv/bin/python -m unittest discover -s tests -v      # all 73 tests
 
 # run the app
-.venv/bin/python -m backend.app            # http://127.0.0.1:5001
+.venv/bin/python -m backend.serve          # production server (Waitress), http://127.0.0.1:5001
+.venv/bin/python -m backend.app            # Flask development server
+
+# accounts when IIOT_ALLOW_REGISTRATION=false
+.venv/bin/python -m backend.manage create-user analyst
 
 # install an exported training run
-.venv/bin/python -m backend.artifacts --bundle ciciot2023_artifacts_final-01.zip
+.venv/bin/python -m backend.artifacts --bundle ciciot2023_artifacts_<run>.zip
 
 # verify reloaded CPU models against the held-out fixture
 .venv/bin/python -m training.utils --models backend/models --results results
 
-# re-score held-out predictions at every calibrated threshold (writes operating_points.json)
+# compare the two-stage rule with the ANN on every row (writes decision_rule.json)
 .venv/bin/python -m training.operating_points
+# rebuild the reports, graphs and bundle records of a run that was evaluated under another rule
+.venv/bin/python -m training.operating_points --apply
 ```
 
 ## 12. Open items and likely next work
@@ -265,13 +297,55 @@ Development runs contain no reportable metrics and the importer refuses them.
    cannot be compared (see `docs/live-monitoring.md` §4a). Remaining: obtain the generator
    for the 46-column training CSVs (or a PCAP whose CSV used it), resolve `IAT`, then repeat
    on a captured interface.
-2. Confirm whether MITM/MALWARE display aliases are approved, and review the label mapping
-   for malware labels currently grouped under WEB.
+2. ~~Confirm whether MITM/MALWARE display aliases are approved.~~ Done 2026-12-11: the client's
+   requirement document lists MITM and MALWARE, so they are the class names. The label groups
+   are unchanged; `Backdoor_Malware` stays in WEB as in the dataset's own grouping.
 3. Inspect the rendered frontend in a browser and complete a real-interface capture test on an
    explicitly authorized network after feature parity passes.
-4. ~~Decide the reported threshold operating point.~~ Decided 2026-12-08: the report quotes the
-   shipped `f1_max` point (0.120) and prints the held-out table for the alternatives;
-   `benign_p90` (0.175) is the recommended future export. See `docs/model-development.md`,
-   "Reported operating point", and `results/metrics/operating_points.json`.
-5. Fill `specs/requirements.md`, `specs/plan.md` and `specs/tasks.md`, which are still empty; the
+4. ~~Decide the reported threshold operating point.~~ The rule changed to `ann_primary` on
+   2026-12-10 and back to `two_stage` on 2026-12-11 (item 8). The installed `final-02` threshold
+   is its validation anomaly-F1 optimum, 0.1184; new runs freeze the balanced-accuracy optimum.
+   See `specs/model-development.md` §14 and §19, `docs/model-development.md` "Decision rule and
+   operating point", and `results/metrics/decision_rule.json`.
+5. ~~Retrain the autoencoder past the epoch cap.~~ Done in `final-02` (150 epochs); its
+   validation loss was still improving slightly at epoch 150. The decision rule did not change.
+6. Fill `specs/requirements.md`, `specs/plan.md` and `specs/tasks.md`, which are still empty; the
    accepted requirements currently live in `specs/model-development.md` and `specs/model-tasks.md`.
+7. Retrain with capture-session isolation so the reported metrics become `reportable: true`
+   (the current row-level split may place near-duplicate records from one capture in both
+   train and test).
+8. ~~Production decision between `ann_primary` and the gate.~~ Decided 2026-12-11 by the client's
+   requirement document: `two_stage`. On the `final-02` models it reports 3.5% of benign test
+   rows as attacks (926) and misses 1.17% of attacks (9,497), against 10.2% (2,730) and 0.44%
+   (3,561) for the ANN on every row; 38% to 61% of Recon, MITM, Web and Brute force rows are
+   called normal by the autoencoder (`results/metrics/decision_rule.json`,
+   `hybrid_metrics.json`). The installed reports, graphs and reload fixture were rebuilt for
+   this rule with `python -m training.operating_points --apply`.
+9. **Run `final-03` on Kaggle/Colab.** The notebook and `training/` carry the `final-03`
+   logic (`specs/model-development.md` §17 and §18, `docs/model-development.md` §4):
+   - ANN: signed-log feature transform, 34 original labels summed into the 8 categories,
+     class-balanced batches, checkpoint selection on validation macro-F1, 256-128-64 network.
+   - Decision rule `two_stage` (§19): the autoencoder decides normal or anomaly, the ANN names
+     the anomalies. Classes are exported as MITM and MALWARE.
+   - Autoencoder: four candidate designs and two anomaly scores; the pair that separates the
+     attack categories from benign validation rows best (mean ROC-AUC) is frozen, and its
+     threshold maximizes balanced accuracy with every attack category counted equally.
+   - Three outcomes per record: attack, unclassified anomaly, normal.
+   - Unknown-attack test (notebook section 11b): both stages are prepared without one attack
+     category and that category's test rows are followed through them.
+
+   **No `final-03` model exists yet and nothing above has been measured on CICIoT2023**; the
+   installed bundle is still `final-02`. Notebook sections 10b and 11b print the results. The
+   application already reads the new bundle fields (`feature_schema.json` → `transform`,
+   `threshold.json` → `feature_error_scale`, `model_metadata.json` →
+   `model_training_config.ann.decision`) and treats their absence as the `final-02` behaviour.
+   Decide open item 7 below (the feature contract) **before** this run, because it changes
+   which columns the models are trained on.
+   `tests/test_notebook_sync.py` fails if the notebook's inline code drifts from `training/` or
+   `backend/detection/`.
+7. **Decide the feature contract after the live-feature diagnosis (2026-12-11).**
+   `docs/live-feature-diagnosis.md` shows that the training data's `IAT` column follows the
+   class and that the model uses it, and that ten more columns cannot be reproduced from live
+   packets. Proposal awaiting the project owner: retrain on 25 of the 46 columns. Until then,
+   live labels for normal traffic are not meaningful and the reported accuracy partly reflects
+   `IAT`. Do not change `training/` for this without approval.

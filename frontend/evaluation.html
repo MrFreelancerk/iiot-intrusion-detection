@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Model Evaluation · IIoT Intrusion Detection</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.dataset.sidebar = localStorage.getItem('iiot-sidebar') === 'collapsed' ? 'collapsed' : 'open'</script>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
@@ -25,6 +25,9 @@
             <a class="btn small" id="report-download" href="/api/evaluation/report.csv">Download report (CSV)</a>
           </div>
         </div>
+        <p class="hint">Attack against benign on the same held-out test records. The autoencoder decides normal or
+          anomaly; the two-stage system reports an attack only when the autoencoder calls a record anomalous and the
+          ANN classifier names an attack. The ANN row shows the classifier run on every record, for comparison.</p>
         <div class="table-wrap">
           <table>
             <thead>
@@ -43,9 +46,9 @@
       <section class="card" style="margin-top:18px">
         <div class="card-header">
           <h2>Class-wise performance</h2>
-          <select id="model-select" style="max-width:220px">
-            <option value="ann">ANN classifier</option>
-            <option value="hybrid">Hybrid pipeline</option>
+          <select id="model-select" style="max-width:300px">
+            <option value="hybrid">Two-stage system (delivered)</option>
+            <option value="ann">ANN classifier (on its own)</option>
           </select>
         </div>
         <div class="table-wrap">

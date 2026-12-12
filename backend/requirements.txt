@@ -1,15 +1,17 @@
 # Pinned to the environment that exported the model bundle (Kaggle, TensorFlow 2.21.0,
-# Keras 3.13.2), so the saved .keras files load on a local CPU without a conversion
-# step. Python 3.12 or 3.13; TensorFlow 2.21 publishes no wheels for 3.14.
+# Keras 3.15.1, Python 3.13), so the saved .keras files load on a local CPU without a
+# conversion step. Python 3.12 or 3.13; TensorFlow 2.21 publishes no wheels for 3.14.
 numpy==2.4.6
 pandas==2.2.3
 scikit-learn==1.6.1
 joblib==1.6.0
 tensorflow==2.21.0
-keras==3.13.2
+keras==3.15.1
 
-# Web application
+# Web application. Waitress is the production WSGI server (`python -m backend.serve`);
+# pure Python, so it runs the same way on Windows and Linux.
 flask==3.1.3
+waitress==3.0.2
 
 # Live packet capture on an authorized interface. Installed but never used
 # unless IIOT_CAPTURE_INTERFACE and IIOT_CAPTURE_AUTHORIZED are set.

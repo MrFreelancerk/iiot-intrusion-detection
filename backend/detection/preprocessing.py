@@ -33,18 +33,44 @@ def numeric_features(frame, names):
     return values, reasons
 
 
-def scale_features(values, scaler):
+# How raw feature values are prepared before the fitted StandardScaler.
+#   "standard"              values go to the scaler unchanged (runs up to final-02).
+#   "signed_log1p_standard" each value x becomes sign(x) * log(1 + |x|) first.
+# The CICIoT2023 features are heavy-tailed: a few records carry rates, sizes and
+# durations hundreds of standard deviations above the rest. Standardizing them
+# directly squeezes ordinary traffic into a sliver around zero, where a small
+# network cannot tell benign flows from low-rate attacks. The log step spreads
+# ordinary values out and pulls the extremes in. It is monotonic, needs no fitted
+# parameters and is defined for every real number, so training and inference
+# cannot drift apart. The name is saved in feature_schema.json with each bundle.
+FEATURE_TRANSFORMS = ("standard", "signed_log1p_standard")
+
+
+def compress_features(values, transform="standard"):
+    """Apply the bundle's feature transform; the result goes to the scaler."""
+    if transform == "standard":
+        return values
+    if transform == "signed_log1p_standard":
+        wide = np.asarray(values, dtype=np.float64)
+        return np.sign(wide) * np.log1p(np.abs(wide))
+    raise ValueError(f"Unsupported feature transform: {transform!r}")
+
+
+def scale_features(values, scaler, transform="standard"):
     with np.errstate(over="ignore", invalid="ignore"):
-        scaled = scaler.transform(values).astype(np.float32, copy=False)
+        scaled = scaler.transform(compress_features(values, transform)).astype(np.float32, copy=False)
     if not np.isfinite(scaled).all():
         raise ValueError("StandardScaler produced non-finite features.")
     return scaled
 
 
 class Preprocessor:
-    def __init__(self, names, scaler):
+    def __init__(self, names, scaler, transform="standard"):
         self.names = tuple(names)
         self.scaler = scaler
+        self.transform_name = transform
+        if transform not in FEATURE_TRANSFORMS:
+            raise ValueError(f"Unsupported feature transform: {transform!r}")
         if (not self.names or len(set(self.names)) != len(self.names)
                 or scaler.n_features_in_ != len(self.names)):
             raise ValueError("Feature schema and fitted scaler are incompatible.")
@@ -61,4 +87,4 @@ class Preprocessor:
             if mask.any():
                 row, col = np.argwhere(mask)[0]
                 raise ValueError(f"{reason} value at row position {row}, feature {self.names[col]!r}")
-        return scale_features(values, self.scaler)
+        return scale_features(values, self.scaler, self.transform_name)

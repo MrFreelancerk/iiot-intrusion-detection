@@ -1,10 +1,17 @@
 # Deep Learning-Based Anomaly Detection and Intrusion Identification in IIoT Networks
 
-Two-stage intrusion detection for IIoT traffic using CICIoT2023:
+Intrusion detection for IIoT traffic using CICIoT2023, with a two-stage deep-learning model:
 
-1. **Autoencoder** trained on benign traffic — reconstruction error above a frozen threshold
-   marks a window as anomalous.
-2. **ANN** classifier — invoked only for anomalous windows to propose one of eight categories.
+1. **Stage 1, autoencoder** trained on benign traffic only. A record whose reconstruction error
+   is above the frozen threshold is an **anomaly**; every other record is **normal** and is
+   reported BENIGN.
+2. **Stage 2, ANN classifier.** Only anomalies are passed to it. It names the attack category
+   (RECON, DOS, DDOS, MITM, MALWARE, WEB or BRUTEFORCE) and gives its probability as the
+   confidence. An anomaly it calls BENIGN is shown as an unclassified anomaly.
+
+This is the architecture of the client's requirement document (decision rule `two_stage`,
+restored 2026-12-11). What it costs and gains against running the ANN on every record is
+measured in `docs/model-development.md`, "Decision rule and operating point".
 
 A Flask + SQLite backend serves a plain HTML/CSS/JavaScript dashboard for CSV upload,
 live monitoring (authorized interfaces only), evaluation graphs, detection history and alerts.
@@ -14,12 +21,44 @@ live monitoring (authorized interfaces only), evaluation graphs, detection histo
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt
-.venv/bin/python -m backend.app          # http://127.0.0.1:5001
+.venv/bin/python -m backend.serve        # production server, http://127.0.0.1:5001
+.venv/bin/python -m backend.app          # or the Flask development server
 ```
 
-On Windows use `.venv\Scripts\python` instead of `.venv/bin/python` (Python 3.12/3.13; live
-capture additionally needs Npcap and an administrator terminal — see
-`docs/web-application.md`, "Cross-platform operation").
+Windows (PowerShell, Python 3.11 to 3.13):
+
+```powershell
+python -m venv .venv-win
+.\.venv-win\Scripts\python -m pip install -r backend\requirements.txt
+.\.venv-win\Scripts\python -m backend.serve
+```
+
+A virtual environment only runs on the operating system that created it, so the Linux
+`.venv`/`.venv313` folders do not work on Windows. Live capture on Windows additionally needs
+Npcap and an administrator terminal (`docs/web-application.md`, "Cross-platform operation").
+For a shared deployment (HTTPS proxy, closed registration, accounts, logging, backups) follow
+`docs/deployment.md`.
+
+### One-command start
+
+`run.sh` (Linux) and `run.ps1` (Windows) create the virtual environment on first run,
+enable authorized capture and the loopback device simulator, then start the server on
+`http://127.0.0.1:5001`:
+
+```bash
+./run.sh
+IIOT_HOST=0.0.0.0 ./run.sh          # reachable from other computers on the LAN
+```
+
+```powershell
+.\run.ps1
+.\run.ps1 -BindAddress 0.0.0.0      # reachable from other computers on the LAN
+.\run.ps1 -InterfaceName "\Device\NPF_Loopback"
+```
+
+The scripts only fill in settings that are not already set, so the usual `IIOT_*`
+variables still win. Live capture still needs root/`CAP_NET_RAW` on Linux or Npcap on
+Windows, and stays limited to networks you are authorized to monitor.
 
 Install the exported run, then start the app:
 
@@ -39,11 +78,25 @@ export IIOT_CAPTURE_AUTHORIZED=true
 export IIOT_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 ```
 
+## Try multi-device monitoring without hardware
+
+```powershell
+$env:IIOT_CAPTURE_AUTHORIZED = "true"
+$env:IIOT_SIMULATOR_ENABLED = "true"
+.\.venv-win\Scripts\python -m backend.serve
+```
+
+Open Real-Time Monitoring, press **Start simulated devices**, then **Start capture**. Five
+simulated devices and an attacker exchange real packets on loopback addresses only; the page
+labels the capture "Simulated devices · test environment". This tests the capture and the
+device charts, not the model's accuracy. See `simulator/README.md`.
+
 ## Repository layout
 
 ```text
 frontend/     HTML pages, one stylesheet, vanilla JS, bundled Chart.js
 backend/      Flask app, routes, SQLite layer, detection service, capture, extractor
+simulator/    Loopback-only simulated IIoT devices for testing multi-device monitoring
 training/     Colab/Kaggle notebooks, shared config and utilities
 results/      Real metrics, graphs, predictions and dataset outputs
 tests/        Synthetic unit tests (no training, no real dataset)
@@ -55,13 +108,15 @@ specs/        Approved requirements, architecture and model specification
 
 | Area | State |
 |---|---|
-| Offline model pipeline code | complete; `final-01` trained on Kaggle (50 epochs) |
-| Model artifacts | `final-01` installed locally in `backend/models/` (gitignored); CPU reload verified |
+| Offline model pipeline code | complete; `final-02` trained on Kaggle (ANN 50 epochs, autoencoder 150) |
+| Model artifacts | `final-02` installed in `backend/models/` (gitignored); checksums and CPU reload verified |
+| Held-out results (`final-02`, 835,884 test rows) | ANN accuracy 0.9835, macro-F1 0.729; attack recall 0.9956 at a 10.2% benign false-alarm rate. Row-level split without session isolation (`reportable: false`): development metrics, not deployment accuracy |
 | Flask backend, auth, SQLite, APIs | implemented, unit-tested |
-| Frontend pages and charts | implemented; not yet inspected in a browser |
-| CSV upload prediction | verified with the real `final-01` bundle on a CICIoT2023 sample |
+| Production serving | Waitress entry point, security headers, cross-site write check, per-session lifetimes, audit log, closed-registration option (`docs/deployment.md`) |
+| Frontend pages and charts | implemented; desktop rendering checked in headless Chrome |
+| CSV upload prediction | verified with the real bundle on a CICIoT2023 sample |
 | Live capture | implemented and authorization-gated; parity measured on one official PCAP (26/39 released columns match; 12 differ), live interface still unverified |
-| Evaluation page | ready; needs real `results/` outputs |
+| Evaluation page | reads the real `results/` outputs |
 
 Feature contract: **46** CICIoT2023 numerical features, confirmed by the project owner on
 2026-12-08. The pipeline uses the original dataset columns without inventing additional features.
@@ -73,7 +128,7 @@ generator that produced the training CSVs.
 ## Tests
 
 ```bash
-.venv/bin/python -m unittest tests.test_backend -v
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
 See `docs/web-application.md` for endpoints and demo steps, and `docs/live-monitoring.md` for

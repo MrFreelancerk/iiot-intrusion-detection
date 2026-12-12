@@ -16,7 +16,6 @@ PAGES = {
     "evaluation": "evaluation.html",
     "monitoring": "monitoring.html",
     "detection": "detection.html",
-    "history": "history.html",
     "about": "about.html",
 }
 
@@ -59,3 +58,9 @@ def _protected(filename):
 
 for endpoint, filename in PAGES.items():
     pages_bp.add_url_rule(f"/{endpoint}", endpoint, _protected(filename))
+
+
+@pages_bp.get("/history")
+def history():
+    """Attack History was merged into the detection page; keep old links working."""
+    return redirect(url_for("pages.detection"))

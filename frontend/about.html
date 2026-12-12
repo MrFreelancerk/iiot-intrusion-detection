@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>About · IIoT Intrusion Detection</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.dataset.sidebar = localStorage.getItem('iiot-sidebar') === 'collapsed' ? 'collapsed' : 'open'</script>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
@@ -52,6 +52,8 @@
 
       <section class="card" style="margin-top:18px">
         <h2>Class mapping</h2>
+        <p class="hint">MITM and MALWARE are this project's names for the dataset groups published as
+          "Spoofing" and "Mirai". The dataset's Backdoor_Malware label belongs to its web-based group.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Model class</th><th>Dataset labels</th></tr></thead>
@@ -60,8 +62,8 @@
               <tr><td>RECON</td><td class="mono">Recon-*, VulnerabilityScan</td></tr>
               <tr><td>DOS</td><td class="mono">DoS-*</td></tr>
               <tr><td>DDOS</td><td class="mono">DDoS-*</td></tr>
-              <tr><td>SPOOFING</td><td class="mono">MITM-ArpSpoofing, DNS_Spoofing</td></tr>
-              <tr><td>MIRAI</td><td class="mono">Mirai-*</td></tr>
+              <tr><td>MITM</td><td class="mono">MITM-ArpSpoofing, DNS_Spoofing</td></tr>
+              <tr><td>MALWARE</td><td class="mono">Mirai-greeth_flood, Mirai-greip_flood, Mirai-udpplain</td></tr>
               <tr><td>WEB</td><td class="mono">SqlInjection, XSS, Backdoor_Malware, …</td></tr>
               <tr><td>BRUTEFORCE</td><td class="mono">DictionaryBruteForce</td></tr>
             </tbody>
@@ -75,7 +77,7 @@
           <ul class="list">
             <li><span>Live feature parity</span><span class="badge warn">unverified</span></li>
             <li><span>CSV upload is offline analysis</span><span class="badge info">never live</span></li>
-            <li><span>Threshold optimises anomaly F1, not a target FPR</span><span class="badge muted">documented</span></li>
+            <li><span>An attack the autoencoder calls normal is never classified</span><span class="badge muted">documented</span></li>
             <li><span>Benchmark accuracy ≠ production accuracy</span><span class="badge muted">documented</span></li>
             <li><span>No unknown-attack generalisation claim</span><span class="badge muted">documented</span></li>
           </ul>
