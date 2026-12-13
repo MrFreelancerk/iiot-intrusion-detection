@@ -161,7 +161,12 @@
           </div>
           <p class="hint" id="devices-note">Top local IPs · Normal vs. flagged</p>
           <div id="devices-chart-box">
-            <ul id="devices-ranked" class="ranked-list hidden" aria-label="Top local IPs by traffic outcome"></ul>
+            <ul class="device-legend" aria-label="Traffic outcomes legend">
+              <li><span class="device-swatch normal" aria-hidden="true"></span>Normal</li>
+              <li><span class="device-swatch unclassified" aria-hidden="true"></span>Needs review</li>
+              <li><span class="device-swatch attack" aria-hidden="true"></span>Attacks</li>
+            </ul>
+            <ul id="devices-ranked" class="device-list hidden" aria-label="Top local IPs by traffic outcome"></ul>
           </div>
           <p id="devices-empty" class="empty hidden">No local IP records in this selection.</p>
         </div>

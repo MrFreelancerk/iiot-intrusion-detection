@@ -678,9 +678,11 @@ function renderDeviceList(kpis, summary) {
     : (Array.isArray(kpis.affected_devices) ? kpis.affected_devices.map(({ address, flagged }) => ({
       address, normal: 0, unclassified: 0, attacks: flagged,
     })) : []);
+  const box = document.getElementById('devices-chart-box');
   const list = document.getElementById('devices-ranked');
   const empty = document.getElementById('devices-empty');
   const hasData = deviceRows.length > 0;
+  box.classList.toggle('hidden', !hasData);
   list.classList.toggle('hidden', !hasData);
   empty.classList.toggle('hidden', hasData);
   empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No local device addresses in this selection.';
@@ -692,28 +694,33 @@ function renderDeviceList(kpis, summary) {
 
   const totalDevices = kpis.devices || deviceRows.length;
   const affected = kpis.affected_device_count || 0;
-  setText('devices-note', `Top ${deviceRows.length} of ${formatNumber(totalDevices)} local IPs (${formatNumber(affected)} flagged)`);
+  setText('devices-note', `Top ${deviceRows.length} of ${formatNumber(totalDevices)} local IPs (${formatNumber(affected)} flagged) · Click row to filter`);
   const maxVolume = Math.max(1, ...deviceRows.map((row) => row.normal + row.unclassified + row.attacks));
 
   list.innerHTML = deviceRows.map((row) => {
     const rowTotal = row.normal + row.unclassified + row.attacks;
     const flagged = row.unclassified + row.attacks;
+    const flagRatio = rowTotal ? flagged / rowTotal : 0;
+    const rateTone = flagRatio >= 0.5 ? 'high' : flagRatio > 0 ? 'mid' : 'ok';
     const isSim = row.address.startsWith('127.');
-    const normalW = ((row.normal / maxVolume) * 100).toFixed(1);
-    const unclassW = ((row.unclassified / maxVolume) * 100).toFixed(1);
-    const attackW = ((row.attacks / maxVolume) * 100).toFixed(1);
-    return `<li class="ranked-item" data-device="${escapeHtml(row.address)}" role="button" tabindex="0"
-                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unclassified · ${formatNumber(row.attacks)} attacks. Click to filter alerts.">
-      <div class="ranked-row">
-        <span class="ranked-name mono">${escapeHtml(row.address)}${isSim ? '<span class="device-sim-tag">sim</span>' : ''}</span>
-        <span class="ranked-val">${formatNumber(flagged)}</span>
-        <span class="ranked-share">${formatPercent(flagged / (rowTotal || 1), 0)} flagged</span>
+    const segs = [
+      { cls: 'seg-normal', count: row.normal },
+      { cls: 'seg-unclassified', count: row.unclassified },
+      { cls: 'seg-attack', count: row.attacks },
+    ].filter((seg) => seg.count > 0)
+      .map((seg) => `<span class="${seg.cls}" style="width:${Math.max(1, (seg.count / maxVolume) * 100).toFixed(1)}%"></span>`)
+      .join('');
+    const totalSuffix = rowTotal > flagged ? ` <span class="device-total">/ ${escapeHtml(formatCompactTick(rowTotal))}</span>` : '';
+    return `<li class="device-row" data-device="${escapeHtml(row.address)}" role="button" tabindex="0"
+                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unclassified · ${formatNumber(row.attacks)} attacks (${formatNumber(rowTotal)} total). Click to filter alerts.">
+      <div class="device-row-top">
+        <span class="device-addr">${escapeHtml(row.address)}${isSim ? '<span class="device-sim-tag">sim</span>' : ''}</span>
+        <span class="device-stats">
+          <span class="device-flagged">${formatNumber(flagged)}${totalSuffix}</span>
+          <span class="device-rate ${rateTone}">${formatPercent(flagRatio, 0)} flagged</span>
+        </span>
       </div>
-      <div class="ranked-track split">
-        <span class="seg-normal" style="width:${normalW}%"></span>
-        <span class="seg-unclassified" style="width:${unclassW}%"></span>
-        <span class="seg-attack" style="width:${attackW}%"></span>
-      </div>
+      <div class="device-track">${segs}</div>
     </li>`;
   }).join('');
 }
