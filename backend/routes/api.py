@@ -105,11 +105,19 @@ def _dashboard_data(path, source="all", period="all", since=None):
     # Addresses seen in flagged records (attacks and unclassified anomalies).
     affected = [row for row in db.flagged_records_by_address(path, **scope)
                 if is_local_address(row["address"])]
+    device_rows = [row for row in db.device_outcomes(path, **scope)
+                   if is_local_address(row["address"])]
     events = db.attack_events(path, **scope)
     return {
         "summary": db.summary(path, **scope),
         "categories": db.category_distribution(path, **scope),
         "attack_categories": db.category_distribution(path, attacks_only=True, **scope),
+        "outcomes_by_source": db.outcomes_by_source(path, **scope),
+        "protocol_outcomes": db.protocol_outcomes(path, **scope),
+        "attack_confidence_tiers": db.attack_confidence_tiers(path, **scope),
+        "attack_protocol_matrix": db.attack_protocol_matrix(path, **scope),
+        "attack_category_breakdown": db.attack_category_breakdown(path, **scope),
+        "error_ratio_buckets": db.error_ratio_buckets(path, **scope),
         "recent": db.recent(path, 10),
         "recent_suspicious": db.recent_suspicious(path, **scope),
         "activity": db.processing_activity(path, source=source, since=since,
@@ -121,6 +129,7 @@ def _dashboard_data(path, source="all", period="all", since=None):
             # Top addresses for the "most affected devices" chart; the count above
             # covers every affected device, not only these.
             "affected_devices": affected[:10],
+            "device_outcomes": device_rows[:10],
             "records_by_source": db.records_by_source(path, since=since),
             "attack_events": sum(row["count"] for row in events),
             "attack_events_by_type": events,

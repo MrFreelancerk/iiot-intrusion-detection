@@ -532,6 +532,191 @@ def attack_events(path, source="all", since=None, gap_seconds=ATTACK_EVENT_GAP_S
             for category, count in sorted(events.items(), key=lambda item: (-item[1], item[0]))]
 
 
+def outcomes_by_source(path, source="all", since=None):
+    """Outcome split ('normal', 'unclassified', 'attacks') per ingestion source."""
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT CASE WHEN b.origin = 'simulated' THEN 'simulated' ELSE b.mode END AS source,
+                   COALESCE(SUM(d.traffic_status = 'NORMAL'), 0) AS normal,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'), 0) AS unclassified,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'), 0) AS attacks
+            FROM detections AS d INDEXED BY idx_detections_scope
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE 1 = 1{scope}
+            GROUP BY source
+        """, params).fetchall()
+    order = {"live": 0, "simulated": 1, "csv": 2}
+    items = [dict(row) for row in rows]
+    return sorted(items, key=lambda item: order.get(item["source"], 99))
+
+
+def protocol_outcomes(path, source="all", since=None, limit=6):
+    """Protocol distribution split by detection outcome, busiest protocol first."""
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT COALESCE(NULLIF(UPPER(TRIM(d.protocol)), ''), 'OTHER') AS protocol,
+                   COALESCE(SUM(d.traffic_status = 'NORMAL'), 0) AS normal,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'), 0) AS unclassified,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'), 0) AS attacks
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE 1 = 1{scope}
+            GROUP BY protocol
+        """, params).fetchall()
+    items = sorted(
+        [dict(row) for row in rows],
+        key=lambda row: (-(row["normal"] + row["unclassified"] + row["attacks"]), row["protocol"]),
+    )
+    if len(items) <= limit:
+        return items
+    head = items[:limit]
+    tail = items[limit:]
+    other = next((item for item in head if item["protocol"] == "OTHER"), None)
+    if other is None:
+        other = {"protocol": "OTHER", "normal": 0, "unclassified": 0, "attacks": 0}
+        head.append(other)
+    for item in tail:
+        for key in ("normal", "unclassified", "attacks"):
+            other[key] += item[key]
+    return head
+
+
+def attack_confidence_tiers(path, source="all", since=None):
+    """Classified attacks grouped by category and ANN confidence tier."""
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT d.predicted_category AS category,
+                   COALESCE(SUM(d.confidence >= 0.8), 0) AS high,
+                   COALESCE(SUM(d.confidence >= 0.5 AND d.confidence < 0.8), 0) AS medium,
+                   COALESCE(SUM(d.confidence IS NULL OR d.confidence < 0.5), 0) AS low
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'{scope}
+            GROUP BY d.predicted_category
+        """, params).fetchall()
+    return sorted(
+        [dict(row) for row in rows],
+        key=lambda row: (-(row["high"] + row["medium"] + row["low"]), row["category"]),
+    )
+
+
+def device_outcomes(path, source="all", since=None):
+    """Traffic outcome breakdown per IP address (deduplicated per record)."""
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        pairs = con.execute(f"""
+            SELECT d.source_ip, d.destination_ip,
+                   COALESCE(SUM(d.traffic_status = 'NORMAL'), 0) AS normal,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'), 0) AS unclassified,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'), 0) AS attacks
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE (d.source_ip IS NOT NULL OR d.destination_ip IS NOT NULL){scope}
+            GROUP BY d.source_ip, d.destination_ip
+        """, params).fetchall()
+    totals = {}
+    for source_ip, destination_ip, normal, unclassified, attacks in pairs:
+        for address in {source_ip, destination_ip}:
+            if address is None:
+                continue
+            entry = totals.setdefault(address, {"address": address, "normal": 0, "unclassified": 0, "attacks": 0})
+            entry["normal"] += normal
+            entry["unclassified"] += unclassified
+            entry["attacks"] += attacks
+    return sorted(
+        totals.values(),
+        key=lambda row: (-(row["unclassified"] + row["attacks"]), -row["normal"], row["address"]),
+    )
+
+
+def attack_protocol_matrix(path, source="all", since=None, max_protocols=6):
+    """Classified attack counts cross-tabulated by attack category and protocol."""
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT d.predicted_category AS category,
+                   COALESCE(NULLIF(UPPER(TRIM(d.protocol)), ''), 'OTHER') AS protocol,
+                   COUNT(*) AS count
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'{scope}
+            GROUP BY d.predicted_category, protocol
+        """, params).fetchall()
+    if not rows:
+        return {"categories": [], "protocols": [], "rows": []}
+
+    proto_totals, cat_totals, raw_map = {}, {}, {}
+    for category, protocol, count in rows:
+        proto_totals[protocol] = proto_totals.get(protocol, 0) + count
+        cat_totals[category] = cat_totals.get(category, 0) + count
+        raw_map[(category, protocol)] = raw_map.get((category, protocol), 0) + count
+
+    sorted_protos = sorted(proto_totals, key=lambda proto: (-proto_totals[proto], proto))
+    protocols = sorted_protos[:max_protocols]
+    overflow = set(sorted_protos[max_protocols:])
+    if overflow and "OTHER" not in protocols:
+        protocols.append("OTHER")
+
+    categories = sorted(cat_totals, key=lambda cat: (-cat_totals[cat], cat))
+    matrix_rows = []
+    for category in categories:
+        counts = {proto: 0 for proto in protocols}
+        for (cat, proto), count in raw_map.items():
+            if cat != category:
+                continue
+            target = "OTHER" if proto in overflow else proto
+            counts[target] = counts.get(target, 0) + count
+        matrix_rows.append({"category": category, "total": cat_totals[category], "counts": counts})
+    return {"categories": categories, "protocols": protocols, "rows": matrix_rows}
+
+
+def attack_category_breakdown(path, source="all", since=None):
+    """Classified attack categories with record counts and mean ANN confidence."""
+    scope, params = _scope(source, since)
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT d.predicted_category AS category,
+                   COUNT(*) AS count,
+                   AVG(d.confidence) AS avg_confidence
+            FROM detections AS d INDEXED BY idx_detections_scope
+            WHERE d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'{scope}
+            GROUP BY d.predicted_category
+        """, params).fetchall()
+    return sorted(
+        [{"category": row["category"], "count": row["count"],
+          "avg_confidence": float(row["avg_confidence"]) if row["avg_confidence"] is not None else None}
+         for row in rows],
+        key=lambda item: (-item["count"], item["category"]),
+    )
+
+
+def error_ratio_buckets(path, source="all", since=None):
+    """Distribution of Stage 1 reconstruction_error / threshold across 5 bands."""
+    bands = [
+        ("<=0.5x", "≤ 0.5×", "d.reconstruction_error <= 0.5 * d.threshold"),
+        ("0.5-1x", "0.5–1×", "d.reconstruction_error > 0.5 * d.threshold AND d.reconstruction_error <= d.threshold"),
+        ("1-2x", "1–2×", "d.reconstruction_error > d.threshold AND d.reconstruction_error <= 2.0 * d.threshold"),
+        ("2-10x", "2–10×", "d.reconstruction_error > 2.0 * d.threshold AND d.reconstruction_error <= 10.0 * d.threshold"),
+        (">10x", "> 10×", "d.reconstruction_error > 10.0 * d.threshold"),
+    ]
+    scope, params = _scope(source, since)
+    select_parts = []
+    for index, (_, _, cond) in enumerate(bands):
+        select_parts.append(f"COALESCE(SUM(CASE WHEN {cond} AND d.traffic_status = 'NORMAL' THEN 1 ELSE 0 END), 0) AS n{index}")
+        select_parts.append(f"COALESCE(SUM(CASE WHEN {cond} AND d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN' THEN 1 ELSE 0 END), 0) AS u{index}")
+        select_parts.append(f"COALESCE(SUM(CASE WHEN {cond} AND d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN' THEN 1 ELSE 0 END), 0) AS a{index}")
+    with connection(path) as con:
+        row = con.execute(
+            f"SELECT {', '.join(select_parts)} FROM detections AS d INDEXED BY idx_detections_scope"
+            f" WHERE d.threshold > 0 AND d.reconstruction_error IS NOT NULL{scope}",
+            params,
+        ).fetchone()
+    return [
+        {"key": key, "label": label, "normal": row[index * 3],
+         "unclassified": row[index * 3 + 1], "attacks": row[index * 3 + 2]}
+        for index, (key, label, _) in enumerate(bands)
+    ]
+
+
 def query(path, category=None, status=None, limit=100, offset=0):
     clauses, params = [], []
     if category:

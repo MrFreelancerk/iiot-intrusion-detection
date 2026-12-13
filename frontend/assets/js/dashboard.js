@@ -98,32 +98,32 @@ function renderKpis(summary, kpis, applied) {
   setText('kpi-devices', kpis.devices || !total ? count(kpis.devices) : '—');
   const attackSources = kpis.attack_source_devices || 0;
   setText('kpi-devices-sub', !total
-    ? 'No traffic in scope'
-    : !kpis.devices ? 'No local addresses in records'
-    : attackSources ? `${formatNumber(attackSources)} sent suspected attacks` : 'No attack sources');
+    ? 'No traffic'
+    : !kpis.devices ? 'No local IPs'
+    : attackSources ? `${formatNumber(attackSources)} attack sources` : '0 attack sources');
 
   setText('kpi-records', formatNumber(total));
   setText('kpi-records-sub', total
     ? `${formatNumber(summary.normal)} normal · ${formatNumber(summary.anomalous)} flagged`
-    : 'Run capture or upload CSV');
+    : 'Upload CSV or capture');
 
   // Many records can belong to one attack, so they are grouped into events on the server.
   setText('kpi-events', count(kpis.attack_events));
   setText('kpi-events-sub', !total
-    ? 'No events in scope'
-    : summary.attacks ? `From ${formatNumber(summary.attacks)} attack records` : 'No classified attacks');
+    ? 'No events'
+    : summary.attacks ? `${formatNumber(summary.attacks)} records · Filter ↓` : '0 attack records');
   setCardTone('kpi-events-card', kpis.attack_events > 0 ? 'attack' : '');
   if (kpis.attack_event_gap_seconds) {
     document.getElementById('kpi-events-card').title = 'One attack event: attack records of one attack type from one device '
-      + `(or one CSV upload) that follow each other within ${kpis.attack_event_gap_seconds} seconds.`;
+      + `(or one CSV upload) that follow each other within ${kpis.attack_event_gap_seconds} seconds. Click to filter Recent detection alerts.`;
   }
 
   // Unclassified anomalies are records, not events.
   setText('kpi-unclassified', formatNumber(summary.unclassified));
   setText('kpi-unclassified-sub', !total
-    ? 'No records in scope'
-    : summary.unclassified ? 'Flagged · needs manual review'
-    : summary.anomalous ? 'All flagged records classified' : 'None flagged');
+    ? 'No records'
+    : summary.unclassified ? 'Anomalies · Filter ↓'
+    : summary.anomalous ? 'All classified' : '0 flagged');
   setCardTone('kpi-unclassified-card', summary.unclassified > 0 ? 'warn' : '');
 
   // Affected devices: local addresses seen in flagged records. Association is
@@ -132,19 +132,19 @@ function renderKpis(summary, kpis, applied) {
   setText('kpi-affected', Number.isFinite(affected) && (affected > 0 || !total)
     ? formatNumber(affected) : '—');
   setText('kpi-affected-sub', !total
-    ? 'No devices in scope'
+    ? 'No devices'
     : Number.isFinite(affected) && affected > 0
-      ? `${formatNumber(affected)} of ${formatNumber(kpis.devices || affected)} observed in flagged traffic`
-      : summary.anomalous ? 'No local addresses in flagged records' : 'No devices in flagged traffic');
-  setCardTone('kpi-affected-card', Number.isFinite(affected) && affected > 0 ? 'attack' : '');
+      ? `${formatNumber(affected)} / ${formatNumber(kpis.devices || affected)} observed ↓`
+      : '0 in alerts');
+  setCardTone('kpi-affected-card', '');
 
   // Anomaly rate = (attack records + unclassified anomaly records) / analyzed records.
   // Both outcomes are anomalies and mutually exclusive, which is what summary.anomaly_rate holds.
   setText('kpi-rate', summary.anomaly_rate == null ? 'N/A' : formatPercent(summary.anomaly_rate, 2));
   setText('kpi-rate-sub', summary.anomaly_rate == null
-    ? 'No records to compute share'
-    : `${formatNumber(summary.anomalous)} of ${formatNumber(total)} records`);
-  setCardTone('kpi-rate-card', summary.anomaly_rate > 0 ? 'accent' : '');
+    ? 'No records'
+    : `${formatNumber(summary.anomalous)} / ${formatNumber(total)}`);
+  setCardTone('kpi-rate-card', '');
 
   // Record counts on the source buttons cover the selected period.
   const bySource = kpis.records_by_source || {};
@@ -160,6 +160,26 @@ function renderKpis(summary, kpis, applied) {
     + (applied.since ? ` (since ${formatTime(applied.since)})` : '')
     + (applied.source === 'all' && bySource.simulated ? ' · includes simulated test traffic' : ''));
 }
+
+function handleKpiAction(action) {
+  if (action === 'attack' || action === 'unclassified') {
+    focusSuspiciousOutcome(action);
+  } else if (action === 'devices') {
+    document.getElementById('devices-chart-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+kpiGrid.addEventListener('click', ({ target }) => {
+  const tile = target.closest('[data-kpi-action]');
+  if (tile) handleKpiAction(tile.dataset.kpiAction);
+});
+kpiGrid.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const tile = event.target.closest('[data-kpi-action]');
+  if (!tile) return;
+  event.preventDefault();
+  handleKpiAction(tile.dataset.kpiAction);
+});
 
 scopeControls.addEventListener('click', ({ target }) => {
   const button = target.closest('button[data-scope]');
@@ -220,20 +240,23 @@ function drawActivity(activity, summary) {
   const widthMs = (activity?.bucket_seconds || 3600) * 1000;
   const canvas = document.getElementById('traffic-chart');
   const empty = document.getElementById('traffic-empty');
-  const hasRecords = summary.total > 0 && buckets.length > 0;
+  const hasRecords = summary.total > 0 && buckets.length > 0 && Boolean(window.Chart);
   canvas.classList.toggle('hidden', !hasRecords);
   empty.classList.toggle('hidden', hasRecords);
   empty.textContent = summary.total ? 'The chart could not be loaded.' : 'No analyzed records in this selection.';
   if (!hasRecords) {
-    setText('activity-note', 'Records analyzed over the selected time, by processing time (IST).');
+    setText('activity-note', 'Processing time (IST) · Total volume vs. flagged anomalies');
+    charts['traffic-chart']?.destroy();
+    delete charts['traffic-chart'];
     return;
   }
 
   const starts = buckets.map((row) => Date.parse(row.start));
   const labels = starts.map((ms) => bucketLabel(ms, widthMs));
   const totals = buckets.map(({ normal, unclassified, attacks }) => normal + unclassified + attacks);
+  const flagged = buckets.map(({ unclassified, attacks }) => unclassified + attacks);
   const bucketName = BUCKET_NAMES[widthMs / 1000] || 'bucket';
-  setText('activity-note', `Per ${bucketName} · Processing time (IST)`);
+  setText('activity-note', `Per ${bucketName} · Processing time (IST) · Total volume vs. flagged threats`);
 
   const palette = chartPalette();
   drawChart('traffic-chart', 'line', {
@@ -241,22 +264,38 @@ function drawActivity(activity, summary) {
     plugins: [hoverCrosshairPlugin],
     data: {
       labels,
-      datasets: [{
-        label: 'Records analyzed',
-        data: totals,
-        borderColor: palette.series,
-        backgroundColor: (context) => areaGradient(context, palette),
-        borderWidth: 2,
-        tension: 0,
-        pointRadius: buckets.length <= 24 ? 3 : 0,
-        pointBackgroundColor: palette.series,
-        pointHitRadius: 14,
-        pointHoverRadius: 5,
-        pointHoverBackgroundColor: palette.series,
-        pointHoverBorderColor: palette.tooltipBg,
-        pointHoverBorderWidth: 2,
-        fill: true,
-      }],
+      datasets: [
+        {
+          label: 'Total analyzed',
+          data: totals,
+          borderColor: palette.series,
+          backgroundColor: (context) => areaGradient(context, palette),
+          borderWidth: 2,
+          tension: 0,
+          pointRadius: 0,
+          pointHitRadius: 14,
+          pointHoverRadius: 5,
+          pointHoverBackgroundColor: palette.series,
+          pointHoverBorderColor: palette.tooltipBg,
+          pointHoverBorderWidth: 2,
+          fill: true,
+        },
+        {
+          label: 'Flagged threats',
+          data: flagged,
+          borderColor: palette.anomaly,
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          tension: 0,
+          pointRadius: 0,
+          pointHitRadius: 14,
+          pointHoverRadius: 5,
+          pointHoverBackgroundColor: palette.anomaly,
+          pointHoverBorderColor: palette.tooltipBg,
+          pointHoverBorderWidth: 2,
+          fill: false,
+        },
+      ],
     },
     options: {
       responsive: true,
@@ -264,30 +303,27 @@ function drawActivity(activity, summary) {
       animation: false,
       layout: { padding: { top: 8 } },
       interaction: { mode: 'index', intersect: false },
+      onClick: (event, elements) => {
+        if (!elements.length) return;
+        const flaggedItem = elements.find((el) => el.datasetIndex === 1);
+        if (flaggedItem) focusSuspiciousOutcome('all');
+      },
+      onHover: (event, elements) => {
+        if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      },
       scales: {
-        x: {
-          border: { display: false },
-          grid: { display: false },
-          ticks: { maxTicksLimit: 8, maxRotation: 0, padding: 8 },
-        },
-        y: {
-          beginAtZero: true,
-          grace: '10%',
-          border: { display: false },
-          grid: { tickLength: 0 },
-          ticks: { precision: 0, padding: 8, callback: formatCompactTick },
-        },
+        x: { border: { display: false }, grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0, padding: 8 } },
+        y: { beginAtZero: true, grace: '10%', border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, padding: 8, callback: formatCompactTick } },
       },
       plugins: {
-        legend: { display: false },
+        legend: { position: 'bottom' },
         tooltip: {
           caretPadding: 10,
           callbacks: {
-            label: ({ dataIndex }) => {
-              const row = buckets[dataIndex];
-              const rowTotal = row.normal + row.unclassified + row.attacks;
-              return `${formatNumber(rowTotal)} records analyzed · `
-                + `${formatNumber(row.normal)} normal, ${formatNumber(row.unclassified)} unclassified, ${formatNumber(row.attacks)} attacks`;
+            footer: (items) => {
+              const row = items[0] ? buckets[items[0].dataIndex] : null;
+              if (!row) return '';
+              return `${formatNumber(row.normal)} normal · ${formatNumber(row.attacks)} attacks · ${formatNumber(row.unclassified)} unclassified`;
             },
           },
         },
@@ -296,60 +332,390 @@ function drawActivity(activity, summary) {
   });
 }
 
-/* When flagged activity happened, and whether the classifier named it. Normal
-   records are excluded so smaller suspicious counts stay readable. */
-function drawSuspiciousTrend(activity, summary) {
-  const buckets = Array.isArray(activity?.buckets) ? activity.buckets : [];
-  const canvas = document.getElementById('suspicious-trend-chart');
-  const empty = document.getElementById('suspicious-trend-empty');
-  const flagged = summary.attacks + summary.unclassified;
-  const hasRecords = summary.total > 0 && buckets.length > 0;
-  const canDraw = hasRecords && Boolean(window.Chart);
-  canvas.classList.toggle('hidden', !canDraw);
-  empty.classList.toggle('hidden', canDraw);
-  empty.textContent = !summary.total
-    ? 'No analyzed records in this selection.'
-    : flagged ? 'The chart could not be loaded.' : 'No flagged records in this selection.';
-  if (!canDraw) {
-    charts['suspicious-trend-chart']?.destroy();
-    delete charts['suspicious-trend-chart'];
+function renderTrafficOutcomes(summary) {
+  const container = document.getElementById('traffic-outcomes');
+  const empty = document.getElementById('outcome-empty');
+  const total = summary.total || 0;
+  container.classList.toggle('hidden', !total);
+  empty.classList.toggle('hidden', Boolean(total));
+  if (!total) {
+    container.innerHTML = '';
+    setText('outcome-note', 'How analyzed traffic was categorized');
     return;
   }
-  const widthMs = (activity?.bucket_seconds || 3600) * 1000;
-  setText('suspicious-trend-note', `Per ${BUCKET_NAMES[widthMs / 1000] || 'bucket'} · Flagged records (IST)`);
 
-  const starts = buckets.map((row) => Date.parse(row.start));
+  const pct = (value) => (value > 0 && value / total < 0.001 ? '<0.1%' : formatPercent(value / total, 1));
+  const flaggedRate = pct(summary.anomalous);
+  setText('outcome-note', `${formatNumber(total)} records analyzed · ${flaggedRate} flagged`);
+
+  const rows = [
+    {
+      action: 'normal',
+      tone: 'normal',
+      label: 'Normal traffic',
+      desc: 'Safe — no threat detected',
+      count: summary.normal || 0,
+      title: 'View Normal records in Detection & History',
+    },
+    {
+      action: 'attack',
+      tone: 'attack',
+      label: 'Suspected attacks',
+      desc: 'Flagged and matched to an attack type',
+      count: summary.attacks || 0,
+      title: 'Filter Suspected attack alerts below',
+    },
+    {
+      action: 'unclassified',
+      tone: 'unclassified',
+      label: 'Needs review',
+      desc: 'Unusual activity — no attack type matched',
+      count: summary.unclassified || 0,
+      title: 'Filter Unclassified alerts below',
+    },
+  ];
+
+  container.innerHTML = `
+    <div class="outcome-proportion-bar" role="group" aria-label="Traffic outcomes split">
+      ${rows.filter((row) => row.count > 0).map((row) => `
+        <button type="button" class="outcome-seg ${row.tone}"
+                data-outcome-action="${row.action}"
+                style="flex:${row.count} 1 0%"
+                aria-label="${row.label}: ${formatNumber(row.count)} (${pct(row.count)})"
+                title="${row.label}: ${formatNumber(row.count)} (${pct(row.count)})"></button>
+      `).join('')}
+    </div>
+    <div class="outcome-rows">
+      ${rows.map((row) => `
+        <button type="button" class="outcome-row" data-outcome-action="${row.action}" title="${row.title}">
+          <span class="outcome-row-left">
+            <span class="outcome-dot ${row.tone}" aria-hidden="true"></span>
+            <span class="outcome-meta">
+              <span class="outcome-name">${row.label}</span>
+              <span class="outcome-desc">${row.desc}</span>
+            </span>
+          </span>
+          <span class="outcome-row-right">
+            <span class="outcome-count">${formatNumber(row.count)}</span>
+            <span class="outcome-share">${pct(row.count)}</span>
+          </span>
+        </button>
+      `).join('')}
+    </div>`;
+}
+
+function drawProtocolHeatmap(matrix, summary) {
+  const container = document.getElementById('protocol-heatmap');
+  const empty = document.getElementById('heatmap-empty');
+  const protocols = Array.isArray(matrix?.protocols) ? matrix.protocols : [];
+  const rows = Array.isArray(matrix?.rows) ? matrix.rows : [];
+  const hasData = protocols.length > 0 && rows.length > 0;
+  container.classList.toggle('hidden', !hasData);
+  empty.classList.toggle('hidden', hasData);
+  empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No classified attack records in this selection.';
+  if (!hasData) {
+    container.innerHTML = '';
+    setText('heatmap-note', 'Classified attack volume across protocols · Click any cell to inspect');
+    return;
+  }
+
+  let maxCell = 1;
+  for (const row of rows) {
+    for (const proto of protocols) {
+      maxCell = Math.max(maxCell, row.counts?.[proto] || 0);
+    }
+  }
+  const logMax = Math.log10(maxCell + 1);
+  const tierOf = (count) => {
+    if (!count) return 'tier-0';
+    const norm = Math.log10(count + 1) / (logMax || 1);
+    if (norm < 0.28) return 'tier-1';
+    if (norm < 0.55) return 'tier-2';
+    if (norm < 0.80) return 'tier-3';
+    return 'tier-4';
+  };
+
+  setText('heatmap-note', `${rows.length} attack classes × ${protocols.length} protocols · Log-scaled intensity`);
+  container.innerHTML = `
+    <div class="heatmap-grid" role="grid" aria-label="Attack category by protocol matrix"
+         style="grid-template-columns: minmax(92px, auto) repeat(${protocols.length}, minmax(48px, 1fr))">
+      <div class="heatmap-corner" role="columnheader">Attack</div>
+      ${protocols.map((proto) => `<div class="heatmap-col-head" role="columnheader">${escapeHtml(proto)}</div>`).join('')}
+      ${rows.map((row) => `
+        <button type="button" class="heatmap-row-head" data-category="${escapeHtml(row.category)}"
+                title="Inspect all ${escapeHtml(row.category)} records (${formatNumber(row.total)})">
+          ${escapeHtml(row.category)}
+        </button>
+        ${protocols.map((proto) => {
+          const count = row.counts?.[proto] || 0;
+          const tier = tierOf(count);
+          return `<button type="button" class="heatmap-cell ${tier}" data-category="${escapeHtml(row.category)}"
+                          aria-label="${escapeHtml(row.category)} on ${escapeHtml(proto)}: ${formatNumber(count)} attacks"
+                          title="${escapeHtml(row.category)} · ${escapeHtml(proto)}: ${formatNumber(count)} attack records">
+                    ${count ? escapeHtml(formatCompactTick(count)) : '—'}
+                  </button>`;
+        }).join('')}
+      `).join('')}
+    </div>`;
+}
+
+/* Group small tail categories beyond top 5 into "Other" so the donut stays clean. */
+function compactAttackSlices(rows, maxSlices = 5) {
+  if (rows.length <= maxSlices) return rows;
+  const head = rows.slice(0, maxSlices);
+  const restCount = rows.slice(maxSlices).reduce((sum, item) => sum + item.count, 0);
+  return [...head, { category: 'Other', count: restCount, isOther: true }];
+}
+
+function inspectAttackCategory(category) {
+  if (!category || category === 'Other') {
+    focusSuspiciousOutcome('attack');
+  } else {
+    openDetectionFilter({ status: 'ANOMALY', category });
+  }
+}
+
+function drawCategoryDonut(breakdown, categories, summary) {
+  const raw = Array.isArray(breakdown) && breakdown.length
+    ? breakdown
+    : [...(categories || [])].map(({ category, count }) => ({ category, count }));
+  const sorted = [...raw].filter((row) => row.count > 0)
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
+  const total = sorted.reduce((sum, { count }) => sum + count, 0);
+
+  const wrap = document.getElementById('category-donut-wrap');
+  const list = document.getElementById('category-donut-list');
+  const empty = document.getElementById('category-empty');
+  wrap.classList.toggle('hidden', total === 0);
+  empty.classList.toggle('hidden', total > 0);
+  empty.textContent = !summary.total
+    ? 'No analyzed records in this selection.'
+    : 'No classified attacks in this selection; unclassified anomalies have no attack class.';
+
+  if (!total) {
+    charts['category-donut-chart']?.destroy();
+    delete charts['category-donut-chart'];
+    list.innerHTML = '';
+    setText('category-top-pct', '—');
+    setText('category-top-name', '');
+    setText('category-note', 'Share of classified attacks · Click slice or row to inspect');
+    return;
+  }
+
+  const slices = compactAttackSlices(sorted);
   const palette = chartPalette();
-  drawChart('suspicious-trend-chart', 'bar', {
-    type: 'bar',
+  const colorOf = (name) => palette.categories[name] || palette.fallback;
+  const top = slices[0];
+  setText('category-top-pct', formatPercent(top.count / total, 1));
+  setText('category-top-name', top.category);
+  setText('category-note', `${formatNumber(total)} attacks · Click slice or row to inspect`);
+
+  list.innerHTML = slices.map((row) => {
+    const share = row.count / total;
+    const shareText = share < 0.001 ? '<0.1%' : formatPercent(share, 1);
+    const title = row.isOther
+      ? `${formatNumber(row.count)} records across smaller categories. Click to view alerts.`
+      : `${row.category}: ${formatNumber(row.count)} records (${shareText}). Click to inspect.`;
+    return `<li>
+      <button type="button" class="attack-donut-row" data-category="${escapeHtml(row.category)}" title="${escapeHtml(title)}">
+        <span class="attack-donut-row-top">
+          <i class="attack-donut-swatch" aria-hidden="true" style="background-color:${colorOf(row.category)}"></i>
+          <span class="attack-donut-name">${escapeHtml(row.category)}</span>
+          <span class="attack-donut-pct">${escapeHtml(shareText)}</span>
+        </span>
+        <span class="attack-donut-count">${formatNumber(row.count)} records</span>
+      </button>
+    </li>`;
+  }).join('');
+
+  drawChart('category-donut-chart', 'doughnut', {
+    type: 'doughnut',
     data: {
-      labels: starts.map((ms) => bucketLabel(ms, widthMs)),
-      datasets: [
-        { label: 'Classified attacks', data: buckets.map((row) => row.attacks), backgroundColor: palette.anomaly, borderRadius: 0 },
-        { label: 'Unclassified anomalies', data: buckets.map((row) => row.unclassified), backgroundColor: palette.threshold, borderRadius: 0 },
-      ],
+      labels: slices.map((row) => row.category),
+      datasets: [{
+        data: slices.map((row) => row.count),
+        backgroundColor: slices.map((row) => colorOf(row.category)),
+        borderColor: currentTheme() === 'dark' ? '#1F1F21' : '#faf9f0',
+        borderWidth: slices.length > 1 ? 2 : 0,
+        hoverOffset: 3,
+      }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
-      onClick: (event, elements) => {
+      cutout: '75%',
+      onClick: (event, elements, chart) => {
         if (!elements.length) return;
-        focusSuspiciousOutcome(elements[0].datasetIndex === 1 ? 'unclassified' : 'attack');
+        const label = chart?.data?.labels?.[elements[0].index];
+        inspectAttackCategory(label);
+      },
+      onHover: (event, elements) => {
+        if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (item) => {
+              const count = Number(item.parsed) || 0;
+              const sum = (item.dataset.data || []).reduce((acc, val) => acc + (Number(val) || 0), 0) || 1;
+              return `${item.label}: ${formatNumber(count)} (${formatPercent(count / sum, 1)})`;
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+const incidentCountLabelsPlugin = {
+  id: 'incidentCountLabels',
+  afterDatasetsDraw(chart) {
+    const dataset = chart.data.datasets?.[0];
+    const meta = chart.getDatasetMeta?.(0);
+    if (!dataset || !meta?.data?.length) return;
+    const values = dataset.data || [];
+    const { ctx, chartArea } = chart;
+    ctx.save();
+    ctx.fillStyle = chartPalette().text;
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    meta.data.forEach((bar, index) => {
+      const value = Number(values[index]) || 0;
+      const x = Math.min(bar.x + 8, chartArea.right + 4);
+      ctx.fillText(formatNumber(value), x, bar.y);
+    });
+    ctx.restore();
+  },
+};
+
+function drawAttackIncidentsChart(events, summary, gapSeconds) {
+  const rows = (Array.isArray(events) ? events : [])
+    .filter((row) => (row.count || 0) > 0)
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
+  const totalIncidents = rows.reduce((sum, row) => sum + row.count, 0);
+
+  const canvas = document.getElementById('incidents-chart');
+  const box = document.getElementById('incidents-box');
+  const empty = document.getElementById('incidents-empty');
+  const canDraw = totalIncidents > 0 && Boolean(window.Chart);
+  canvas.classList.toggle('hidden', !canDraw);
+  box.classList.toggle('hidden', !canDraw);
+  empty.classList.toggle('hidden', canDraw);
+  empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No attack incidents recorded in this selection.';
+  const gapLabel = Number.isFinite(gapSeconds) ? `${gapSeconds}s+ apart` : '60s+ apart';
+  if (!canDraw) {
+    charts['incidents-chart']?.destroy();
+    delete charts['incidents-chart'];
+    setText('incidents-note', `Separate attack bursts (${gapLabel}) · Click bar to inspect`);
+    return;
+  }
+
+  setText('incidents-note', `${formatNumber(totalIncidents)} separate attack bursts (${gapLabel}) · Click bar to inspect`);
+  const palette = chartPalette();
+
+  drawChart('incidents-chart', 'bar', {
+    type: 'bar',
+    plugins: [incidentCountLabelsPlugin],
+    data: {
+      labels: rows.map((row) => row.category),
+      datasets: [{
+        label: 'Attack incidents',
+        data: rows.map((row) => row.count),
+        backgroundColor: rows.map((row) => palette.categories[row.category] || palette.fallback),
+        borderRadius: 0,
+        maxBarThickness: 22,
+        minBarLength: 4,
+      }],
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      layout: { padding: { right: 48 } },
+      onClick: (event, elements, chart) => {
+        if (!elements.length) return;
+        const category = chart?.data?.labels?.[elements[0].index];
+        if (category) openDetectionFilter({ status: 'ANOMALY', category });
       },
       onHover: (event, elements) => {
         if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
       },
       scales: {
-        x: { stacked: true, border: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0, padding: 8 }, grid: { display: false } },
-        y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, padding: 8, callback: formatCompactTick } },
+        x: {
+          beginAtZero: true,
+          border: { display: false },
+          grid: { tickLength: 0 },
+          ticks: { precision: 0, maxTicksLimit: 5, padding: 6, callback: formatCompactTick },
+        },
+        y: {
+          border: { display: false },
+          grid: { display: false },
+          ticks: { padding: 8 },
+        },
       },
       plugins: {
-        legend: { position: 'bottom' },
-        tooltip: { callbacks: { footer: () => 'Click bar to filter Recent detection alerts' } },
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (item) => {
+              const count = Number(item.parsed.x) || 0;
+              return `${formatNumber(count)} separate ${count === 1 ? 'incident' : 'incidents'}`;
+            },
+          },
+        },
       },
     },
   });
+}
+
+function renderDeviceList(kpis, summary) {
+  const deviceRows = Array.isArray(kpis.device_outcomes) && kpis.device_outcomes.length
+    ? kpis.device_outcomes
+    : (Array.isArray(kpis.affected_devices) ? kpis.affected_devices.map(({ address, flagged }) => ({
+      address, normal: 0, unclassified: 0, attacks: flagged,
+    })) : []);
+  const list = document.getElementById('devices-ranked');
+  const empty = document.getElementById('devices-empty');
+  const hasData = deviceRows.length > 0;
+  list.classList.toggle('hidden', !hasData);
+  empty.classList.toggle('hidden', hasData);
+  empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No local device addresses in this selection.';
+  if (!hasData) {
+    list.innerHTML = '';
+    setText('devices-note', 'Top local IPs · Normal vs. flagged');
+    return;
+  }
+
+  const totalDevices = kpis.devices || deviceRows.length;
+  const affected = kpis.affected_device_count || 0;
+  setText('devices-note', `Top ${deviceRows.length} of ${formatNumber(totalDevices)} local IPs (${formatNumber(affected)} flagged)`);
+  const maxVolume = Math.max(1, ...deviceRows.map((row) => row.normal + row.unclassified + row.attacks));
+
+  list.innerHTML = deviceRows.map((row) => {
+    const rowTotal = row.normal + row.unclassified + row.attacks;
+    const flagged = row.unclassified + row.attacks;
+    const isSim = row.address.startsWith('127.');
+    const normalW = ((row.normal / maxVolume) * 100).toFixed(1);
+    const unclassW = ((row.unclassified / maxVolume) * 100).toFixed(1);
+    const attackW = ((row.attacks / maxVolume) * 100).toFixed(1);
+    return `<li class="ranked-item" data-device="${escapeHtml(row.address)}" role="button" tabindex="0"
+                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unclassified · ${formatNumber(row.attacks)} attacks. Click to filter alerts.">
+      <div class="ranked-row">
+        <span class="ranked-name mono">${escapeHtml(row.address)}${isSim ? '<span class="device-sim-tag">sim</span>' : ''}</span>
+        <span class="ranked-val">${formatNumber(flagged)}</span>
+        <span class="ranked-share">${formatPercent(flagged / (rowTotal || 1), 0)} flagged</span>
+      </div>
+      <div class="ranked-track split">
+        <span class="seg-normal" style="width:${normalW}%"></span>
+        <span class="seg-unclassified" style="width:${unclassW}%"></span>
+        <span class="seg-attack" style="width:${attackW}%"></span>
+      </div>
+    </li>`;
+  }).join('');
 }
 
 function focusSuspiciousOutcome(outcome) {
@@ -371,194 +737,6 @@ function handleOutcomeSelect(outcomeKey) {
   } else {
     focusSuspiciousOutcome(outcomeKey);
   }
-}
-
-/* A doughnut hides almost everything when one outcome dominates (with live
-   traffic, attacks are 99.9% of records and the other outcomes become
-   sub-pixel slivers). Horizontal bars on a linear axis keep the dominant
-   value's length truthful, while minBarLength leaves the small outcomes a
-   visible anchor; the exact counts and shares beside them carry the truth. */
-function renderOutcomes(summary) {
-  const outcomes = [
-    ['normal', 'Normal', summary.normal],
-    ['unclassified', 'Unclassified', summary.unclassified],
-    ['attack', 'Attack', summary.attacks],
-  ];
-  const total = summary.total;
-  const canvas = document.getElementById('outcome-chart');
-  const body = document.getElementById('outcomes');
-  const empty = document.getElementById('outcome-empty');
-  body.classList.toggle('hidden', !total);
-  empty.classList.toggle('hidden', Boolean(total));
-  if (!total) {
-    canvas.classList.add('hidden');
-    return;
-  }
-
-  const outcomeList = document.getElementById('outcome-list');
-  outcomeList.innerHTML = outcomes.map(([style, name, count]) => `
-    <li class="${style}" data-outcome="${style}" role="button" tabindex="0"
-        title="${style === 'normal' ? 'View normal records in Detection & History' : 'Filter Recent detection alerts'}">
-      <strong>${name}</strong>
-      <span class="outcome-value">${formatNumber(count)} · ${formatPercent(count / total, 1)}</span>
-    </li>`).join('');
-
-  canvas.classList.toggle('hidden', !window.Chart);
-  if (!window.Chart) return;
-  const palette = chartPalette();
-  const colors = { normal: palette.normal, unclassified: palette.threshold, attack: palette.anomaly };
-  drawChart('outcome-chart', 'bar', {
-    type: 'bar',
-    data: {
-      labels: ['Normal', 'Unclassified anomaly', 'Attack'],
-      datasets: [{
-        data: outcomes.map(([, , count]) => count),
-        backgroundColor: outcomes.map(([style]) => colors[style]),
-        borderRadius: 0,
-        maxBarThickness: 28,
-        minBarLength: 3,
-      }],
-    },
-    options: {
-      indexAxis: 'y',
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
-      onClick: (event, elements) => {
-        if (!elements.length) return;
-        const selectedOutcome = outcomes[elements[0].index]?.[0];
-        if (selectedOutcome) handleOutcomeSelect(selectedOutcome);
-      },
-      onHover: (event, elements) => {
-        if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
-      },
-      scales: {
-        x: { beginAtZero: true, border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, maxTicksLimit: 6, padding: 8, callback: formatCompactTick } },
-        y: { border: { display: false }, grid: { display: false }, ticks: { padding: 8 } },
-      },
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: {
-          label: (item) => `${formatNumber(item.parsed.x)} records · ${formatPercent(item.parsed.x / total, 1)}`,
-          footer: ([item]) => (item?.dataIndex === 0
-            ? 'Click to view Normal records in Detection & History'
-            : 'Click to filter Recent detection alerts'),
-        } },
-      },
-    },
-  });
-}
-
-function renderCategories(categories) {
-  const sorted = [...categories].sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
-  const total = sorted.reduce((sum, { count }) => sum + count, 0);
-  const canvas = document.getElementById('category-chart');
-  const empty = document.getElementById('category-empty');
-  const canDraw = total > 0 && Boolean(window.Chart);
-  canvas.classList.toggle('hidden', !canDraw);
-  document.getElementById('category-chart-box').classList.toggle('hidden', !canDraw);
-  empty.classList.toggle('hidden', canDraw);
-  // Unclassified anomalies are excluded: they have no attack class.
-  empty.textContent = 'No classified attacks in this selection; unclassified anomalies are not attack classes.';
-  setText('category-note', total
-    ? `${formatNumber(total)} classified attack records`
-    : 'Classified attack records');
-  if (!canDraw) return;
-
-  const palette = chartPalette();
-  drawChart('category-chart', 'bar', {
-    type: 'bar',
-    data: {
-      labels: sorted.map(({ category }) => category),
-      datasets: [{
-        label: 'Attack records',
-        data: sorted.map(({ count }) => count),
-        backgroundColor: sorted.map(({ category }) => palette.categories[category] || palette.fallback),
-        borderRadius: 0,
-        maxBarThickness: 26,
-        minBarLength: 4,
-      }],
-    },
-    options: {
-      indexAxis: 'y',
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
-      onClick: (event, elements) => {
-        if (!elements.length) return;
-        const category = sorted[elements[0].index]?.category;
-        if (category) openDetectionFilter({ status: 'ANOMALY', category });
-      },
-      onHover: (event, elements) => {
-        if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
-      },
-      scales: {
-        x: { beginAtZero: true, border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, padding: 8, callback: formatCompactTick } },
-        y: { border: { display: false }, grid: { display: false }, ticks: { padding: 8 } },
-      },
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: {
-          label: (item) => `${formatNumber(item.parsed.x)} attack records · `
-            + `${formatPercent(item.parsed.x / total, 1)} of ${formatNumber(total)} classified attack records`,
-          footer: () => 'Click bar to open filtered records in Detection & History',
-        } },
-      },
-    },
-  });
-}
-
-/* Which identifiable devices appear in the most flagged records. Addresses are
-   the available identifier; appearance is association, not attack origin,
-   victim status or compromise. */
-function drawDevices(kpis, summary) {
-  const rows = Array.isArray(kpis.affected_devices) ? kpis.affected_devices : [];
-  const affected = kpis.affected_device_count || 0;
-  const canvas = document.getElementById('devices-chart');
-  const empty = document.getElementById('devices-empty');
-  const canDraw = rows.length > 0 && Boolean(window.Chart);
-  canvas.classList.toggle('hidden', !canDraw);
-  document.getElementById('devices-chart-box').classList.toggle('hidden', !canDraw);
-  empty.classList.toggle('hidden', canDraw);
-  empty.textContent = !summary.total
-    ? 'No analyzed records in this selection.'
-    : summary.anomalous ? 'The flagged records carry no local device addresses, so no device can be associated.'
-    : 'No flagged records in this selection.';
-  setText('devices-note', affected
-    ? `Top ${rows.length} of ${formatNumber(affected)} local IPs · Association only`
-    : 'Local IPs in flagged traffic');
-  if (!canDraw) return;
-
-  const palette = chartPalette();
-  drawChart('devices-chart', 'bar', {
-    type: 'bar',
-    data: {
-      labels: rows.map(({ address }) => address),
-      datasets: [{
-        label: 'Flagged records',
-        data: rows.map(({ flagged }) => flagged),
-        backgroundColor: palette.anomaly,
-        borderRadius: 0,
-        maxBarThickness: 26,
-      }],
-    },
-    options: {
-      indexAxis: 'y',
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
-      scales: {
-        x: { beginAtZero: true, border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, padding: 8, callback: formatCompactTick } },
-        y: { border: { display: false }, grid: { display: false }, ticks: { padding: 8 } },
-      },
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: {
-          label: (item) => `${formatNumber(item.parsed.x)} flagged records name this address`,
-        } },
-      },
-    },
-  });
 }
 
 function formatConfidence(value) {
@@ -586,14 +764,10 @@ function renderSuspiciousActivity(rows, outcome) {
   const focusedGroup = document.activeElement?.closest('#suspicious-list details[data-group]')?.dataset.group;
   const unclassified = rows.filter((row) => row.predicted_category === 'BENIGN').length;
   const counts = { all: rows.length, attack: rows.length - unclassified, unclassified };
-  const previousOutcome = suspiciousFilters.querySelector('[aria-pressed="true"]')?.dataset.outcome;
   for (const button of suspiciousFilters.querySelectorAll('button[data-outcome]')) {
     button.disabled = false;
     button.setAttribute('aria-pressed', String(button.dataset.outcome === outcome));
     button.querySelector('span').textContent = formatNumber(counts[button.dataset.outcome]);
-  }
-  if (typeof syncSegmented === 'function') {
-    syncSegmented(suspiciousFilters, previousOutcome === outcome);
   }
 
   // Group consecutive records from the same batch, second, and class to keep the feed scannable.
@@ -741,16 +915,28 @@ function wireAlertAccordions(container) {
   }
 }
 
-document.getElementById('outcome-list')?.addEventListener('click', ({ target }) => {
-  const item = target.closest('li[data-outcome]');
-  if (item) handleOutcomeSelect(item.dataset.outcome);
+document.getElementById('traffic-outcomes')?.addEventListener('click', ({ target }) => {
+  const trigger = target.closest('[data-outcome-action]');
+  if (trigger) handleOutcomeSelect(trigger.dataset.outcomeAction);
 });
-document.getElementById('outcome-list')?.addEventListener('keydown', (event) => {
+document.getElementById('protocol-heatmap')?.addEventListener('click', ({ target }) => {
+  const cell = target.closest('[data-category]');
+  if (cell) openDetectionFilter({ status: 'ANOMALY', category: cell.dataset.category });
+});
+document.getElementById('category-donut-list')?.addEventListener('click', ({ target }) => {
+  const row = target.closest('[data-category]');
+  if (row) inspectAttackCategory(row.dataset.category);
+});
+document.getElementById('devices-ranked')?.addEventListener('click', ({ target }) => {
+  const row = target.closest('li[data-device]');
+  if (row) focusSuspiciousOutcome('all');
+});
+document.getElementById('devices-ranked')?.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
-  const item = event.target.closest('li[data-outcome]');
-  if (!item) return;
+  const row = event.target.closest('li[data-device]');
+  if (!row) return;
   event.preventDefault();
-  handleOutcomeSelect(item.dataset.outcome);
+  focusSuspiciousOutcome('all');
 });
 
 suspiciousFilters.addEventListener('click', ({ target }) => {
@@ -834,12 +1020,13 @@ function renderDashboard(data) {
   const kpis = data.kpis || {};
   renderKpis(summary, kpis, data.scope || { source: 'all', range: 'all' });
   renderStatus(data);
-  renderOutcomes(summary);
   const activity = Array.isArray(data.activity) ? { bucket_seconds: 3600, buckets: [] } : data.activity;
   drawActivity(activity, summary);
-  drawSuspiciousTrend(activity, summary);
-  renderCategories(data.attack_categories || []);
-  drawDevices(kpis, summary);
+  renderTrafficOutcomes(summary);
+  drawProtocolHeatmap(data.attack_protocol_matrix || {}, summary);
+  drawCategoryDonut(data.attack_category_breakdown || [], data.attack_categories || [], summary);
+  drawAttackIncidentsChart(kpis.attack_events_by_type || [], summary, kpis.attack_event_gap_seconds);
+  renderDeviceList(kpis, summary);
 }
 
 async function refresh() {

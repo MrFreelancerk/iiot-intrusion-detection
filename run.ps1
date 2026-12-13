@@ -19,6 +19,8 @@
 
 .EXAMPLE
   .\run.ps1 -InterfaceName "\Device\NPF_Loopback"
+
+  "powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1"
 #>
 [CmdletBinding()]
 param(

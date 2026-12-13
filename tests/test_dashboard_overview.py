@@ -246,6 +246,71 @@ class DashboardOverviewTests(unittest.TestCase):
         self.store("csv", [record("DOS", START)])
         self.assertEqual(self.dashboard()["kpis"]["attack_events"], 1)
 
+    def test_multi_series_dashboard_breakdowns_follow_scope(self):
+        self.store("live", [
+            {**record("DDOS", START, "192.168.1.10", "192.168.1.1"), "protocol": "TCP", "confidence": 0.92},
+            {**record("DDOS", START, "192.168.1.10", "192.168.1.1"), "protocol": "udp", "confidence": 0.65},
+            {**record("BENIGN", START, "192.168.1.10", "192.168.1.1"), "protocol": "TCP"},
+        ], origin="network")
+        self.store("live", [
+            {**record("BENIGN", START, "127.0.10.11", "127.0.10.1", status="ANOMALY"), "protocol": "ICMP"},
+        ], origin="simulated")
+        self.store("csv", [
+            {**record("MITM", START), "confidence": 0.35},
+        ])
+
+        all_data = self.dashboard()
+        self.assertEqual(all_data["outcomes_by_source"], [
+            {"source": "live", "normal": 1, "unclassified": 0, "attacks": 2},
+            {"source": "simulated", "normal": 0, "unclassified": 1, "attacks": 0},
+            {"source": "csv", "normal": 0, "unclassified": 0, "attacks": 1},
+        ])
+        self.assertEqual(all_data["protocol_outcomes"], [
+            {"protocol": "TCP", "normal": 1, "unclassified": 0, "attacks": 1},
+            {"protocol": "ICMP", "normal": 0, "unclassified": 1, "attacks": 0},
+            {"protocol": "OTHER", "normal": 0, "unclassified": 0, "attacks": 1},
+            {"protocol": "UDP", "normal": 0, "unclassified": 0, "attacks": 1},
+        ])
+        self.assertEqual(all_data["attack_confidence_tiers"], [
+            {"category": "DDOS", "high": 1, "medium": 1, "low": 0},
+            {"category": "MITM", "high": 0, "medium": 0, "low": 1},
+        ])
+        self.assertEqual(all_data["kpis"]["device_outcomes"], [
+            {"address": "192.168.1.1", "normal": 1, "unclassified": 0, "attacks": 2},
+            {"address": "192.168.1.10", "normal": 1, "unclassified": 0, "attacks": 2},
+            {"address": "127.0.10.1", "normal": 0, "unclassified": 1, "attacks": 0},
+            {"address": "127.0.10.11", "normal": 0, "unclassified": 1, "attacks": 0},
+        ])
+
+        self.assertEqual(all_data["attack_protocol_matrix"], {
+            "categories": ["DDOS", "MITM"],
+            "protocols": ["OTHER", "TCP", "UDP"],
+            "rows": [
+                {"category": "DDOS", "total": 2, "counts": {"OTHER": 0, "TCP": 1, "UDP": 1}},
+                {"category": "MITM", "total": 1, "counts": {"OTHER": 1, "TCP": 0, "UDP": 0}},
+            ],
+        })
+        self.assertEqual(len(all_data["attack_category_breakdown"]), 2)
+        self.assertEqual(all_data["attack_category_breakdown"][0]["category"], "DDOS")
+        self.assertEqual(all_data["attack_category_breakdown"][0]["count"], 2)
+        self.assertAlmostEqual(all_data["attack_category_breakdown"][0]["avg_confidence"], (0.92 + 0.65) / 2)
+        self.assertEqual(all_data["error_ratio_buckets"], [
+            {"key": "<=0.5x", "label": "≤ 0.5×", "normal": 0, "unclassified": 0, "attacks": 0},
+            {"key": "0.5-1x", "label": "0.5–1×", "normal": 0, "unclassified": 0, "attacks": 0},
+            {"key": "1-2x", "label": "1–2×", "normal": 1, "unclassified": 1, "attacks": 3},
+            {"key": "2-10x", "label": "2–10×", "normal": 0, "unclassified": 0, "attacks": 0},
+            {"key": ">10x", "label": "> 10×", "normal": 0, "unclassified": 0, "attacks": 0},
+        ])
+
+        live_only = self.dashboard("?source=live")
+        self.assertEqual(live_only["outcomes_by_source"], [
+            {"source": "live", "normal": 1, "unclassified": 0, "attacks": 2},
+        ])
+        self.assertEqual(live_only["attack_confidence_tiers"], [
+            {"category": "DDOS", "high": 1, "medium": 1, "low": 0},
+        ])
+        self.assertEqual(live_only["attack_protocol_matrix"]["categories"], ["DDOS"])
+
 
 if __name__ == "__main__":
     unittest.main()
