@@ -146,7 +146,7 @@ class PacketCapture:
             key = conversation_key(record) if self.grouping == "conversation" else "*"
             entry = self._conversations.get(key)
             if entry is None:
-                entry = {"packets": [], "started": now, "seen": now,
+                entry = {"packets": [], "started": now, "seen": now, "settled": False,
                          "source": record["source_ip"], "destination": record["destination_ip"]}
                 self._conversations[key] = entry
             if not entry["packets"]:
@@ -155,6 +155,17 @@ class PacketCapture:
                     # Without conversations a window can only be named after its first packet.
                     entry["source"] = record["source_ip"]
                     entry["destination"] = record["destination_ip"]
+            # The first packet seen is not always the first one sent: on a loopback adapter
+            # the refusal of a connection can be delivered before the attempt it answers, and
+            # a port scan was then shown as coming from its target. Until the conversation's
+            # first window is complete, the opener of a TCP connection (SYN without ACK)
+            # therefore decides who started it.
+            flags = record.get("flags") or {}
+            if (self.grouping == "conversation" and not entry["settled"]
+                    and flags.get("syn") and not flags.get("ack")):
+                entry["source"] = record["source_ip"]
+                entry["destination"] = record["destination_ip"]
+                entry["settled"] = True
             entry["packets"].append(record)
             entry["seen"] = now
             if (len(entry["packets"]) >= self.window_packets
@@ -181,6 +192,7 @@ class PacketCapture:
         """Remove and return the buffered window of one conversation (lock held)."""
         window = (entry["packets"], entry["source"], entry["destination"])
         entry["packets"] = []
+        entry["settled"] = True      # later windows keep the device named by the first one
         self.windows_emitted += 1
         return window
 

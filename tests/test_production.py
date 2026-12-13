@@ -273,6 +273,42 @@ class ProductionTests(unittest.TestCase):
         self.assertEqual(stopped, [True])
         self.assertFalse(monitor.status()["running"])
 
+    def test_traffic_charts_freeze_when_a_capture_ends(self):
+        class FakeCapture:
+            exception = None
+            packets_captured = 0
+            windows_emitted = 0
+
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def start(self):
+                pass
+
+            def stop(self):
+                pass
+
+        monitor = live_monitor_module.LiveMonitor(self.app.extensions["iiot"]["service"],
+                                                  self.settings)
+        monitor.stop()                                   # nothing was captured: nothing to freeze
+        self.assertIsNone(monitor.traffic()["ended_at"])
+
+        monitor._stop.set()
+        with mock.patch.object(live_monitor_module, "PacketCapture", FakeCapture):
+            # A thread that outlived its stop request must leave the next capture alone.
+            monitor._thread = object()
+            monitor._run("eth0")
+            self.assertIsNone(monitor.traffic()["ended_at"])
+            # The capture's own thread marks the end, whether it was stopped or failed.
+            monitor._thread = None
+            monitor._run("eth0")
+        ended = monitor.traffic()["ended_at"]
+        self.assertIsNotNone(ended)
+        monitor.stats.end()                              # what stop() adds; the first time stays
+        self.assertEqual(monitor.traffic()["ended_at"], ended)
+        monitor.stats.reset()                            # what the next start() does
+        self.assertIsNone(monitor.traffic()["ended_at"])
+
     # ------------------------------------------------------------------- server
     def test_startup_warnings_for_network_exposure(self):
         settings = Settings()

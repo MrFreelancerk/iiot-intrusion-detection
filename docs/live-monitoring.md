@@ -163,7 +163,8 @@ Several devices talk at once on a real network, so their packets arrive interlea
 windows are formed, `PacketCapture` sorts packets by **conversation** (the two addresses that
 exchange them). Each conversation fills its own 10-packet window, and the window is attributed
 to the device that sent the conversation's first packet (`source_ip`); the other address is
-`destination_ip`. A quiet conversation is flushed after 5 seconds by the monitor loop. At most
+`destination_ip`. Since 2026-12-13 the opener of a TCP connection takes precedence over the
+first packet seen (§8). A quiet conversation is flushed after 5 seconds by the monitor loop. At most
 512 conversations are tracked; the longest-idle one is emitted and forgotten beyond that.
 
 This is a decision for **device attribution**, not a parity fix:
@@ -185,7 +186,10 @@ protocol in two-second buckets for the last five minutes, and every checked batc
 (batches, suspected attacks by attack type, needs review, times targeted). The counters are in
 memory, are cleared when a capture starts, and are returned as `traffic` by
 `GET /api/monitoring/status`. An address is a **local device** when it is in a private,
-loopback or link-local range; other addresses are internet hosts.
+loopback or link-local range; other addresses are internet hosts. When a capture ends, however
+it ends, `LiveMonitor` calls `DeviceStats.end()`: `traffic.ended_at` then holds the time, the
+series stay on that capture's own last five minutes instead of following the clock, and no
+device is reported active.
 
 ### 6.3 Interfaces on Windows
 
@@ -243,3 +247,46 @@ Full report: `docs/live-feature-diagnosis.md`. Data: `results/dataset/live_featu
   reproduced live (`docs/live-feature-diagnosis.md` §5).
 - `results/dataset/feature_parity.csv` predates the corrections and was not regenerated here
   (the official PCAP is not on the Windows computer).
+
+## 8. Limits learned from the monitored network's normal traffic (2026-12-13)
+
+Measurements: `docs/live-feature-diagnosis.md` §8 and §9. API and page:
+`docs/web-application.md` §15. Record: `specs/architecture.md` §20.
+
+- **Why.** The stage-1 threshold of a bundle is calibrated on the dataset's validation rows.
+  With `final-03` (threshold 0.712) the normal traffic of the simulated devices scores 3 to
+  1,600 times that value, each device at its own level, so every live batch was an anomaly.
+- **Rule.** During a learning period (180 seconds by default) the reconstruction error of
+  every captured batch is recorded for its conversation. A conversation with at least five
+  batches then has the limit `max(bundle threshold, 1.5 × the 99th percentile of its errors)`.
+  A batch of a learned conversation is an anomaly when its error is strictly above that limit;
+  a batch of any other conversation is judged against the bundle threshold.
+- **Where it sits in §2.** After the features are extracted and scored. The features, the
+  scaler and both models are untouched, and the ANN still names every anomaly. A learned limit
+  can raise the stage-1 threshold of one conversation and can never lower it.
+  `LiveMonitor._handle_window` looks the limit up, `Predictor.predict_batch` takes one
+  threshold per record, and the stored detection carries the limit that judged it.
+- **How long it lasts.** The limits are saved in `live_baseline.json` beside the database and
+  belong to the model bundle that produced the errors: another bundle makes them unused. They
+  are replaced only when a later learning period ends with at least one conversation of five
+  batches. A learning period is dropped when the capture stops.
+- **Attribution of a conversation (changes §6.1).** On the loopback adapter the refusal of a
+  connection can be delivered before the attempt it answers. The first packet seen then named
+  the target as the sender, and a port scan was charged to the gateway. Until the first window
+  of a conversation is complete, a packet that opens a TCP connection (SYN without ACK) now
+  names the sender. Conversations without such a packet are attributed as before.
+- **Measured.** One run of the application with its simulated devices: none of 49 batches
+  called normal before learning, 590 of 594 normal-traffic batches of the four devices after
+  it, and all 513 batches from the attacker's address flagged.
+- **Not verified, and known limits.**
+  - An attack that runs during the learning period is learned as normal.
+  - A conversation whose normal traffic already scores like an attack gets a limit that hides
+    attacks inside it: 1,757 for the simulated operator panel.
+  - The capture does not keep up with a flood on the project computer, which answers the
+    second point of §6.5: in that run batches were stored up to about 35 seconds late, 37
+    batches of a ten-second UDP flood from the camera's address were analysed, and none of a
+    connection flood from it. In a second run a fifteen-second UDP flood was still being
+    analysed 69 seconds after it ended, the connection flood after it was not analysed, and
+    batches were then stored only every 6 to 17 seconds. Inference runs on the capture
+    thread, one batch at a time; whether that alone explains it was not investigated.
+  - Nothing here was measured on IIoT hardware.

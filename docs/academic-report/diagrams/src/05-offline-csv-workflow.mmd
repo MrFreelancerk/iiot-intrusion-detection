@@ -1,0 +1,14 @@
+flowchart TB
+  U["Operator chooses a CSV file on the Dataset<br/>Upload page"] --> R["POST /api/upload<br/>checks: .csv name, at most 64 MB and<br/>200,000 rows"]
+  R --> C1{"Accepted?"}
+  C1 -- no --> E1["400 or 413 with a message"]
+  C1 -- yes --> VAL["Validate every required column of the<br/>whole file: present, numeric, finite"]
+  VAL --> C3{"Valid?"}
+  C3 -- no --> E3["400 naming the row position and the<br/>feature, nothing stored"]
+  C3 -- yes --> B["Create a batch record with mode csv"]
+  B --> L["For each chunk of 2,048 rows: two-stage<br/>prediction, then insert into detections"]
+  L --> F{"Stored?"}
+  F -- no --> D["Delete the batch and its detections,<br/>report the error"]
+  F -- yes --> S["Update the batch: rows and duration"]
+  S --> RESP["201 response: counts per outcome and<br/>category, preview of the first 100 rows"]
+  RESP --> P["Preview table, download of all predictions<br/>as CSV, rows listed on Detection and<br/>History"]

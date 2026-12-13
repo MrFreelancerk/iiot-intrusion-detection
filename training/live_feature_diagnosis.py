@@ -12,11 +12,19 @@ It answers three questions and writes `results/dataset/live_feature_diagnosis.js
 1. Which live features fall outside the training distribution, and by how much?
    (z = distance from the training mean, in training standard deviations.)
 2. What does the installed model output for simulated normal traffic and for
-   simulated attacks, with the previous and the current extractor definitions?
+   simulated attacks? `share_labelled_normal` is the share of windows the
+   autoencoder calls normal: it should be high for normal traffic and low for the
+   attacks. This is the acceptance check after a retrain
+   (`docs/live-feature-diagnosis.md` section 5).
 3. How much of the model's decision depends on the `IAT` column alone? `IAT` is
    replaced by the constants found in the real rows, in live windows and in the
    real rows themselves. Nothing else is changed. This is a diagnostic; the
    application never overrides a feature.
+
+Only the columns the installed bundle reads are examined. A bundle trained without
+`IAT` (run `final-03` onward) therefore skips question 3, and the comparison with
+the extractor definitions used before 2026-12-11 is made only when the bundle
+reads one of the six columns corrected on that day.
 
 The live windows come from the loopback device simulator (`simulator/`), so the
 "normal" and "attack" labels are the simulator's own description of what it sent.
@@ -32,7 +40,8 @@ import numpy as np
 import pandas as pd
 
 from backend.detection.feature_extraction import extract_features
-from backend.detection.predictor import Predictor
+from backend.detection.predictor import LEGACY_CLASS_NAMES, Predictor
+from backend.detection.preprocessing import compress_features
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODELS = ROOT / "backend" / "models"
@@ -40,6 +49,8 @@ DEFAULT_OUTPUT = ROOT / "results" / "dataset" / "live_feature_diagnosis.json"
 # Constants the IAT column takes in the real rows (see `iat_by_class` in the output).
 IAT_CONSTANTS = {"benign_and_recon_rows": 1.665e8, "ddos_dos_mirai_rows": 8.3e7,
                  "spoofing_web_bruteforce_rows": 0.0}
+# The six columns whose live definition was corrected on 2026-12-11.
+CORRECTED_FEATURES = ("flow_duration", "Srate", "Drate", "LLC", "Magnitue", "Radius")
 
 
 def capture_simulated_windows(normal_seconds=30, attack_seconds=8):
@@ -132,20 +143,36 @@ def with_iat(value):
     return build
 
 
-def distance_table(windows, names, scaler):
-    """Per-feature distance of normal simulated traffic from the training distribution."""
+def definitions_to_compare(names):
+    """The current extractor, preceded by the earlier one when the bundle reads a corrected column."""
+    current = (("current", current_definitions),)
+    if any(name in names for name in CORRECTED_FEATURES):
+        return (("previous", previous_definitions), *current)
+    return current
+
+
+def distance_table(windows, names, scaler, transform="standard"):
+    """Per-feature distance of normal simulated traffic from the training distribution.
+
+    The scaler holds the mean and spread of the features as the models receive them, which
+    for a bundle with a feature transform is after that transform. Live values therefore get
+    the same transform before they are compared, so z is measured in the models' own units.
+    `live_median_*` stays the untransformed live value, which is easier to read.
+    """
     normal = [window for window in windows if window["truth"] == "normal"]
     centre = pd.Series(scaler.mean_, index=names)
     spread = pd.Series(scaler.scale_, index=names)
     columns = {"training_mean": centre, "training_std": spread}
-    for label, build in (("previous", previous_definitions), ("current", current_definitions)):
+    compared = definitions_to_compare(names)
+    for label, build in compared:
         frame = pd.DataFrame([build(window) for window in normal])[names]
-        z = (frame - centre) / spread
+        prepared = pd.DataFrame(compress_features(frame.to_numpy(dtype=np.float64), transform), columns=names)
+        z = (prepared - centre) / spread
         columns[f"live_median_{label}"] = frame.median()
         columns[f"median_abs_z_{label}"] = z.abs().median()
         columns[f"mean_z_squared_{label}"] = (z ** 2).mean()
-    table = pd.DataFrame(columns).sort_values("mean_z_squared_previous", ascending=False)
-    totals = {label: float(table[f"mean_z_squared_{label}"].mean()) for label in ("previous", "current")}
+    table = pd.DataFrame(columns).sort_values(f"mean_z_squared_{compared[0][0]}", ascending=False)
+    totals = {label: float(table[f"mean_z_squared_{label}"].mean()) for label, _ in compared}
     return table, totals, len(normal)
 
 
@@ -170,30 +197,49 @@ def model_outputs(predictor, windows, names, build):
 
 
 def real_row_checks(predictor, models, names):
-    """Relations inside the real dataset rows, and their predictions when only IAT changes."""
+    """Relations inside the real dataset rows, and their predictions when only IAT changes.
+
+    A relation or substitution is reported only when the bundle reads the columns it needs.
+    """
     fixture = pd.DataFrame(json.loads((models / "reload_fixture.json").read_text(encoding="utf-8"))["records"])
     values = fixture[names].astype(float)
-    truth = fixture["actual_class"].tolist()
-    varied = values["Std"] > 1
+    # Bundles up to final-02 stored the classes as SPOOFING and MIRAI; the predictor answers
+    # with the project's names MITM and MALWARE.
+    truth = [LEGACY_CLASS_NAMES.get(name, name) for name in fixture["actual_class"]]
+
+    def has(*columns):
+        return all(column in values for column in columns)
+
     relations = {
         "rows": int(len(fixture)),
         "class_counts": fixture["actual_class"].value_counts().to_dict(),
-        "LLC_equals_IPv_in_every_row": bool(np.allclose(values["LLC"], values["IPv"])),
-        "Srate_equals_Rate_in_every_row": bool(np.allclose(values["Srate"], values["Rate"])),
-        "Drate_maximum": float(values["Drate"].max()),
-        "Magnitue_squared_over_2_AVG_min_median_max": [
-            float(v) for v in ((values["Magnitue"] ** 2) / (2 * values["AVG"])).agg(["min", "median", "max"])],
-        "Radius_squared_over_2_Std_squared_min_median_max": [
-            float(v) for v in ((values["Radius"] ** 2) / (2 * values["Std"] ** 2))[varied].agg(["min", "median", "max"])],
-        "Variance_min_max": [float(values["Variance"].min()), float(values["Variance"].max())],
-        "Number_Weight_pairs": sorted({(float(a), round(float(b), 2)) for a, b in zip(values["Number"], values["Weight"])}),
-        "iat_by_class": {
+    }
+    if has("LLC", "IPv"):
+        relations["LLC_equals_IPv_in_every_row"] = bool(np.allclose(values["LLC"], values["IPv"]))
+    if has("Srate", "Rate"):
+        relations["Srate_equals_Rate_in_every_row"] = bool(np.allclose(values["Srate"], values["Rate"]))
+    if has("Drate"):
+        relations["Drate_maximum"] = float(values["Drate"].max())
+    if has("Magnitue", "AVG"):
+        relations["Magnitue_squared_over_2_AVG_min_median_max"] = [
+            float(v) for v in ((values["Magnitue"] ** 2) / (2 * values["AVG"])).agg(["min", "median", "max"])]
+    if has("Radius", "Std"):
+        varied = values["Std"] > 1
+        relations["Radius_squared_over_2_Std_squared_min_median_max"] = [
+            float(v) for v in ((values["Radius"] ** 2) / (2 * values["Std"] ** 2))[varied].agg(["min", "median", "max"])]
+    if has("Variance"):
+        relations["Variance_min_max"] = [float(values["Variance"].min()), float(values["Variance"].max())]
+    if has("Number", "Weight"):
+        relations["Number_Weight_pairs"] = sorted(
+            {(float(a), round(float(b), 2)) for a, b in zip(values["Number"], values["Weight"])})
+    if has("IAT"):
+        relations["iat_by_class"] = {
             name: {"rows": int(len(group)), "min": float(group.min()), "max": float(group.max())}
             for name, group in values["IAT"].groupby(fixture["actual_class"])
-        },
-    }
+        }
+
     substitutions = {}
-    for label, constant in (("unchanged", None), *IAT_CONSTANTS.items()):
+    for label, constant in (("unchanged", None), *(IAT_CONSTANTS.items() if has("IAT") else ())):
         frame = values.copy()
         if constant is not None:
             frame["IAT"] = constant
@@ -207,6 +253,35 @@ def real_row_checks(predictor, models, names):
             ],
         }
     return relations, substitutions
+
+
+def diagnose(windows, predictor, scaler, names, models):
+    """Everything the report contains except the run identity; needs no capture."""
+    transform = predictor.preprocessor.transform_name
+    table, totals, normal_windows = distance_table(windows, names, scaler, transform)
+    relations, substitutions = real_row_checks(predictor, models, names)
+    outputs = {f"{label}_definitions": model_outputs(predictor, windows, names, build)
+               for label, build in definitions_to_compare(names)}
+    if "IAT" in names:
+        outputs.update({f"current_definitions_with_iat_of_{label}":
+                        model_outputs(predictor, windows, names, with_iat(value))
+                        for label, value in IAT_CONSTANTS.items()})
+    return {
+        "source": "loopback device simulator; 10-packet windows grouped per conversation; "
+                  "labels are the simulator's own description of what it sent",
+        # Stage 1 of the two-stage rule: a window whose error is above this is an anomaly.
+        "detection_threshold": predictor.threshold,
+        "windows_by_truth": pd.Series([window["truth"] for window in windows]).value_counts().to_dict(),
+        "normal_windows_in_distance_table": normal_windows,
+        "model_features": len(names),
+        # The training statistics and z-scores below are in the units after this transform.
+        "feature_transform": transform,
+        "mean_z_squared_over_model_features": totals,
+        "feature_distance": table.reset_index(names="feature").to_dict("records"),
+        "model_outputs": outputs,
+        "real_rows": relations,
+        "real_rows_predictions": substitutions,
+    }
 
 
 def main(argv=None):
@@ -230,38 +305,24 @@ def main(argv=None):
     predictor = Predictor.from_directory(arguments.models)
     manifest = json.loads((arguments.models / "manifest.json").read_text(encoding="utf-8"))
 
-    table, totals, normal_windows = distance_table(windows, names, scaler)
-    relations, substitutions = real_row_checks(predictor, arguments.models, names)
     report = {
         "run_id": manifest.get("run_id"),
         "measured_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "source": "loopback device simulator; 10-packet windows grouped per conversation; "
-                  "labels are the simulator's own description of what it sent",
-        "advisory_cutoff": predictor.threshold,
-        "windows_by_truth": pd.Series([window["truth"] for window in windows]).value_counts().to_dict(),
-        "normal_windows_in_distance_table": normal_windows,
-        "mean_z_squared_over_46_features": totals,
-        "feature_distance": table.reset_index(names="feature").to_dict("records"),
-        "model_outputs": {
-            "previous_definitions": model_outputs(predictor, windows, names, previous_definitions),
-            "current_definitions": model_outputs(predictor, windows, names, current_definitions),
-            **{f"current_definitions_with_iat_of_{label}": model_outputs(predictor, windows, names, with_iat(value))
-               for label, value in IAT_CONSTANTS.items()},
-        },
-        "real_rows": relations,
-        "real_rows_with_only_iat_changed": substitutions,
+        **diagnose(windows, predictor, scaler, names, arguments.models),
     }
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
-    print(f"{len(windows)} windows; mean z^2 over 46 features: "
-          f"{totals['previous']:.4g} (previous) -> {totals['current']:.4g} (current)")
+    totals = report["mean_z_squared_over_model_features"]
+    print(f"{len(windows)} windows; run {report['run_id']}; mean z^2 over the {len(names)} model features: "
+          + " -> ".join(f"{value:.4g} ({label})" for label, value in totals.items()))
+    print(f"detection threshold {predictor.threshold:.4g}; 'normal' is the share of windows called normal")
     for label in ("previous_definitions", "current_definitions"):
-        for truth, row in report["model_outputs"][label].items():
-            print(f"  {label:<21} {truth:<17} error {row['median_reconstruction_error']:<12.4g} "
-                  f"{row['predicted_categories']}")
-    for label, row in substitutions.items():
-        print(f"  real rows, IAT {label:<29} correct {row['correct_of_rows']}/{relations['rows']}")
+        for truth, row in report["model_outputs"].get(label, {}).items():
+            print(f"  {label:<21} {truth:<17} normal {row['share_labelled_normal']:>6.1%}  "
+                  f"error {row['median_reconstruction_error']:<12.4g} {row['predicted_categories']}")
+    for label, row in report["real_rows_predictions"].items():
+        print(f"  real rows, IAT {label:<29} correct {row['correct_of_rows']}/{report['real_rows']['rows']}")
     print(f"wrote {arguments.output}")
     return 0
 

@@ -120,7 +120,7 @@ ignored by Git.
 | `/dashboard` | `dashboard.html` | security overview with a source and period selector, six KPI cards (§14), network activity over the selected time, detection outcomes, suspicious-activity trend, attack categories, most affected devices, recent detection alerts and system status (§14) |
 | `/upload` | `upload.html` | CSV upload, preview, download predictions |
 | `/evaluation` | `evaluation.html` | held-out metrics, class-wise report, 13 training graphs, provenance |
-| `/monitoring` | `monitoring.html` | interface picker, start/stop capture, packet counters, device filter, traffic breakdown over time, packets per second by device, protocol mix, suspected attacks per device, device cards, anomaly-score chart, simulated-device controls (when enabled) |
+| `/monitoring` | `monitoring.html` | one "Live monitoring" card that starts and stops a capture on a real network or the simulated test environment and learns normal traffic after every start (§15, §16), packet counters, device filter, traffic breakdown over time, packets per second by device, protocol mix, suspected attacks per device, device cards, anomaly-score chart |
 | `/detection` | `detection.html` | Attack Detection & History: filtered, paginated list of every stored prediction, filtered CSV export, anomaly-score evidence chart, selected-record detail with class probabilities |
 | `/history` | (redirect) | merged into `/detection` on 2026-12-11; the old address redirects there |
 | `/about` | `about.html` | architecture, class mapping, limitations, run instructions |
@@ -138,7 +138,8 @@ ignored by Git.
 | GET | `/api/batches/<id>/predictions.csv` | download one batch |
 | GET | `/api/detections` | filters `category`, `status`, `limit`, `offset` |
 | GET | `/api/detections/export.csv` | download filtered archive |
-| POST | `/api/monitoring/start`, `/stop`; GET `/status` | capture control and counters; `/status` also returns `traffic` (per-device and per-protocol counters) and `simulator` |
+| POST | `/api/monitoring/start`, `/stop`; GET `/status` | capture control and counters; `/status` also returns `traffic` (per-device and per-protocol counters), `baseline` (§15) and `simulator` |
+| POST | `/api/monitoring/baseline/learn`, `/cancel`, `/forget` | learn the normal traffic of the running capture, cancel that, or delete the learned limits (§15) |
 | GET | `/api/monitoring/interfaces` | interfaces the server can capture on: id, name, description, address, loopback |
 | POST | `/api/simulator/start`, `/stop`, `/attack`, `/attack/stop` | device simulator control; `403` unless `IIOT_SIMULATOR_ENABLED=true` |
 | GET | `/api/evaluation`, `/api/evaluation/report.csv` | saved metrics and downloadable report |
@@ -425,6 +426,19 @@ counters of the current or last capture, `docs/live-monitoring.md` §6.2):
 The three charts are created once and updated in place (`chart.update('none')`), and a device
 keeps its colour on every chart while the page is open.
 
+**After a capture stops (2026-12-12).** The two time charts used to follow the clock whether or
+not a capture was running, so a stopped capture slid out of view and both charts were empty
+five minutes later, while the panels below kept their last values. The server now records when
+a capture ended (`traffic.ended_at`, Unix seconds; `null` while one runs or before the first)
+and keeps the series on that capture's own last five minutes, ending with the last two-second
+bucket it counted in full. The page then shows the status **Stopped**, the stop time next to
+the interface, the badge "Stopped 15:40:20 · its last 5 minutes" on both charts, and no active
+dot on the device cards. Nothing moves until the next capture starts, which clears the
+counters as before. Checked on 2026-12-12 by loading the page in headless Edge against real
+`DeviceStats` output, fifteen minutes after a stop: both charts still drawn, no script error
+(`docs/frontend-audit/screenshots/after-monitoring-stopped-capture-desktop.png`; the traffic in
+that picture is generated for the check, not captured).
+
 **Removed because the device views replace them:** the browser-sampled "Packets per second"
 chart (lost on reload, not per device) and the "Protocols in captured batches" and "Devices in
 flagged batches" lists (first packet of the last 60 batches only). "Capture rate" in the header
@@ -442,8 +456,8 @@ See `simulator/README.md`.
 **Known limits.** With "All sources" selected, dashboard totals count simulated batches
 together with CSV and live ones; the source selector of §13 separates them.
 The device counters are in memory and are cleared by a restart or a new capture. Live labels
-remain experimental: normal simulated traffic is still never labelled BENIGN, for the reasons
-measured in `docs/live-feature-diagnosis.md`.
+remain experimental: until the normal traffic has been learned (§15), normal simulated traffic
+is never labelled BENIGN, for the reasons measured in `docs/live-feature-diagnosis.md`.
 
 ## 13. Dashboard overview: source and period selector, six KPI cards (2026-12-11)
 
@@ -613,3 +627,273 @@ zero horizontal overflow at widths 1920, 1366, 820 and 390.
   health.
 - Attack-event grouping is a rule, not human confirmation, and CSV uploads give at most one
   event per attack type.
+
+## 15. Limits learned from the network's normal traffic (2026-12-13)
+
+Reason and measurements: `docs/live-feature-diagnosis.md` §8 and §9. Recorded in
+`specs/architecture.md` §20. Code: `backend/detection/local_baseline.py`.
+
+**What the server does.** While a capture runs, a learning period can be started. For its
+duration (180 seconds, or a number from 30 to 900 sent with the request) the server records
+the reconstruction error of every captured batch for its conversation: the two addresses, in
+either direction. When the time is up, every conversation with at least five batches gets its
+own limit:
+
+```text
+limit = max(bundle threshold, 1.5 × 99th percentile of the conversation's errors)
+```
+
+From then on a batch of such a conversation is an anomaly only when its error is strictly above
+that limit. A batch of any other conversation is judged against the bundle threshold as before,
+so a device that was not there during learning is still judged strictly. Nothing else of the
+two-stage rule changes: the ANN names every anomaly. While a learning period runs, batches are
+judged against the limits learned earlier or, without any, the bundle threshold.
+
+**API.** All three need a session and answer with the `baseline` object described below.
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| POST | `/api/monitoring/baseline/learn` | optional JSON `seconds`; `202`. `400` when no capture is running, a learning period already runs, or the time is outside 30 to 900; `503` when no model bundle can be loaded |
+| POST | `/api/monitoring/baseline/cancel` | ends a running learning period and keeps nothing from it; the earlier limits stay |
+| POST | `/api/monitoring/baseline/forget` | deletes the learned limits and their file |
+
+`baseline` in `GET /api/monitoring/status`:
+
+| Field | Content |
+|---|---|
+| `state` | `none`, `learning`, `active` (limits in use) or `stale` (learned with another model bundle: kept, not used) |
+| `message` | a sentence for the page when a learning period ended without new limits or the saved file could not be read; otherwise `null` |
+| `rule` | `percentile` 99, `margin` 1.5, `minimum_batches` 5 |
+| `default_seconds`, `bundle_threshold` | 180, and the threshold of the installed bundle (`null` without one) |
+| `learning` | while learning: `seconds`, `seconds_left`, `batches`, `conversations` (how many pairs so far) |
+| `learned` | once limits exist: `learned_at`, `seconds`, `origin`, `interface`, `run_id` and `conversations`, each with `name`, `batches`, `median`, `percentile`, `highest` and `limit` (`null` for fewer than five batches) |
+
+**Stored with a detection.** `detections.threshold`, and `detection_threshold` in `detail_json`,
+hold the limit the batch was judged against. `detail_json.threshold_source` exists only when
+that was a learned limit; the record detail on the Detection page then shows a line
+"Threshold from". No table or column was added.
+
+**How long limits last.** They are written to `live_baseline.json` beside the database, so a
+server restart keeps them. A new learning period replaces them when it ends, and only then.
+A learning period that is cancelled, that ends when the capture stops, or in which no
+conversation reached five batches leaves the earlier limits in place. Installing another model
+bundle makes them `stale`, because limits are errors of one particular autoencoder.
+
+**On the page.** The arrangement of the monitoring page's controls was being reworked in
+separate work when this was written, so only what belongs to this feature is listed. Starting a
+capture, on the real network or in the test environment, is followed at once by a learning
+period. The status then reads "Learning normal traffic" with the seconds left, and the buttons
+for simulated attacks stay locked until it ends. "Cancel learning" is beside the learning
+progress.
+
+**Wording, later on 2026-12-13.** The project owner found the two closed rows at the foot of
+the page, "Learned limits" and "How unusual each batch looks · Reconstruction error", not
+understandable for a normal user or a reviewer, which also broke the rule of §9.3. They are
+now one closed row, **"How the model decided"**, whose line says what is inside. It holds two
+blocks that each start with one plain sentence: "Score of each batch" (the chart, unchanged)
+and "Normal traffic learned for this network" (the table, with a status per pair, "Learned
+from N batches" or "Too little traffic · default threshold", and the button "Forget what was
+learned"). While a capture runs with learned thresholds, the card at the top says in one
+sentence when normal traffic was learned, for how many pairs of devices, and that other
+devices use the model's default threshold and can be marked by mistake. The client's terms
+"reconstruction error" and "detection threshold" are kept and explained; "limit" and "model
+threshold" are no longer used on the page. Text and layout only: no endpoint, field or rule
+changed. Checked in headless Edge against the running application: no script error, no
+horizontal overflow
+(`docs/frontend-audit/screenshots/after-monitoring-how-the-model-decided-desktop.png`).
+
+**Checked on 2026-12-13.** `tests/test_local_baseline.py`: the rule, both directions of a
+conversation, too few batches, a silent network, cancelling, forgetting, another model bundle, a
+restart, an unreadable file, and the three endpoints. Two runs of the application itself with
+`final-03`, its simulated devices and a loopback capture
+(`results/dataset/local_baseline_acceptance_final-03.json`,
+`docs/live-feature-diagnosis.md` §9). In the first, driven through the API, 0 of 49 batches
+were called normal before learning; after it 590 of 594 normal-traffic batches of the four
+devices were, and all 513 batches from the attacker's address were flagged. In the second the
+page was opened in headless Edge and operated through its own buttons, with no script error
+and no failed request: learning was shown one second after "Start test", the attack buttons
+unlocked when it ended, the last 60 batches then read 59 normal and 1 suspected attack, and a
+port scan appeared as suspected attacks among normal batches while it ran. Pictures from that
+run:
+`docs/frontend-audit/screenshots/after-monitoring-learning-desktop.png`,
+`docs/frontend-audit/screenshots/after-monitoring-learned-normal-desktop.png`,
+`docs/frontend-audit/screenshots/after-monitoring-learned-attack-desktop.png` and
+`docs/frontend-audit/screenshots/after-monitoring-learned-limits-desktop.png`.
+
+**Known limits.**
+
+- An attack that runs while normal traffic is learned is learned as normal. Because the page
+  learns after every start, the first three minutes of every capture are taken to be free of
+  attacks.
+- A conversation whose normal traffic already scores like an attack gets a limit that hides
+  attacks inside it (the simulated operator panel: 1,757). The table under "Options and
+  details" shows every limit, so such a pair can be seen.
+- A pair of addresses that was not seen during learning is still judged by the bundle
+  threshold. On a network with a fixed set of devices that is the intended strictness; on a
+  computer that keeps contacting new internet servers it means new false alarms.
+- After a simulated UDP flood or connection flood the page falls behind on the project
+  computer: in the second run the UDP flood was still being shown a minute after it had ended,
+  the connection flood that followed was not shown, and "Stop test" took 21 seconds. The port
+  scan was shown while it ran. The cause was not investigated.
+- Tested on the simulator and, by the project owner, for one minute on a Wi-Fi adapter. Not
+  tested on IIoT hardware.
+
+## 16. Live monitoring: one card starts and stops everything (2026-12-13)
+
+The project owner found the three control cards of the monitoring page confusing ("Network
+capture", "Simulated devices · test environment" and "Normal traffic of this network") and
+decided that learning normal traffic needs no button of its own. One card, "Live monitoring",
+replaces the three. The device filter, the charts and the tables below it are unchanged, and so
+is the server: the card calls the existing endpoints. It supersedes the controls described in
+§12 ("Interface picker", "Simulated devices").
+
+| Part of the card | What it does |
+|---|---|
+| Status | One badge: Idle, Stopped, Learning normal traffic (with the seconds left beside it), Monitoring, Monitoring · test environment, or the same with errors |
+| Source switch | "Real network" or "Test environment". Shown only when the server enables the simulator. Whatever is running decides the tab, so it can be switched only while everything is stopped |
+| Real network | Interface list and "Start capture" / "Stop capture". With a test environment tab, the loopback interface is no longer in this list |
+| Test environment | "Start test" starts the simulated devices and then the capture on the loopback interface; "Stop test" stops both. If the capture cannot start, the devices are stopped again |
+| Simulate an attack | The three attack buttons, shown while a test runs and locked while normal traffic is being learned |
+| Note | One line: what is being learned, which attack is running, or which limits judge the traffic, followed by any problem |
+| Options and details | Attacker and target of the simulated attack, the learned limits with "Cancel learning" and "Forget learned limits", how batches are built, and the technical message of a capture error |
+
+**Learning starts by itself.** After every successful start, on either tab, the page sends
+`POST /api/monitoring/baseline/learn` without a duration, so the server's default applies
+(180 seconds at the time of writing). The learning itself, its rule and its limits are described
+in §15: everything captured during the period is taken as normal, a finished period replaces
+the earlier limits, and a cancelled one keeps them. On the
+test tab the page cannot start an attack during that time. On a real network nothing can
+guarantee it, so the note says the network must be free of attacks while learning runs. A
+capture started through the API alone does not learn unless the caller sends that request.
+
+**Removed:** the "Refresh" button (the page refreshes itself every two seconds), the separate
+buttons for the simulated devices and for learning, and the origin badge (the status and the
+interface line now say "test environment").
+
+**Polling.** The page no longer asks for the status again while an earlier answer is still on
+its way. Asking every two seconds regardless made each answer out of date before it arrived
+whenever the server needed longer than that, and the page then stopped updating.
+
+**Checked on 2026-12-13.**
+
+- Every state of the card was rendered in a headless browser with the server's status answer
+  replaced by prepared ones (idle on both tabs, learning, monitoring, attack running, options
+  open, devices running without a capture, a real-network capture learning, a capture error,
+  simulator disabled), in both themes and at a phone width, and the commands the buttons send
+  were recorded: "Start test" sends simulator start, capture start on the loopback interface,
+  then learn; "Stop test" sends capture stop, then simulator stop; a capture that fails to start
+  is followed by simulator stop; "Start capture" sends capture start on the chosen interface,
+  then learn. The prepared answers held made-up limits and counts, so none of those pictures
+  is kept.
+- One run against a real server on a copy of the database, with the real simulator and the
+  loopback capture: after "Start test" the page showed "Learning normal traffic" within about
+  a second and the server reported the capture, the simulated devices and a 180-second learning
+  period; "Cancel learning" led to "Monitoring · test environment" with the attack buttons
+  unlocked; a port scan started and was reported; "Stop test" stopped the capture and the
+  devices. This run was made before the polling change above.
+- A second real run with the final script was made while another test suite loaded the
+  computer. The same states followed each other, but the page needed more than 20 seconds to
+  show the cancelled learning period, and the attack step was not exercised.
+
+**Not checked by this work:** starting a capture on a real network interface from the page,
+and the page under normal load with the final script. A learning period that runs to its end
+is shown in the two pictures listed in §15, which were taken with this card.
+
+### 16.1 The card redesigned (2026-12-13)
+
+The project owner asked for the card to be designed properly. It showed "Status unavailable"
+as its badge whenever one status request failed and said what it was doing in a line of small
+print. The card was laid out again the same day. It still does what §16 describes and calls
+the same endpoints; only `frontend/monitoring.html`, `frontend/assets/js/monitoring.js` and
+`frontend/assets/css/styles.css` changed.
+
+| Part of the card | What it shows now |
+|---|---|
+| Top bar | The two sources as tabs, and the tag "Experimental live predictions". The tag was a sentence under the card; the sentence is also under "Options and details". Without a test environment "Real network" stays as a label |
+| Status | A tile with an icon and a headline: Ready to start, Stopped, Learning normal traffic (with the time left, which the page counts down between two answers), Monitoring, Monitoring with errors, Capture stopped while the devices still run, Stopped with an error. One line under it names the interface, says "simulated devices" for a test and gives the time of the last result |
+| Action | One large button: "Start capture" beside the interface list, "Start test", or the matching stop button. The interface list is put away while a capture runs |
+| Three steps | Capture, Learn normal traffic, Monitor. Each is upcoming, active, done or skipped and says what is happening: since when the capture runs, how many batches from how many pairs of devices have been learned so far (with a progress bar), how many pairs were learned and when, and which limits judge the traffic. This replaces the one-line note of §16 |
+| Notices | A strip for a running simulated attack, for a problem (devices running without a capture, a capture error) and for a command that failed |
+| No answer from the server | A strip says so and the last known state stays, dimmed. The "Status unavailable" badge is gone |
+| Three figures | Packets captured, capture rate and recent anomalous batches, the last with a thin bar for their share |
+
+**"Recent anomalous batches" around learning.** The server counts the anomalies among its 60
+latest batches. At two moments that count misled on the card, so the page now treats them
+separately. The server's count, the charts and the stored detections are unchanged.
+
+- *While normal traffic is learned* the count has no red or green verdict colour and reads
+  "the limits being learned are not in use yet". In the real run below all 35 batches of the
+  first 15 seconds were anomalies by the model threshold, as §15 expects before limits exist.
+- *Right after learning* the 60 latest batches still include those judged before the new
+  limits existed. Six seconds after learning ended in that run the server's count was 46 of
+  60, although the traffic had not changed. Until newer batches have replaced them, the card
+  counts only the batches checked since learning ended (for a pair of devices with a learned
+  limit: only those judged against that limit) and reads "since learning ended". After that
+  it shows the server's count again.
+
+**Also changed.** The arrow of every drop-down list in the application now has a fixed size
+of 16 pixels; without one it grew with the height of the list. The card uses flat fills only,
+like the rest of the interface.
+
+**Checked on 2026-12-13.**
+
+- The card was rendered in a headless browser from prepared status answers: every state
+  named here in the dark theme (ready on both tabs, learning, monitoring, attack running, no
+  answer from the server, stopped, stopped with an error, options open on both tabs, no test
+  environment), the learning and monitoring states in the light theme, and three more at 820
+  and 390 pixels of width. No script error, and nothing wider than the page at those widths.
+  The prepared answers held made-up numbers, so none of those pictures is kept.
+- One real run in the test environment through the page's own buttons, on a spare port with
+  an empty database, the installed model, the real simulator and the loopback capture:
+  "Learning normal traffic" appeared 0.6 seconds after "Start test"; 15 seconds in, the card
+  showed "2:45 left" (and "2:40 left" four seconds later), 35 batches from 6 pairs of devices
+  and locked attack buttons; learning ended on the page 182 seconds after the start, with 5
+  pairs of devices learned and the attack buttons unlocked; 45 seconds later the card showed
+  0 of 60 anomalous batches; a port scan was named in the strip while it ran and the count
+  rose to 16 of 60, then 27 of 60; "Stop test" led to "Stopped" with the start button back.
+  The page reported no script error and no failed request. Pictures of this run:
+  `docs/frontend-audit/screenshots/after-monitoring-card-ready-desktop.png`,
+  `docs/frontend-audit/screenshots/after-monitoring-card-learning-desktop.png`,
+  `docs/frontend-audit/screenshots/after-monitoring-card-monitoring-desktop.png`,
+  `docs/frontend-audit/screenshots/after-monitoring-card-attack-desktop.png` and
+  `docs/frontend-audit/screenshots/after-monitoring-card-stopped-desktop.png`.
+- The count right after learning was added after that run. It was checked by giving the page
+  the 825 batches the run had recorded, as the server would have answered at 17 moments from
+  one minute before the end of learning to 94 seconds after it, and comparing the card with a
+  count made separately from the same records. They agreed every time: no verdict colour
+  while learning, no batch yet at half a second, 0 of 2 up to 0 of 37 "since learning ended"
+  during the first 15 seconds (the server's count fell from 58 to 23 of 60 meanwhile), and
+  the server's count from 20 seconds on (2 of 60 at that moment).
+
+**Not checked:** a real run made after the last change to the count; the redesigned card on a
+real network interface; the headlines "Monitoring with errors" and "Capture stopped while the
+devices still run", which share the look of "Stopped with an error"; and a browser other than
+Edge. The pictures listed in §15 and in `docs/live-feature-diagnosis.md` §9 were taken before
+this redesign and show the earlier layout of the card. With that earlier layout the project
+owner's own server log of 2026-12-13 shows a capture on "Wi-Fi" started from the page at
+09:52:41 and the 180-second learning period started 30 milliseconds later, which §16 had
+left unchecked.
+
+### 16.2 Nothing captured yet: one panel instead of empty charts (2026-12-13)
+
+The project owner pointed out that the chart area was a row of empty boxes. That is the state
+of a server that has not captured anything since it started: packets per device, the protocol
+mix, suspected attacks per device and the device cards are counted in memory while a capture
+runs (§12), so a restart clears them, while the batch results above them come from the
+database and stay. A capture that was stopped keeps its charts, as before
+(`specs/architecture.md` §19).
+
+In that state the page now shows one panel, "No capture to chart yet", in place of those four
+blocks, and "Attack types detected" takes the full width. The blocks return with the first
+start. A chart that has no data while a capture runs, or after it has stopped, keeps its box
+with the message in the middle of it. Only `frontend/monitoring.html`,
+`frontend/assets/js/monitoring.js` and `frontend/assets/css/styles.css` changed.
+
+**Checked on 2026-12-13** in a headless browser with prepared status answers: nothing captured
+(panel shown, the four blocks hidden), a stopped capture (charts drawn at full size after
+having been hidden), a running capture without packets, and back to nothing captured; no
+script error. The prepared answers held made-up numbers, so no picture is kept. **Not
+checked:** against the running server.
+
+The three figures of the card described in §16.1 were regrouped afterwards into "Network
+activity" and "Detection activity" by a separate change, which this section does not describe.

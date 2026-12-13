@@ -262,6 +262,8 @@ def monitoring_status():
     }))
     # Per-device and per-protocol counters of the current (or last) capture.
     status["traffic"] = monitor.traffic()
+    # Learning of the network's normal traffic and the limits learned from it.
+    status["baseline"] = monitor.baseline_status()
     simulator = _simulator()
     status["simulator"] = ({"enabled": True, **simulator.status()} if simulator is not None
                            else {"enabled": False})
@@ -305,6 +307,42 @@ def monitoring_stop():
     _, _, monitor = _parts()
     status = monitor.stop()
     audit_log.info("Live monitoring stopped by %r", session.get("username"))
+    return jsonify(status)
+
+
+@api_bp.post("/monitoring/baseline/learn")
+@login_required
+def monitoring_baseline_learn():
+    """Start learning the normal traffic of the running capture."""
+    _, _, monitor = _parts()
+    payload = request.get_json(silent=True) or {}
+    try:
+        status = monitor.learn_baseline(payload.get("seconds"))
+    except DetectionUnavailable as error:
+        return jsonify({"error": str(error)}), 503
+    except (ValueError, RuntimeError) as error:
+        return jsonify({"error": str(error)}), 400
+    audit_log.info("Learning of normal traffic started by %r for %s seconds",
+                   session.get("username"), status["learning"]["seconds"])
+    return jsonify(status), 202
+
+
+@api_bp.post("/monitoring/baseline/cancel")
+@login_required
+def monitoring_baseline_cancel():
+    _, _, monitor = _parts()
+    status = monitor.cancel_baseline()
+    audit_log.info("Learning of normal traffic cancelled by %r", session.get("username"))
+    return jsonify(status)
+
+
+@api_bp.post("/monitoring/baseline/forget")
+@login_required
+def monitoring_baseline_forget():
+    """Drop the learned limits; every batch is judged by the bundle threshold again."""
+    _, _, monitor = _parts()
+    status = monitor.forget_baseline()
+    audit_log.info("Learned limits of normal traffic forgotten by %r", session.get("username"))
     return jsonify(status)
 
 

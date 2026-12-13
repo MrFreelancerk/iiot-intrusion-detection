@@ -1,4 +1,11 @@
-"""Best-effort extraction of the 46 CICIoT2023 features from a packet window.
+"""Best-effort extraction of the 46 CICIoT2023 columns from a packet window.
+
+Which columns a model reads is decided by the feature schema saved with its
+bundle (`to_schema`). From run `final-03` the models read 25 of them
+(`FEATURES` in `training/config.py`): the columns listed at the end of this
+text as not reproducible are no longer model inputs. All 46 are still computed,
+so a bundle trained on every column (the runs up to `final-02`) keeps loading
+and the parity script can compare every column.
 
 IMPORTANT LIMITATION
 --------------------
@@ -29,8 +36,8 @@ model bundle and on the training scaler's statistics
 Still not reproducible from live packets: `IAT` (the training values encode the
 capture time of each attack scenario), `Header_Length`, the five `*_count`
 columns, `Number`, `Weight`, `Variance` and `Covariance`. They keep their
-documented formulas and remain out of distribution until the model is retrained
-without them.
+documented formulas. A bundle trained on all 46 columns reads them, so its live
+labels are not meaningful; a bundle from `final-03` onward does not read them.
 """
 
 import numpy as np

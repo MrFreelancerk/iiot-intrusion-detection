@@ -39,7 +39,7 @@ import pandas as pd
 
 from backend.detection.feature_extraction import extract_features
 from backend.detection.packet_capture import summarise_packet
-from training.config import FEATURES
+from training.config import DATASET_FEATURES
 
 # Reference CSV name -> live feature name. The released extractor calls the
 # mean TTL "Time_To_Live"; the training schema calls it "Duration".
@@ -114,7 +114,8 @@ def compare(reference, live_rows, tolerance=TOLERANCE):
         })
 
     compared = {COLUMN_MAP.get(column, column) for column in reference.columns}
-    for name in FEATURES:
+    # Every dataset column is compared, including those the models no longer read.
+    for name in DATASET_FEATURES:
         if name in compared or name not in live:
             continue
         values = live[name].to_numpy(dtype=np.float64)

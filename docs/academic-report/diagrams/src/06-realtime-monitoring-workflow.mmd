@@ -1,0 +1,16 @@
+flowchart TB
+  A["Operator presses Start capture or Start<br/>test"] --> B["POST /api/monitoring/start<br/>checks IIOT_CAPTURE_AUTHORIZED and the<br/>interface"]
+  B --> C{"Allowed?"}
+  C -- no --> X["403 or 400 with a message, no socket is<br/>opened"]
+  C -- yes --> D["Load the model bundle, reset the device<br/>counters, start the capture thread"]
+  D --> E["The page sends POST<br/>/api/monitoring/baseline/learn: learning<br/>period of 180 seconds"]
+  E --> F["Scapy AsyncSniffer on the chosen adapter<br/>filter: IP or ARP, without the dashboard's<br/>own port"]
+  F --> G["Packets grouped per pair of addresses into<br/>windows of 10 packets or 5 seconds"]
+  G --> H["Feature extraction and the 25 model<br/>columns in saved order"]
+  H --> I{"Limit learned<br/>for the pair?"}
+  I -- yes --> J["Threshold = learned limit"]
+  I -- no --> K["Threshold = bundle threshold 0.7122"]
+  J --> M["Two-stage prediction on the CPU"]
+  K --> M
+  M --> N["Detection stored with mode live and origin<br/>network or simulated"]
+  N --> P["The page requests /api/monitoring/status<br/>every 2 seconds and updates the card,<br/>charts, table and alerts"]

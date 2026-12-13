@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-FEATURES = (
+# The 46 numeric columns of the CICIoT2023 CSV files, in file order.
+DATASET_FEATURES = (
     "flow_duration", "Header_Length", "Protocol Type", "Duration", "Rate", "Srate",
     "Drate", "fin_flag_number", "syn_flag_number", "rst_flag_number", "psh_flag_number",
     "ack_flag_number", "ece_flag_number", "cwr_flag_number", "ack_count", "syn_count",
@@ -13,6 +14,47 @@ FEATURES = (
     "Min", "Max", "AVG", "Std", "Tot size", "IAT", "Number", "Magnitue", "Radius",
     "Covariance", "Variance", "Weight",
 )
+# Dataset columns the models do not use, each with the reason. The models must see live
+# traffic the way they saw the training rows, so a column is kept only if a window of
+# captured packets can reproduce it. With all 46 columns (the runs up to final-02) no live
+# window was ever recognised as normal. Measured on normal simulated traffic against the
+# training mean and standard deviation of each column, the mean squared z-score was 663
+# over the 46 columns and 1.6 over the kept ones; about 1 means "looks like the training
+# data" (docs/live-feature-diagnosis.md). Approved by the project owner on 2026-12-12
+# (specs/architecture.md section 18). Empty the dictionary to train on all 46 columns again.
+REMOVED_FEATURES = {
+    # In the real rows stored with the final-02 bundle its values sit in three bands that
+    # follow the class label (about 166 million, about 83 million, or a few milliseconds),
+    # so a model can read the label from it. Live traffic always has a small value.
+    "IAT": "follows the class label instead of the traffic",
+    # Computed inside the dataset generator over a whole flow or capture; a window of
+    # captured packets cannot reproduce them.
+    "flow_duration": "not reproducible from a packet window",
+    "Header_Length": "not reproducible from a packet window",
+    "ack_count": "not reproducible from a packet window",
+    "syn_count": "not reproducible from a packet window",
+    "fin_count": "not reproducible from a packet window",
+    "urg_count": "not reproducible from a packet window",
+    "rst_count": "not reproducible from a packet window",
+    "Number": "not reproducible from a packet window",
+    "Covariance": "not reproducible from a packet window",
+    "Variance": "not reproducible from a packet window",
+    "Weight": "not reproducible from a packet window",
+    # Copies or simple functions of a kept column, so they add no information.
+    "Srate": "repeats Rate",
+    "LLC": "repeats IPv",
+    "Magnitue": "function of AVG",
+    "Radius": "function of Std",
+    # Constant, or constant in practice, in the training data.
+    "Drate": "nearly constant in the training data",
+    "ece_flag_number": "nearly constant in the training data",
+    "cwr_flag_number": "nearly constant in the training data",
+    "Telnet": "constant in the training data",
+    "IRC": "constant in the training data",
+}
+# The model inputs, in dataset order: 25 columns. The audit requires and reads only these;
+# the other columns of a CSV file are recorded as extra columns and ignored.
+FEATURES = tuple(name for name in DATASET_FEATURES if name not in REMOVED_FEATURES)
 # The eight classes of the project. MITM and MALWARE are the project's names for the
 # CICIoT2023 groups published as "Spoofing" and "Mirai": MITM holds the ARP-spoofing
 # man-in-the-middle and DNS-spoofing captures, MALWARE the three Mirai botnet attacks.
@@ -183,13 +225,14 @@ DEVELOPMENT_EPOCHS = 3
 DATASET_SOURCE = "https://www.unb.ca/cic/datasets/iotdataset-2023.html"
 PAPER = "https://doi.org/10.3390/s23135941"
 
-# Definitions summarized from Table 4. CSV spellings are retained verbatim above.
-FEATURE_DEFINITIONS = (
+# Definitions summarized from Table 4, one per dataset column. CSV spellings are retained
+# verbatim above.
+DATASET_FEATURE_DEFINITIONS = (
     "Packet flow duration", "Header length", "Numeric protocol code", "IP time to live",
     "Flow packet rate", "Outbound packet rate", "Inbound packet rate",
     *("TCP " + flag + " flag value" for flag in ("FIN", "SYN", "RST", "PSH", "ACK", "ECE", "CWR")),
     *("Count of packets with TCP " + flag + " set" for flag in ("ACK", "SYN", "FIN", "URG", "RST")),
-    *("Indicator for " + protocol for protocol in FEATURES[19:33]),
+    *("Indicator for " + protocol for protocol in DATASET_FEATURES[19:33]),
     "Sum of flow packet lengths", "Minimum flow packet length", "Maximum flow packet length",
     "Mean flow packet length", "Standard deviation of flow packet lengths", "Packet length",
     "Elapsed time since previous packet", "Flow packet count",
@@ -199,8 +242,13 @@ FEATURE_DEFINITIONS = (
     "Product of incoming and outgoing packet counts",
 )
 
-if len(FEATURE_DEFINITIONS) != len(FEATURES):
-    raise ValueError("Every model feature must have exactly one definition.")
+if len(DATASET_FEATURE_DEFINITIONS) != len(DATASET_FEATURES):
+    raise ValueError("Every dataset column must have exactly one definition.")
+if not FEATURES or not set(REMOVED_FEATURES) <= set(DATASET_FEATURES):
+    raise ValueError("REMOVED_FEATURES must name dataset columns and leave at least one model feature.")
+# The definitions of the model features, in the same order as FEATURES.
+FEATURE_DEFINITIONS = tuple(definition for name, definition
+                            in zip(DATASET_FEATURES, DATASET_FEATURE_DEFINITIONS) if name in FEATURES)
 
 
 @dataclass(frozen=True)

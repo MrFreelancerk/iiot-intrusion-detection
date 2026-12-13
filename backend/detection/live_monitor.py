@@ -7,6 +7,10 @@ experimental because feature parity with the training CSVs is unverified.
 Captures on a loopback interface can only contain traffic generated on this
 computer (the device simulator), so they are recorded with the origin
 "simulated" and are never presented as a real network.
+
+A batch is judged against the model bundle's own threshold unless the operator
+has let the application learn the normal traffic of the monitored network
+(`local_baseline.py`). Then a conversation that was learned has its own limit.
 """
 
 import threading
@@ -14,7 +18,11 @@ from datetime import datetime, timezone
 
 from backend.detection.device_stats import DeviceStats
 from backend.detection.feature_extraction import extract_features, to_schema
+from backend.detection.local_baseline import LocalBaseline
 from backend.detection.packet_capture import PacketCapture
+
+# Stored with a detection so the pages can say which threshold judged it.
+LEARNED_LIMIT = "limit learned from this network's normal traffic"
 
 
 def list_interfaces():
@@ -60,6 +68,7 @@ class LiveMonitor:
         self.service = service
         self.settings = settings
         self.stats = DeviceStats()
+        self.baseline = LocalBaseline(getattr(settings, "baseline_path", None))
         self._thread = None
         self._capture = None
         self._stop = threading.Event()
@@ -84,8 +93,39 @@ class LiveMonitor:
             return dict(self._status)
 
     def traffic(self):
-        """Per-device and per-protocol counters of the current (or last) capture."""
+        """Per-device and per-protocol counters of the current (or last) capture.
+
+        After a capture has ended the time series stay on its last five minutes.
+        """
         return self.stats.snapshot()
+
+    # ------------------------------------------------- learned normal traffic
+    def _model_identity(self):
+        """The installed model, or None while no bundle can be loaded."""
+        try:
+            return self.service.model_identity()
+        except Exception:  # an unavailable model is reported by the model status, not here
+            return None
+
+    def baseline_status(self):
+        return self.baseline.status(self._model_identity())
+
+    def learn_baseline(self, seconds=None):
+        """Start learning the normal traffic of the running capture."""
+        with self._lock:
+            if not self._status["running"]:
+                raise RuntimeError("Start a capture first: normal traffic is learned from captured batches.")
+            origin, interface = self._origin, self._status["interface"]
+        self.baseline.start(seconds, self.service.model_identity(), origin=origin, interface=interface)
+        return self.baseline_status()
+
+    def cancel_baseline(self):
+        self.baseline.cancel()
+        return self.baseline_status()
+
+    def forget_baseline(self):
+        self.baseline.forget()
+        return self.baseline_status()
 
     def start(self, interface=None, operator_id=None):
         if not self.settings.capture_authorized:
@@ -138,6 +178,9 @@ class LiveMonitor:
         thread = self._thread
         if thread is not None:
             thread.join(timeout=5)
+            # The capture thread marks the end itself; this covers a thread that
+            # did not finish within the timeout. The first of the two times is kept.
+            self.stats.end()
         self._thread = None
         self._capture = None
         with self._lock:
@@ -169,6 +212,8 @@ class LiveMonitor:
                         self._status["last_error"] = f"{type(failure).__name__}: {failure}"
                     break
                 capture.flush_expired()
+                # A learning period ends on time even when the network has fallen silent.
+                self.baseline.tick()
                 with self._lock:
                     self._status["packets_captured"] = capture.packets_captured
                     self._status["windows_processed"] = capture.windows_emitted
@@ -184,6 +229,13 @@ class LiveMonitor:
                 except Exception:  # the sniffer may already be stopped
                     pass
             self._capture = None
+            # Freeze the traffic charts at this moment, however the capture ended. A thread
+            # that outlived its stop request must not freeze the capture started after it.
+            if self._thread in (None, threading.current_thread()):
+                self.stats.end()
+                # Half a learning period is not a baseline: nothing is kept from it.
+                self.baseline.cancel("Learning was cancelled because the capture stopped. "
+                                     "The earlier limits, if any, still apply.")
             with self._lock:
                 self._status["running"] = False
 
@@ -198,10 +250,19 @@ class LiveMonitor:
                 "destination_ip": destination_ip,
                 "protocol": packets[0]["protocol"],
             }
+            # A conversation whose normal traffic was learned is judged against its own
+            # limit; every other one against the bundle threshold.
+            identity = self.service.model_identity()
+            limit = self.baseline.limit(source_ip, destination_ip, identity)
             summary = self.service.predict_records([record], user_id=self._operator_id,
-                                                   mode="live", origin=self._origin)
+                                                   mode="live", origin=self._origin,
+                                                   thresholds=None if limit is None else [limit],
+                                                   annotations=None if limit is None
+                                                   else {"threshold_source": LEARNED_LIMIT})
             for result in summary["detections"]:
                 self.stats.record_result(source_ip, destination_ip, result)
+                self.baseline.observe(source_ip, destination_ip,
+                                      result["reconstruction_error"], identity)
             with self._lock:
                 self._status["last_window_at"] = datetime.now(timezone.utc).isoformat(
                     timespec="seconds")

@@ -118,8 +118,20 @@ specs/        Approved requirements, architecture and model specification
 | Live capture | implemented and authorization-gated; parity measured on one official PCAP (26/39 released columns match; 12 differ), live interface still unverified |
 | Evaluation page | reads the real `results/` outputs |
 
-Feature contract: **46** CICIoT2023 numerical features, confirmed by the project owner on
-2026-12-08. The pipeline uses the original dataset columns without inventing additional features.
+Feature contract: the CICIoT2023 files hold **46** numerical columns (confirmed by the project
+owner on 2026-12-08), and no feature is invented. The models of run `final-02` read all 46.
+From run `final-03`, installed on 2026-12-13, the models read the **25** columns a window of
+captured packets can reproduce (approved on 2026-12-12; `specs/architecture.md` §18), because
+with all 46 no live window was ever recognised as normal. With `final-03` normal simulated
+traffic is five times above the detection threshold instead of 336 times, but still not
+recognised as normal (`docs/live-feature-diagnosis.md` §7).
+Since 2026-12-13 live monitoring therefore learns the normal traffic of the monitored network:
+for the first three minutes of a capture it records how each pair of devices scores, and
+afterwards it judges each pair against its own limit (`specs/architecture.md` §20). In one run
+with the simulated devices 590 of 594 normal batches were then shown as normal and all 513
+batches of the simulated attacker were flagged (`docs/live-feature-diagnosis.md` §9). An attack
+that runs during those three minutes is learned as normal, and this was not tested on IIoT
+hardware.
 The first paired PCAP/CSV comparison is recorded in `docs/live-monitoring.md` §4a: 26 of the
 39 released columns match, and `IAT`, `Header_Length`, the flag columns, `LLC` and others still
 differ. Live capture remains experimental until those differences are resolved against the

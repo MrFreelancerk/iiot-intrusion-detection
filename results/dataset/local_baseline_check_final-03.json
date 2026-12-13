@@ -1,0 +1,359 @@
+{
+  "run_id": "final-03",
+  "measured_utc": "2026-12-13T03:09:01Z",
+  "source": "second copy of the loopback device simulator on 127.0.20.x; windows grouped as the application groups them; labels are the simulator's own description of what it sent",
+  "bundle_threshold": 0.7122351929613637,
+  "rule": "limit of a conversation = max(bundle threshold, 1.5 x 99th percentile of its normal scores in the learning capture); a conversation without a learned limit keeps the bundle threshold",
+  "learning_capture": {
+    "file": "final-03-check-A.json",
+    "normal_windows": {
+      "camera": 79,
+      "panel": 36,
+      "plc": 78,
+      "sensor": 39
+    },
+    "median_score": {
+      "camera": 2.0168500911882123,
+      "panel": 1170.1188691501725,
+      "plc": 7.043181344397767,
+      "sensor": 3.534945510109697
+    },
+    "highest_score": {
+      "camera": 2.790212556804181,
+      "panel": 1171.2178526052207,
+      "plc": 13.396569716527017,
+      "sensor": 3.5783446481790717
+    },
+    "limit": {
+      "camera": 4.065741974219465,
+      "panel": 1756.8202959644395,
+      "plc": 12.838237834372684,
+      "sensor": 5.366419200819092
+    }
+  },
+  "test_captures": [
+    {
+      "file": "final-03-check-B.json",
+      "attacking_device": "attacker",
+      "bundle_threshold_only": {
+        "normal_windows": 228,
+        "normal_called_normal": 0.0,
+        "normal_called_normal_by_device": {
+          "camera": 0.0,
+          "panel": 0.0,
+          "plc": 0.0,
+          "sensor": 0.0
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 129,
+            "flagged": 1.0,
+            "median_score": 1867.0595368807726,
+            "named_as": {
+              "DDOS": 127,
+              "DOS": 2
+            }
+          },
+          "port_scan": {
+            "windows": 64,
+            "flagged": 1.0,
+            "median_score": 1010.2849948172269,
+            "named_as": {
+              "DOS": 63,
+              "DDOS": 1
+            }
+          },
+          "udp_flood": {
+            "windows": 156,
+            "flagged": 1.0,
+            "median_score": 16.187394464134968,
+            "named_as": {
+              "MALWARE": 154,
+              "DDOS": 1,
+              "DOS": 1
+            }
+          }
+        }
+      },
+      "learned_limits": {
+        "normal_windows": 228,
+        "normal_called_normal": 0.9956140350877193,
+        "normal_called_normal_by_device": {
+          "camera": 1.0,
+          "panel": 1.0,
+          "plc": 0.9868421052631579,
+          "sensor": 1.0
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 129,
+            "flagged": 1.0,
+            "median_score": 1867.0595368807726,
+            "named_as": {
+              "DDOS": 127,
+              "DOS": 2
+            }
+          },
+          "port_scan": {
+            "windows": 64,
+            "flagged": 1.0,
+            "median_score": 1010.2849948172269,
+            "named_as": {
+              "DOS": 63,
+              "DDOS": 1
+            }
+          },
+          "udp_flood": {
+            "windows": 156,
+            "flagged": 1.0,
+            "median_score": 16.187394464134968,
+            "named_as": {
+              "MALWARE": 154,
+              "DDOS": 1,
+              "DOS": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": "final-03-check-C.json",
+      "attacking_device": "camera",
+      "bundle_threshold_only": {
+        "normal_windows": 168,
+        "normal_called_normal": 0.0,
+        "normal_called_normal_by_device": {
+          "camera": 0.0,
+          "panel": 0.0,
+          "plc": 0.0,
+          "sensor": 0.0
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 284,
+            "flagged": 1.0,
+            "median_score": 1859.322400011789,
+            "named_as": {
+              "DDOS": 283,
+              "DOS": 1
+            }
+          },
+          "port_scan": {
+            "windows": 73,
+            "flagged": 1.0,
+            "median_score": 1125.6243998184325,
+            "named_as": {
+              "DOS": 66,
+              "DDOS": 7
+            }
+          },
+          "udp_flood": {
+            "windows": 199,
+            "flagged": 1.0,
+            "median_score": 16.051445878440344,
+            "named_as": {
+              "MALWARE": 199
+            }
+          }
+        }
+      },
+      "learned_limits": {
+        "normal_windows": 168,
+        "normal_called_normal": 0.9880952380952381,
+        "normal_called_normal_by_device": {
+          "camera": 0.9772727272727273,
+          "panel": 1.0,
+          "plc": 0.9841269841269842,
+          "sensor": 1.0
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 284,
+            "flagged": 1.0,
+            "median_score": 1859.322400011789,
+            "named_as": {
+              "DDOS": 283,
+              "DOS": 1
+            }
+          },
+          "port_scan": {
+            "windows": 73,
+            "flagged": 1.0,
+            "median_score": 1125.6243998184325,
+            "named_as": {
+              "DOS": 66,
+              "DDOS": 7
+            }
+          },
+          "udp_flood": {
+            "windows": 199,
+            "flagged": 0.8492462311557789,
+            "median_score": 16.051445878440344,
+            "named_as": {
+              "MALWARE": 169
+            }
+          }
+        }
+      }
+    },
+    {
+      "file": "final-03-check-D.json",
+      "attacking_device": "panel",
+      "bundle_threshold_only": {
+        "normal_windows": 175,
+        "normal_called_normal": 0.0,
+        "normal_called_normal_by_device": {
+          "camera": 0.0,
+          "panel": 0.0,
+          "plc": 0.0,
+          "sensor": 0.0
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 46,
+            "flagged": 1.0,
+            "median_score": 1862.2295232674305,
+            "named_as": {
+              "DDOS": 45,
+              "DOS": 1
+            }
+          },
+          "port_scan": {
+            "windows": 73,
+            "flagged": 1.0,
+            "median_score": 1010.4170060252417,
+            "named_as": {
+              "DOS": 63,
+              "DDOS": 10
+            }
+          },
+          "udp_flood": {
+            "windows": 170,
+            "flagged": 1.0,
+            "median_score": 16.183296021535295,
+            "named_as": {
+              "MALWARE": 163,
+              "DOS": 3,
+              "DDOS": 3,
+              "MITM": 1
+            }
+          }
+        }
+      },
+      "learned_limits": {
+        "normal_windows": 175,
+        "normal_called_normal": 0.9828571428571429,
+        "normal_called_normal_by_device": {
+          "camera": 1.0,
+          "panel": 0.9444444444444444,
+          "plc": 0.9836065573770492,
+          "sensor": 0.967741935483871
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 46,
+            "flagged": 0.7391304347826086,
+            "median_score": 1862.2295232674305,
+            "named_as": {
+              "DDOS": 34
+            }
+          },
+          "port_scan": {
+            "windows": 73,
+            "flagged": 0.0821917808219178,
+            "median_score": 1010.4170060252417,
+            "named_as": {
+              "DDOS": 6
+            }
+          },
+          "udp_flood": {
+            "windows": 170,
+            "flagged": 0.0,
+            "median_score": 16.183296021535295,
+            "named_as": {}
+          }
+        }
+      }
+    },
+    {
+      "file": "final-03-check-E.json",
+      "attacking_device": "plc",
+      "bundle_threshold_only": {
+        "normal_windows": 171,
+        "normal_called_normal": 0.0,
+        "normal_called_normal_by_device": {
+          "camera": 0.0,
+          "panel": 0.0,
+          "plc": 0.0,
+          "sensor": 0.0
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 287,
+            "flagged": 1.0,
+            "median_score": 1858.1650990433075,
+            "named_as": {
+              "DDOS": 287
+            }
+          },
+          "port_scan": {
+            "windows": 74,
+            "flagged": 1.0,
+            "median_score": 1010.3099308437352,
+            "named_as": {
+              "DOS": 53,
+              "DDOS": 21
+            }
+          },
+          "udp_flood": {
+            "windows": 194,
+            "flagged": 1.0,
+            "median_score": 16.185272031373408,
+            "named_as": {
+              "MALWARE": 189,
+              "DDOS": 5
+            }
+          }
+        }
+      },
+      "learned_limits": {
+        "normal_windows": 171,
+        "normal_called_normal": 0.9941520467836258,
+        "normal_called_normal_by_device": {
+          "camera": 1.0,
+          "panel": 1.0,
+          "plc": 1.0,
+          "sensor": 0.96875
+        },
+        "attack_windows_flagged": {
+          "connection_flood": {
+            "windows": 287,
+            "flagged": 1.0,
+            "median_score": 1858.1650990433075,
+            "named_as": {
+              "DDOS": 287
+            }
+          },
+          "port_scan": {
+            "windows": 74,
+            "flagged": 1.0,
+            "median_score": 1010.3099308437352,
+            "named_as": {
+              "DOS": 53,
+              "DDOS": 21
+            }
+          },
+          "udp_flood": {
+            "windows": 194,
+            "flagged": 1.0,
+            "median_score": 16.185272031373408,
+            "named_as": {
+              "MALWARE": 189,
+              "DDOS": 5
+            }
+          }
+        }
+      }
+    }
+  ]
+}

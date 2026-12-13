@@ -64,13 +64,15 @@ backend/
   routes/api.py      JSON API for dashboard, upload, history, monitoring, evaluation
   database/db.py     SQLite schema and every query (users, batches, detections)
   detection/         predictor.py, preprocessing.py, service.py, feature_extraction.py,
-                     packet_capture.py, live_monitor.py
+                     packet_capture.py, live_monitor.py, local_baseline.py (limits learned
+                     from the monitored network's normal traffic)
   models/            Installed model bundle (nine files); empty until installed
   requirements.txt   Pinned backend stack
 simulator/           Loopback-only simulated IIoT devices and attack buttons (test environment,
                      off unless IIOT_SIMULATOR_ENABLED=true; see simulator/README.md)
 training/
-  config.py          46 FEATURES, 8 CLASSES, LABEL_GROUPS, hyperparameters, threshold policy
+  config.py          46 DATASET_FEATURES, 25 model FEATURES (21 REMOVED_FEATURES with reasons),
+                     8 CLASSES, LABEL_GROUPS, hyperparameters, threshold policy
   utils.py           audit / prepare / train / evaluate / export + local CPU verify CLI
   notebooks/         CICIoT2023_Colab_Training.ipynb (the only notebook; runs every stage)
 results/             Real metrics, graphs, dataset reports (empty until a run is imported)
@@ -80,7 +82,7 @@ docs/, specs/        Documentation and approved specifications
 
 ## 4. Data contract
 
-**46 features**, in this exact order (from `training/config.py`):
+**46 dataset columns**, in this exact order (`DATASET_FEATURES` in `training/config.py`):
 
 ```text
 flow_duration, Header_Length, Protocol Type, Duration, Rate, Srate, Drate,
@@ -93,15 +95,32 @@ Variance, Weight
 
 Note the dataset's own misspelling **`Magnitue`** — never "fix" it.
 
+**25 model features** (`FEATURES`), approved by the project owner on 2026-12-12
+(`specs/architecture.md` §18): the columns a window of captured packets can reproduce.
+
+```text
+Protocol Type, Duration, Rate,
+fin_flag_number, syn_flag_number, rst_flag_number, psh_flag_number, ack_flag_number,
+HTTP, HTTPS, DNS, SMTP, SSH, TCP, UDP, DHCP, ARP, ICMP, IPv,
+Tot sum, Min, Max, AVG, Std, Tot size
+```
+
+The other 21 are in `REMOVED_FEATURES` with the reason for each: `IAT` follows the class label,
+eleven are generator internals that live packets cannot reproduce, four repeat a kept column and
+five are constant. The training code reads the 25 from run `final-03` on. **The installed bundle
+is `final-03` since 2026-12-13**; `final-02`, which reads all 46, is kept in
+`ciciot2023_artifacts_final-02/` and can be put back with `python -m backend.artifacts`. The
+application takes the names from whichever bundle is installed.
+
 **8 classes:** `BENIGN, RECON, DOS, DDOS, MITM, MALWARE, WEB, BRUTEFORCE`. MITM and MALWARE are
 the client's names for the dataset groups "Spoofing" and "Mirai" (same labels; the installed
 `final-02` bundle still stores SPOOFING and MIRAI and is translated when it is loaded).
 `LABEL_GROUPS` maps every raw CICIoT2023 label spelling to one of these; the audit fails on an
 unmapped label instead of dropping it.
 
-The project owner confirmed the **46-feature** contract on 2026-12-08. Do not add or fabricate
-features to reach 71; the clients confirmed on 2026-12-11 that "71" in their document was a
-mistake.
+The project owner confirmed the **46-column** dataset contract on 2026-12-08. Do not add or
+fabricate features to reach 71; the clients confirmed on 2026-12-11 that "71" in their document
+was a mistake. Do not change the 25 model features without the project owner's approval.
 
 Preprocessing: deduplicate exact feature vectors (conflicting labels discarded), capture-session-
 isolated 70/15/15 split with seed 42, `StandardScaler` fitted on **training rows only**, persisted
@@ -120,7 +139,7 @@ manifest.json        checksums + versions
 autoencoder.keras    reconstruction model
 ann.keras            8-class classifier
 scaler.joblib        fitted StandardScaler
-feature_schema.json  the 46 names in training order
+feature_schema.json  the feature names in training order (46 up to final-02, 25 from final-03)
 class_mapping.json   index -> class name
 threshold.json       frozen stage-1 threshold, decision rule + the recorded candidates
 model_metadata.json  run settings, package versions, provenance
@@ -198,8 +217,9 @@ Without both, `/api/monitoring/start` returns `403` and no socket opens. Capture
 `CAP_NET_RAW` and an explicitly authorized network.
 
 Pipeline: Scapy `AsyncSniffer` → non-overlapping window of 10 packets or 5 s →
-`extract_features` (46 values) → `to_schema` (exact saved order; a missing name is a hard error,
-never zero-filled) → the same predictor used for CSV upload → `detections` table.
+`extract_features` (all 46 dataset columns) → `to_schema` (the names of the installed bundle in
+their saved order; a missing name is a hard error, never zero-filled) → the same predictor used
+for CSV upload → `detections` table.
 
 **Feature parity is measured on one official capture, but incomplete.** The Tier 0 experiment
 (`docs/live-monitoring.md` §4a) replayed the official `Recon-PingSweep` PCAP through this
@@ -211,6 +231,16 @@ The training CSVs use the paper's 46-column schema, whose generator is not distr
 eight training-only columns therefore cannot be validated against the released extractor, and
 `IAT` (training mean 8.3e7) is still unresolved. Do not claim live accuracy, improve the model,
 or tune thresholds around live capture until parity with the training generator passes.
+
+**Learned limits (2026-12-13).** A live batch is judged against the bundle threshold unless its
+conversation (the two addresses) has a limit learned from the monitored network's own normal
+traffic: `max(bundle threshold, 1.5 × 99th percentile of its errors)` over a learning period of
+180 seconds, at least five batches (`backend/detection/local_baseline.py`,
+`POST /api/monitoring/baseline/learn|cancel|forget`, `baseline` in the monitoring status,
+`backend/database/live_baseline.json`, which is ignored by Git). The limits belong to one model
+bundle and are unused after another is installed. Only live monitoring uses them; CSV uploads,
+the evaluation and every reported metric use the bundle threshold. Read
+`specs/architecture.md` §20 and `docs/live-feature-diagnosis.md` §9 before changing it.
 
 ## 8. Honest status (as of this file)
 
@@ -225,7 +255,7 @@ or tune thresholds around live capture until parity with the training generator 
 | Model-dev logic tests | Pass (thresholds, gating, validation, inference contract) |
 | Frontend | Implemented; all nine pages rendered in headless Chrome at 1440x1000 with no console errors; phone/tablet widths not checked |
 | CSV upload prediction | Verified with the real bundle (300-row CICIoT2023 sample) |
-| Live capture | Implemented and authorization-gated; parity measured on one official PCAP (26/39 released columns match; `IAT`, `Header_Length`, flags, `LLC` differ). Never run on a real interface, so live inference remains unverified |
+| Live capture | Implemented and authorization-gated; parity measured on one official PCAP (26/39 released columns match; `IAT`, `Header_Length`, flags, `LLC` differ). Run on simulated loopback devices and, by the project owner on 2026-12-13, for four minutes on a Wi-Fi adapter; never on IIoT hardware. Normal traffic is shown as normal only after its limits have been learned (§7), and live accuracy is not measured |
 | Evaluation API | Verified with the real `results/` (`missing: []`, 16 graphs); the page itself was not opened in a browser |
 
 A `dev-fast-01` practice run existed once (3 epochs → ANN test accuracy ≈ 0.62, degenerate
@@ -334,18 +364,46 @@ Development runs contain no reportable metrics and the importer refuses them.
    - Unknown-attack test (notebook section 11b): both stages are prepared without one attack
      category and that category's test rows are followed through them.
 
-   **No `final-03` model exists yet and nothing above has been measured on CICIoT2023**; the
-   installed bundle is still `final-02`. Notebook sections 10b and 11b print the results. The
-   application already reads the new bundle fields (`feature_schema.json` → `transform`,
+   **`final-03` was trained on Kaggle on 2026-12-12 and installed on 2026-12-13.** Held-out
+   results, development-grade because the split is row-level: two-stage accuracy 0.857 and
+   macro-F1 0.621 (0.981 and 0.700 for `final-02`), 6.7% of benign rows reported as attacks,
+   1.75% of attacks not reported. The fall is mostly DoS against DDoS (F1 0.674 and 0.909),
+   which `final-02` separated through `IAT`. On the 25 columns 30% of the dataset rows are
+   duplicates and 126,912 rows (1.6%) were excluded as label conflicts. The
+   application reads the new bundle fields (`feature_schema.json` → `transform`,
    `threshold.json` → `feature_error_scale`, `model_metadata.json` →
    `model_training_config.ann.decision`) and treats their absence as the `final-02` behaviour.
-   Decide open item 7 below (the feature contract) **before** this run, because it changes
-   which columns the models are trained on.
+   Item 7 below (the feature contract) was decided on 2026-12-12: the run trains on 25 columns.
    `tests/test_notebook_sync.py` fails if the notebook's inline code drifts from `training/` or
    `backend/detection/`.
-7. **Decide the feature contract after the live-feature diagnosis (2026-12-11).**
+7. **Feature contract: trained and installed; live acceptance NOT passed (2026-12-13).**
    `docs/live-feature-diagnosis.md` shows that the training data's `IAT` column follows the
-   class and that the model uses it, and that ten more columns cannot be reproduced from live
-   packets. Proposal awaiting the project owner: retrain on 25 of the 46 columns. Until then,
-   live labels for normal traffic are not meaningful and the reported accuracy partly reflects
-   `IAT`. Do not change `training/` for this without approval.
+   class and that the model uses it, and that eleven more columns cannot be reproduced from live
+   packets. The project owner approved training on 25 of the 46 columns
+   (`specs/architecture.md` §18, `specs/model-development.md` §20); `training/config.py`, the
+   notebook, the diagnosis script and the tests were changed for it. With `final-03` installed,
+   **0 of 108 normal simulated windows were called normal** (median error 3.56 against a
+   threshold of 0.712; it was 336 times the threshold for `final-02`, now 5 times). Measured
+   causes and the open decisions are in `docs/live-feature-diagnosis.md` §7: the live flag
+   columns use an "any packet" rule the training rows do not support, loopback frames are 10
+   bytes shorter than Ethernet frames, the normalized score is strict, and the simulator is not
+   the dataset's benign traffic. The simulated attacks were scored the same day (§8): they score
+   far above the normal traffic of three of the four devices, but the operator panel's normal
+   traffic scores like an attack, so no single threshold works. A limit per device learned from
+   a recording of its own normal traffic called 98% to 100% of later normal windows normal and
+   flagged the attacks of three of the four attacking devices.
+   **Built into the application on 2026-12-13** after the project owner reported that the page
+   still did not show the regular traffic (`specs/architecture.md` §20; the owner's
+   confirmation of the design is still open). In one acceptance run of the application with
+   the simulated devices, 590 of 594 normal-traffic batches were called normal after 180
+   seconds of learning and all 513 batches from the attacker's address were flagged; in the
+   owner's own Wi-Fi capture 307 of 313 batches were called normal in the minute after learning
+   (`docs/live-feature-diagnosis.md` §9). **What may be said:** the page shows the monitored
+   network's usual traffic as normal once it has learned it, and flags traffic that differs
+   from it. **What may not be said:** that the model recognises normal traffic by itself, that
+   live accuracy is known, or that this was tested on IIoT hardware. Known blind spots: an
+   attack that runs while normal traffic is learned, and a conversation whose normal traffic
+   already scores like an attack (the simulated operator panel). Open: on the project computer
+   the capture falls far behind after a simulated UDP or connection flood (a connection flood
+   was not analysed at all in the second run, and "Stop test" took 21 s); the cause has not
+   been investigated. The port scan is shown while it runs.

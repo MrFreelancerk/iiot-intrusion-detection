@@ -1,0 +1,12 @@
+flowchart TB
+  D["Detection stored with traffic status<br/>ANOMALY"] --> P["The open page polls the server<br/>dashboard: /api/dashboard,<br/>monitoring: /api/monitoring/status"]
+  P --> F{"First poll?"}
+  F -- yes --> B0["Remember the newest record id, no<br/>alert"]
+  F -- no --> N{"New anomalies?"}
+  N -- no --> IDLE["Nothing shown"]
+  N -- "yes: anomalous<br/>records with an id<br/>above the last one<br/>seen" --> SUM["Summary built in the browser: number<br/>of anomalies, categories, number of<br/>suspected attacks"]
+  SUM --> BAN["Red alert banner on the page with a<br/>Dismiss button"]
+  SUM --> TOAST["Short toast message"]
+  SUM --> BELL["Entry in the notification list of<br/>the bell: last 20 kept in the<br/>browser's localStorage, unread<br/>counter raised"]
+  BELL --> READ["Operator opens the bell and marks<br/>all read"]
+  BAN --> INV["Operator opens Detection and<br/>History, filters by status or<br/>category and selects the record to<br/>see error, threshold, probabilities<br/>and addresses"]

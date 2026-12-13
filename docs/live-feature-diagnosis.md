@@ -30,6 +30,20 @@ MIRAI is now named MITM and MALWARE. Every median error in §4 is far above 0.11
 finding stands: normal simulated traffic is still called anomalous. The feature findings (§2,
 §3) and the proposal (§5) do not depend on the decision rule.
 
+*Note added on 2026-12-12.* The project owner approved the proposal of §5
+(`specs/architecture.md` §18). `training/config.py` and the notebook now train on the 25 columns,
+and the script works with a bundle of either width: for a bundle without `IAT` it skips the
+`IAT` experiments of §3 and prints, for each kind of simulated traffic, the share of windows
+called normal. Sections 1 to 6 describe `final-02`; the first measurement of the model trained
+on the 25 columns is in §7 (not passed). One number was added from the stored measurement without
+a new capture: over the 25 kept columns the mean z² of normal simulated traffic is 1.6, against
+663 over all 46 (largest remaining contributors: `Duration` 13.9, `psh_flag_number` 8.0,
+`ack_flag_number` 4.6, all measured against statistics of a training set that is 97% attacks).
+
+*Note added on 2026-12-13.* `final-03` alone does not call live traffic normal (§7). Limits
+learned from the monitored network's own normal traffic do (§8), and the application now learns
+them (§9).
+
 ## 1. Method
 
 - **Live data.** The loopback device simulator (`simulator/`) for 30 s of normal traffic, then
@@ -176,7 +190,9 @@ Median reconstruction error and labels, 540 simulated windows:
 ## 5. Proposal: retrain on the features that can be reproduced live
 
 A decision for the project owner. It changes the confirmed 46-feature contract
-(`specs/architecture.md` §9), so nothing has been changed in `training/`.
+(`specs/architecture.md` §9), so nothing was changed in `training/` when this was written.
+**Approved on 2026-12-12 and implemented in `training/config.py` (`REMOVED_FEATURES`) and the
+notebook; the training run is pending.**
 
 **Keep 25 of the 46 columns** (no new or invented features):
 
@@ -224,3 +240,298 @@ without meaningful labels.
 - The `IAT` pattern on the full 7.8 million rows (§3, Kaggle cell).
 - Real IIoT devices. Simulated loopback traffic has no Ethernet header and Windows TTLs.
 - Any accuracy figure for the proposed 25-feature model.
+
+## 7. Run `final-03`: first acceptance measurement (2026-12-13)
+
+**Result: not passed.** The models trained on the 25 columns call none of the normal simulated
+windows normal. They are far closer than `final-02` was, and the remaining causes are measured
+below. The simulated attacks have not been measured yet.
+
+**What was installed.** `ciciot2023_artifacts_final-03 (2).zip`, exported on Kaggle on
+2026-12-12: 25 features, no `IAT`, two-stage rule, autoencoder `bottleneck-8` with the
+normalized anomaly score, threshold 0.7122 (highest balanced accuracy on validation rows).
+`python -m training.utils` reproduced its 31 stored rows on the project computer. The `final-02`
+bundle and its results are kept in `ciciot2023_artifacts_final-02/` and can be put back with
+`python -m backend.artifacts --bundle ciciot2023_artifacts_final-02`.
+
+**Method.** The application's own simulated devices were already running, so the script could
+not start a second set. Their traffic was captured on the loopback adapter for 45 seconds
+without starting any attack: 1,291 packets, 127 windows, of which 108 were full 10-packet
+windows between simulated devices, all from the four normal devices. They were scored with
+`python -m training.live_feature_diagnosis --windows ...`; the output is
+`results/dataset/live_feature_diagnosis_final-03_normal_only.json`. This is the "normal" part of
+the acceptance check of §5 only.
+
+| Device | Windows | Median error | Times the threshold | Called normal |
+|---|---|---|---|---|
+| camera (UDP) | 39 | 2.06 | 2.9 | 0 |
+| temperature-sensor (TCP) | 18 | 3.43 | 4.8 | 0 |
+| plc-controller (TCP) | 35 | 7.10 | 10 | 0 |
+| operator-panel (HTTP) | 16 | 1,170 | 1,640 | 0 |
+| all | 108 | 3.56 | 5.0 | **0 (0.0%)** |
+
+For comparison, the median error of normal windows was 39.8 against a threshold of 0.1184 for
+`final-02`, 336 times the threshold. The ANN named the 108 windows DDOS (69) and MALWARE (39).
+
+**Where the windows sit.** In the units the models receive (after the feature transform), the
+mean z² of these windows over the 25 features is 2.1, so as a whole they are inside the training
+distribution. The largest single distances are `Duration` (z 4.3; Windows sends TTL 128),
+`psh_flag_number` (3.6) and `ack_flag_number` (2.7). The bundle records the anomaly score of
+the dataset's own benign validation rows: 17.6% of them are above the threshold, the 95th
+percentile is 2.06 and the 97.5th is 3.83. Normal simulated traffic therefore scores like the
+most unusual 3% of the dataset's benign traffic. An earlier version of the script compared
+untransformed live values with the transformed training statistics and printed a meaningless
+distance for this bundle; that is corrected and tested.
+
+**Measured causes.**
+
+1. *Flag columns.* The live extractor sets a flag column to 1 when any packet of the window has
+   the flag. Under that rule `psh_flag_number` is 1 in 64% of the normal windows and
+   `fin_flag_number` and `syn_flag_number` in 15%. In the 31 real rows stored with the bundle,
+   `psh_flag_number` is 0 in every row, including the five TCP rows of benign, brute-force, MITM
+   and web traffic that carry data, and `fin_flag_number` is 0 in every row. The training data
+   therefore does not use the "any packet" rule. The operator panel opens a new HTTP connection
+   for every request, so almost every one of its windows holds a SYN and a FIN; those two
+   columns alone give it an error above 900.
+2. *Frame length on loopback.* A loopback frame has a 4-byte header where Ethernet has 14, so
+   the smallest TCP packet is 44 bytes here and 54 in the dataset. `Min` is the largest
+   contributor for the sensor and the PLC.
+3. *The score is strict by design.* The normalized score divides each feature's squared error
+   by its typical error on benign training rows, with a floor of 0.001. A feature the
+   autoencoder rebuilds almost exactly, such as a flag that is nearly always 0 in benign rows,
+   then counts up to a thousand times more. This is what separates the attack categories
+   best on the dataset, and it is also why a small mismatch costs so much live.
+4. *The simulator is not the dataset's benign traffic.* The two real benign rows are HTTPS with
+   mean packet sizes of 373 and 757 bytes and about 60 packets per second; the simulated
+   devices send packets of about 89 bytes at about 10 per second on other ports.
+
+**Diagnostic only: two other readings of the columns.** The saved windows were rescored with
+the flag column taken from the majority of the window's packets (or from its last packet) and
+with 10 bytes added to every frame length. Nothing was changed in the application.
+
+| Flag rule | Frame length | Called normal | Median error | camera | sensor | PLC | panel |
+|---|---|---|---|---|---|---|---|
+| any packet (current) | as captured (current) | 0.0% | 3.56 | 2.06 | 3.43 | 7.10 | 1,170 |
+| any packet | +10 bytes | 0.0% | 2.78 | 2.10 | 2.32 | 4.51 | 1,174 |
+| last packet | as captured | 0.0% | 1.60 | 2.06 | 1.28 | 1.60 | 3.55 |
+| majority | as captured | 0.0% | 1.60 | 2.06 | 1.28 | 1.60 | 1.11 |
+| majority | +10 bytes | 17.6% | 1.02 | 2.10 | 0.65 | 1.02 | 0.71 |
+
+Both readings together bring three of the four devices to within 1.5 times the threshold and
+make every sensor window normal, but the camera stays at 2.9 times and most windows are still
+anomalous. Changing the extractor is therefore worth doing and is not enough on its own.
+
+**Limits.** 45 seconds of one capture; normal traffic only; simulated loopback traffic on
+Windows. No attack window was scored with `final-03`, so it is not yet known whether attacks
+score above normal traffic, which decides whether any threshold can separate them here.
+
+**Open decisions for the project owner** (nothing below has been changed):
+
+1. Measure the simulated attacks with `final-03`: stop the application's simulated devices, run
+   `python -m training.live_feature_diagnosis`, and compare the errors of normal and attack
+   windows.
+2. Change the live flag columns from "any packet" to the rule the training rows support, and
+   decide whether a loopback frame should be counted with an Ethernet header's length.
+3. If attacks score clearly above normal traffic: calibrate the stage-1 threshold on a recorded
+   period of the monitored network's own normal traffic instead of on the dataset's validation
+   rows. This is how an anomaly detector is normally fitted to a site; it would change the
+   frozen-threshold rule of `specs/model-development.md` and has to be stated in the report.
+
+*Later on 2026-12-13:* decisions 1 and 2 are answered by the measurement in §8, and decision 3
+became the proposal at the end of §8, with one limit per device instead of one for the network.
+
+## 8. Attacks measured with `final-03`, and limits learned from local normal traffic (2026-12-13)
+
+**Result.** With `final-03`, the simulated attacks score far above the normal traffic of three
+of the four devices. No single threshold separates them, because the operator panel's normal
+traffic scores like an attack. A separate limit for each device, learned from a short recording
+of its own normal traffic, calls 98% to 100% of later normal windows normal and still flags the
+attacks of three of the four devices. **This is a measurement and a proposal; the application
+was unchanged when it was taken.** The step was built later the same day and is measured in §9.
+
+**Method.** The application's simulated devices were running on 127.0.10.x, so a second copy of
+the same simulator was run on 127.0.20.x and only that block was captured. Five recordings, each
+with 40 to 60 seconds of normal traffic and then a port scan, a UDP flood and a connection flood
+of 10 seconds each. The windows were built as the application builds them, including the partial
+windows it flushes after five seconds, and scored with the installed `final-03` bundle and the
+application's current feature definitions. The attacking device was the simulated attacker (A
+and B), the camera (C), the operator panel (D) and the PLC (E). Output:
+`results/dataset/local_baseline_check_final-03.json`. The recordings and the three small scripts
+are kept in `captures/` on the project computer; that folder is not in the repository, which
+holds no packet data.
+
+**Scores in recording A** (bundle threshold 0.712):
+
+| Traffic | Windows | Median score | Lowest to highest |
+|---|---|---|---|
+| camera, normal | 79 | 2.02 | 1.49 to 2.79 |
+| temperature-sensor, normal | 39 | 3.53 | 3.29 to 3.58 |
+| plc-controller, normal | 78 | 7.04 | 6.81 to 13.4 |
+| operator-panel, normal | 36 | 1,170 | 969 to 1,171 |
+| UDP flood | 152 | 16.2 | 15.6 to 1,320 |
+| port scan | 76 | 1,010 | 1,010 to 1,950 |
+| connection flood | 200 | 1,860 | 812 to 1,900 |
+
+The operator panel opens a new HTTP connection for every request. A window of ten of its
+packets holds a SYN and a FIN, exactly like a window of a connection flood; what differs is
+how many such windows arrive per second, which no feature of a single window describes.
+
+**Limits learned from recording A, applied to recordings they had not seen.** The limit of a
+device is 1.5 times the 99th percentile of its normal scores in A, and never below the bundle
+threshold: camera 4.07, sensor 5.37, PLC 12.8, panel 1,757. A device without a learned limit,
+such as the simulated attacker, keeps the bundle threshold.
+
+| Recording | Attacking device | Normal windows called normal | Connection flood flagged | Port scan flagged | UDP flood flagged |
+|---|---|---|---|---|---|
+| B | simulated attacker | 99.6% of 228 | 100% of 129 | 100% of 64 | 100% of 156 |
+| C | camera | 98.8% of 168 | 100% of 284 | 100% of 73 | 84.9% of 199 |
+| D | operator panel | 98.3% of 175 | 73.9% of 46 | 8.2% of 73 | 0% of 170 |
+| E | PLC | 99.4% of 171 | 100% of 287 | 100% of 74 | 100% of 194 |
+
+With the bundle threshold alone, every one of the 742 normal windows of B to E is flagged and
+so is every attack window, which tells the two apart in no way.
+
+**The flag columns stay as they are.** With the "majority" reading of §7 the normal windows pass
+as well (99% to 100%), but a connection flood from the camera is flagged in 31% of its windows
+and one from the PLC in none: the flags of the attack packets are what the model sees. The
+"any packet" rule is therefore kept, and open decision 2 of §7 is closed for now.
+
+**Limits of this evidence.**
+
+- Simulated loopback traffic on one Windows computer; attacks of 10 seconds; the limits come
+  from one recording of 95 seconds.
+- An attack from the operator panel is mostly not flagged, because the panel's normal traffic
+  already scores as high as the attacks. A device whose normal traffic consists of short
+  connections is a blind spot of this method.
+- The category the ANN gives is approximate: it names the connection flood DDOS, the UDP flood
+  MALWARE (the dataset's Mirai UDP flood) and the port scan DOS, not RECON.
+- A limit learned while an attack is running would hide that attack. The learning period has to
+  be traffic that is known to be normal.
+
+**Proposal for the project owner (not implemented).** Add a "learn normal traffic" step to live
+monitoring: during a capture the operator starts a learning period of a few minutes; the
+application records the score of every window per conversation and afterwards uses the learned
+limit for that conversation, and the bundle threshold for every conversation it has not learned.
+The step is optional, the bundle threshold stays the default, CSV uploads are not affected, and
+the page says which limit judged a window. It changes the rule that the stage-1 threshold comes
+only from the dataset's validation rows (`specs/model-development.md` AE-002), so the report
+must state that live traffic is judged against limits calibrated on the monitored network's own
+normal traffic and that this was tested on the simulator only.
+
+## 9. The learned limits in the application: acceptance run (2026-12-13)
+
+**Result.** The step proposed in §8 was built the same day (`specs/architecture.md` §20,
+`docs/web-application.md` §15). With `final-03` and limits learned in 180 seconds, the
+application called 590 of the 594 normal-traffic batches of the four simulated devices normal
+(99.3%) and flagged all 513 batches that came from the simulated attacker's address. Before
+learning it had called none of 49 batches normal.
+
+**Method.** The application itself was started on a spare port with an empty temporary
+database, the installed `final-03` bundle and the simulator enabled. The simulated devices, the
+loopback capture, the learning period (default length) and the simulated attacks were started
+through the JSON API, as the monitoring page does it. Every figure is a count of detections the
+application stored; nothing was scored outside it. One run, about eight minutes, and a second
+one through the page itself (below). Output:
+`results/dataset/local_baseline_acceptance_final-03.json`. The stored rows of both runs and the
+two scripts that drove them are kept in `captures/` on the project computer, outside the
+repository.
+
+**Limits it learned** (bundle threshold 0.712):
+
+| Conversation | Batches | Median error | 99th percentile | Limit |
+|---|---|---|---|---|
+| camera and gateway | 154 | 1.97 | 3.05 | 4.58 |
+| temperature-sensor and gateway | 71 | 3.54 | 3.58 | 5.37 |
+| plc-controller and gateway | 139 | 6.81 | 7.11 | 10.66 |
+| operator-panel and gateway | 65 | 1,170 | 1,171 | 1,757 |
+| other programs of the computer (127.0.0.1) | 87 | 21.7 | 1,338 | 2,007 |
+| a multicast name lookup of the computer | 2 | 1,462 | 1,498 | none: fewer than five batches |
+
+They agree with the limits of §8, which came from a different recording (camera 4.07, sensor
+5.37, PLC 12.8, panel 1,757).
+
+**What the application stored.**
+
+| Period | Conversation | Batches | Called normal | Flagged |
+|---|---|---|---|---|
+| Before learning, 20 s | all | 49 | 0 | 49 |
+| During learning, 180 s | all | 520 | 1 | 519 |
+| After learning, 4.5 min | plc-controller | 187 | 187 | 0 |
+| | operator-panel | 93 | 93 | 0 |
+| | temperature-sensor | 99 | 95 | 4 |
+| | camera | 239 | 215 | 24 |
+| | simulated attacker | 513 | 0 | 513 |
+| | other programs of the computer | 161 | 161 | 0 |
+| | multicast name lookup, not learned | 2 | 0 | 2 |
+
+- *Normal traffic.* The 24 flagged camera batches are a UDP flood that was sent from the
+  camera's own address: they were stored between 09:52:35 and 09:52:39 IST with errors up to
+  16.5, the score of that flood in §8, against the camera's limit of 4.58. Without them, 590 of
+  594 batches of the four devices were called normal. The four exceptions are sensor batches
+  with errors of 8.6 to 32.8 against a limit of 5.37, three of them while a flood was running.
+  Before the first attack 111 of 111 batches were called normal, and from 09:54:00 to the end
+  151 of 152.
+- *Attacks.* The attacker's address sent two port scans, a UDP flood and a connection flood.
+  It was not there during learning, so its batches were judged against the bundle threshold,
+  and all 513 were flagged. The ANN named them DOS (234), DDOS (159), MALWARE (118) and
+  RECON (2); the names are approximate, as in §8.
+
+**Second run, through the page.** The controls of the monitoring page were rearranged while the
+first run was going on, so the run was repeated with the page as it then was. The page was
+opened in headless Edge and operated through its own buttons: Test environment, Start test,
+Port scan, UDP flood, Connection flood, Stop test. The page reported no script error and no
+failed request.
+
+| Step | What the page showed | What the application stored |
+|---|---|---|
+| Start test | "Learning normal traffic" one second after the press, with a countdown; attack buttons locked | 445 batches until learning ended, none called normal |
+| Learning over, 183 s after the press | "Monitoring · test environment"; attack buttons unlocked | limits: camera 5.07, sensor 5.36, PLC 10.67, panel 1,757 |
+| 50 s later | 59 normal and 1 suspected attack in the last 60 batches | 119 of 121 batches of the four devices called normal |
+| Port scan, 15 s | 42 normal and 18 suspected attacks seven seconds in | 87 batches from the attacker's address, all flagged; 116 of 116 batches of the four devices called normal |
+| UDP flood, 15 s | 33 normal and 27 suspected attacks seven seconds in | 123 batches from the attacker's address, all flagged, the last one 69 s after the flood ended |
+| Connection flood, 15 s | 13 normal and 47 suspected attacks seven seconds in, 46 of them still batches of the UDP flood | one batch of this flood |
+| Stop test | "Stop test" took 21 s to take effect | 69 batches in the 117 s after the connection flood |
+
+The two batches not called normal in the third row were stored in the second in which learning
+ended and were still judged against the bundle threshold. The one suspected attack the page
+showed there is a multicast name lookup of the computer, which was not learned. Pictures from
+this run:
+`docs/frontend-audit/screenshots/after-monitoring-learning-desktop.png`,
+`docs/frontend-audit/screenshots/after-monitoring-learned-normal-desktop.png`,
+`docs/frontend-audit/screenshots/after-monitoring-learned-attack-desktop.png` (the port scan)
+and `docs/frontend-audit/screenshots/after-monitoring-learned-limits-desktop.png`.
+
+**The project owner's own capture on Wi-Fi, the same morning.** From 09:52:42 to 09:56:45 IST
+the owner captured the computer's Wi-Fi adapter with the application, and the page started a
+learning period. Read afterwards from the application's database: before the learning period
+ended, 58 of 935 batches had been called normal (6.2%); in the 64 seconds after it, 307 of 313
+(98.1%). Nine of the sixteen pairs of addresses seen during learning had at least five batches
+and received a limit: 5.6, 5.8, 6.8, 359, 359, 363, 1,339, 1,445 and 38,953. Of the six batches
+still flagged, two were above a learned limit and four belonged to pairs without one, seen
+fewer than five times during learning or not at all: a server, a broadcast and two multicast
+lookups. No attack was run on that network. Addresses are not recorded here.
+
+**Limits of this evidence.**
+
+- One run with simulated loopback traffic and attacks of 10 seconds, on one Windows computer.
+- The capture did not keep up with the floods. Batches were stored up to about 35 seconds
+  after their packets were sent; of the UDP flood sent from the camera's address only 37
+  batches were analysed, and of the connection flood sent from it none. Two other copies of
+  the application were running on the computer during the first run. In the second run, with
+  no other copy running, the UDP flood was still being analysed 69 seconds after it ended, the
+  connection flood that followed was not analysed, and afterwards the application stored
+  batches only every 6 to 17 seconds until it was stopped. From the start of the UDP flood to
+  the end of that run, eight of the 88 batches of the four devices were flagged. The computer
+  was in use for other things, and the cause was not investigated. The share of each attack
+  type that is flagged was therefore not measured in the application; §8 measured it on
+  recordings.
+- The operator panel's limit (1,757) and that of the computer's own 127.0.0.1 traffic (2,007)
+  are above the score of every simulated attack. An attack inside those conversations would
+  mostly pass, as recording D of §8 showed. On the Wi-Fi capture six of nine limits were above
+  350.
+- The Wi-Fi figures cover one minute, 288 of the 313 batches came from one pair of addresses,
+  and that network is one laptop on the internet, not an IIoT network. By the rule, a server
+  contacted for the first time after learning has no limit and is judged by the bundle
+  threshold, which had flagged 94% of the batches before learning ended.
+- "Normal" means "like the traffic of that conversation during learning". Whatever ran during
+  the learning period, an attack included, is normal afterwards.

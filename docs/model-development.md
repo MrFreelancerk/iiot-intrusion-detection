@@ -38,7 +38,7 @@ stage or to change the dataset, settings or source.
 | Stage | Main checks and persistent outputs |
 |---|---|
 | 1 · Settings and runtime check | Dataset path and CSVs are visible, TensorFlow imports, Python and package versions are printed. |
-| 2 · Configuration | The 46-feature order, eight classes, label mapping, hyperparameters and threshold policy, shared by every later stage. |
+| 2 · Configuration | The 46 dataset columns, the 25 of them the models read and the reason each of the other 21 is removed, eight classes, label mapping, hyperparameters and threshold policy, shared by every later stage. |
 | 3 · Shared utilities | Run layout, stage markers, JSON writers and progress reporting. |
 | 4 · Audit | Raw sizes, fingerprints, observed labels, invalid values, constants and duplicate counts in `results/<run-id>/dataset/`. |
 | 5 · Preprocessing | Cleaned class counts, actual split ratios and training-only weights; arrays, membership CSV and scaler under `processed/<run-id>/`. |
@@ -79,7 +79,8 @@ For application-side imports, the inference module needs only `backend/requireme
 from backend.detection.predictor import Predictor
 
 predictor = Predictor.from_directory("backend/models")
-# record is a mapping containing the 46 required CICIoT2023 features.
+# record is a mapping containing the features named in the bundle's feature_schema.json
+# (25 CICIoT2023 columns from run final-03, all 46 for an older bundle).
 prediction = predictor.predict(record)
 # records is a DataFrame or an iterable of feature mappings.
 predictions = predictor.predict_batch(records)
@@ -89,14 +90,16 @@ Supply all required numerical features. Column order may vary. The predictor ign
 
 ## 4. `final-03` training logic
 
-`final-03` keeps the dataset, the split and the artifact contract of `final-02`. It restores the
-two-stage decision rule of the client's architecture, changes how the autoencoder is chosen and
-its threshold calibrated, and changes how the ANN is prepared, trained and selected. The reasons
-and the contract impact are recorded in `specs/model-development.md` §17 to §19. Each change is
-one setting in the notebook's configuration cell (and `training/config.py`):
+`final-03` keeps the dataset, the split policy and the artifact contract of `final-02`. It reads
+25 of the 46 dataset columns, restores the two-stage decision rule of the client's architecture,
+changes how the autoencoder is chosen and its threshold calibrated, and changes how the ANN is
+prepared, trained and selected. The reasons and the contract impact are recorded in
+`specs/model-development.md` §17 to §20. Each change is one setting in the notebook's
+configuration cell (and `training/config.py`):
 
 | Setting | `final-03` | In `final-02` | What it does |
 |---|---|---|---|
+| `REMOVED_FEATURES` | 21 columns removed, 25 read | none removed, 46 read | The models read only the columns a window of captured packets can reproduce. `IAT` is removed because it follows the class label; the rest are generator internals, copies of kept columns or constants (`specs/model-development.md` §20) |
 | `DECISION_RULE` | `"two_stage"` | ANN on every row, autoencoder advisory | The autoencoder decides normal or anomaly; only anomalies go to the ANN |
 | `AUTOENCODER_CANDIDATES`, `AUTOENCODER_SCORES` | four designs, two anomaly scores | one design, mean squared error | The pair with the highest ROC-AUC against the attack categories (averaged over them) on validation rows is frozen |
 | `THRESHOLD_OBJECTIVE` | `"balanced"` | `"f1"` | Threshold with the highest balanced accuracy, every attack category counted equally; `f1` and `target_fpr` are recorded beside it |
@@ -111,6 +114,10 @@ one setting in the notebook's configuration cell (and `training/config.py`):
 
 **Reading the run.**
 
+- Section 6 prints the duplicates and the label conflicts found on the 25 model features, with
+  the number of rows the conflicts exclude. Both are higher than for `final-02`, because rows
+  that differ only in a removed column are now one vector. Excluded rows are absent from
+  training and from every metric, so quote the number with the results.
 - Section 8 trains the four autoencoder designs and prints, for each design and each anomaly
   score, the ROC-AUC of benign validation rows against every attack category. This is the number
   that decides what the two-stage system can achieve: on `final-02` it was 0.98 to 1.00 for DoS,
@@ -122,8 +129,10 @@ one setting in the notebook's configuration cell (and `training/config.py`):
   under the same two-stage rule (benign reported as attack 3.46%, attacks not reported 1.17%,
   macro-F1 0.700) and the rule it was delivered with (10.20%, 0.44%, 0.729). It also prints how
   every actual class ended, as **attack**, **unclassified anomaly** or **normal**; for an attack
-  class the *normal* share is what stage 1 missed. The comparison is valid only while the dataset
-  and split are the same, so run once with `SUPPLEMENT_DIR = None`.
+  class the *normal* share is what stage 1 missed. It is an indication, not a like-for-like
+  comparison: `final-03` reads fewer columns, so its held-out rows are not exactly those of
+  `final-02`, and `final-02` could read the class from `IAT`. Expect lower figures, most for
+  DoS against DDoS. Run once with `SUPPLEMENT_DIR = None`.
 - `results/metrics/hybrid_metrics.json` → `threshold_sensitivity` holds the two-stage result at
   every threshold recorded on validation rows, measured on the test rows. It states the trade-off;
   choosing a threshold from it would tune on the test partition.
@@ -290,11 +299,20 @@ State on 2026-12-11, after the two-stage rule was restored:
   (`python -m training.operating_points --apply`), reloaded with the real models
   (`python -m training.utils`: 31 of 31 fixture rows reproduced) and exercised through a CSV
   upload of those rows in the web application.
-- Not done: no `final-03` run exists, so none of the `final-03` settings has a measured result
-  on CICIoT2023. The `final-02` and `final-01` runs were executed on Kaggle under the earlier
-  rules; `final-02` uses a row-level split and is marked `reportable: false`.
+- `final-03` was trained on Kaggle on 2026-12-12 with the 25-column feature set and installed
+  on 2026-12-13; its held-out results beside `final-02` are in `specs/model-development.md`
+  §20 (accuracy 0.857 against 0.981, mostly DoS against DDoS). It also uses a row-level split
+  and is marked `reportable: false`. Its live acceptance check was not passed
+  (`docs/live-feature-diagnosis.md` §7). The `final-02` bundle and results are kept in
+  `ciciot2023_artifacts_final-02/`; the sections above that describe "the installed `final-02`"
+  were written while it was installed.
 
 Live feature parity was measured on one official PCAP (26/39 released columns match; see
 `docs/live-monitoring.md` §4a), and `docs/live-feature-diagnosis.md` records why live labels
 are not yet meaningful. Agreement with the generator behind the 46-column training CSVs and a
-capture on a real interface remain open.
+capture on IIoT hardware remain open.
+
+Since 2026-12-13 live monitoring can judge the batches of a conversation against a limit
+learned from the monitored network's own normal traffic instead of the bundle threshold
+(`specs/model-development.md` §21). No model, artifact or held-out figure is changed by that;
+the measurements are in `docs/live-feature-diagnosis.md` §9.

@@ -20,12 +20,12 @@ the models were trained on, so the claim cannot be made today.
 
 | # | Gap | Evidence | What closes it |
 |---|---|---|---|
-| A | Live features do not match the training data. Normal traffic is never recognised as normal in the simulator, and the training column `IAT` follows the class label instead of the traffic | `docs/live-feature-diagnosis.md` (measured 2026-12-11 on 540 simulated windows and the 31 real rows stored with the model) | A decision on the feature set (that document proposes training on the 25 columns that can be reproduced live), then a training run, then the acceptance check in its §5 |
+| A | Live features do not match the training data. Normal traffic is never recognised as normal in the simulator, and the training column `IAT` follows the class label instead of the traffic | `docs/live-feature-diagnosis.md` (measured 2026-12-11 on 540 simulated windows and the 31 real rows stored with the model; §7 measured 2026-12-13 with `final-03`) | Decided on 2026-12-12: the models are trained on the 25 columns that can be reproduced live (`specs/architecture.md` §18). Run `final-03` was trained and installed on 2026-12-13. **Still not closed:** 0 of 108 normal simulated windows were called normal, at five times the threshold instead of 336. The remaining causes and decisions are in that document's §7 |
 | B | The two-stage design depends on the autoencoder, and the `final-02` autoencoder calls 38% to 61% of Recon, MITM, Web and Brute force test rows normal, so the ANN never sees them | `results/metrics/hybrid_metrics.json` → `outcomes`; `docs/model-development.md`, "Decision rule and operating point" | The `final-03` run, which selects the autoencoder by how well it separates each attack category. Whether it closes the gap is unknown until the run exists |
 | C | No demonstration on an authorized test network. Capture has only been exercised with the loopback simulator on the development computer | `PROJECT_CONTEXT.md` §12 item 3 | After A: the client's ten-step sequence, first with the simulator, then on an isolated test network with benign and replayed attack traffic |
 
-Do A before the `final-03` run. The feature decision changes which columns the models are
-trained on, so running first would cost a second full training run.
+The feature decision of gap A was taken before the `final-03` run, so one training run covers
+both A and B.
 
 ## 2. Requirement by requirement
 

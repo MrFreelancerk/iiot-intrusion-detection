@@ -133,9 +133,9 @@ database while SQLite reads the indexes from disk.
   database, which is outside the approved stack.
 * Every signed-in account has the same permissions, including starting live capture and
   reloading models. Keep registration closed and give accounts only to operators.
-* The installed `final-02` model was evaluated on a row-level split without capture-session
-  isolation (`reportable: false`). Its metrics are for development and must not be
-  presented as deployment accuracy.
+* The installed model (`final-03` since 2026-12-13, `final-02` before) was evaluated on a
+  row-level split without capture-session isolation (`reportable: false`). Its metrics are for
+  development and must not be presented as deployment accuracy.
 * The application runs the two-stage rule: a record the autoencoder calls normal is reported
   BENIGN and never reaches the classifier. On the `final-02` test rows that loses 1.1% of all
   attack rows, but 38% to 61% of the Recon, MITM, Web and Brute force rows

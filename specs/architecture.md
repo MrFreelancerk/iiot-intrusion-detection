@@ -173,6 +173,9 @@ Approved by the project owner in the request dated 2026-12-08.
 
 ## 9. Recorded Decision: 46-feature contract confirmed
 
+*Superseded in part by §18 (2026-12-12): the dataset files still hold these 46 columns, but the
+models read 25 of them.*
+
 1. **Reason:** The project owner confirmed that the intended CICIoT2023 input contract is the
    existing 46 numerical features, not 71.
 2. **Affected modules:** Documentation only. `training/config.py`, the exported feature schema,
@@ -317,6 +320,8 @@ Approved by the project owner in the requests dated 2026-12-11.
    needs the project owner's approval and a new training run before anything in `training/`
    is edited.
 
+*Decision taken on 2026-12-12: the 25-column contract was approved (§18).*
+
 Extractor corrections made at the project owner's request dated 2026-12-11; the feature
 contract is unchanged pending a decision.
 
@@ -424,3 +429,250 @@ Approved by the project owner in the requests dated 2026-12-11.
    §14.
 
 Approved by the project owner in the specification dated 2026-12-11.
+
+## 18. Recorded Change: the models read the 25 dataset columns a packet window can reproduce
+
+1. **Reason:** The Real-Time Monitoring page showed only suspected attacks. The page does not
+   hide normal traffic; the installed `final-02` models never call a live window normal (0 of
+   the 32,633 live records stored on 2026-12-12). The measured cause is the feature set
+   (`docs/live-feature-diagnosis.md`): the training column `IAT` follows the class label
+   instead of the traffic, and eleven more columns are computed inside the dataset generator
+   and cannot be reproduced from captured packets. The project owner asked on 2026-12-12 for
+   normal traffic to be shown as normal with the model flagging the attacks within it, and
+   approved the proposal of that document's §5.
+2. **Affected modules:**
+   - `training/config.py`: `DATASET_FEATURES` (the 46 CSV columns), `REMOVED_FEATURES` (21
+     columns, each with its reason) and `FEATURES` (the 25 model inputs, derived from the two).
+     `training/utils.py`: the audit reads, de-duplicates and checks conflicts on the model
+     features only; `feature_schema.json` records the removed columns. The training notebook
+     mirrors both. `training/feature_parity.py` still compares every dataset column.
+     `training/live_feature_diagnosis.py` works with a bundle of either width and prints the
+     share of simulated windows called normal.
+   - `backend/`: no behaviour changed. The application already takes the feature names from
+     the installed bundle, so a 25-column bundle loads as it is; the live extractor still
+     computes all 46 columns and `to_schema` selects the saved ones; a CSV upload may contain
+     the other columns, which are ignored. `frontend/about.html`: one line of text.
+   - Tests: the contract test, a test that a full 46-column file is audited on the model
+     features only, and `tests/test_live_feature_diagnosis.py`.
+3. **Benefits and risks:** On the 25 kept columns, normal simulated traffic sits at a mean
+   squared z-score of 1.6 against the training statistics (663 over all 46), so a model
+   trained on them can meet live traffic inside its training distribution. Risks: (a) reported
+   accuracy will probably fall, most for DoS against DDoS, because `final-02` could read the
+   label from `IAT`; how far is unknown until the run exists; (b) rows that differ only in a
+   removed column are now duplicates, and identical rows under different labels are excluded
+   as conflicts, so the cleaned dataset shrinks and the audit's two counts must be read and
+   reported; (c) the comparison with `final-02` is no longer like for like; (d) `Duration`
+   (the IP time to live) depends on the sender's operating system, and the flag and protocol
+   columns are 0/1 in the training data, so both need the acceptance check below; (e) the
+   simulator is not IIoT traffic: passing the check shows that normal traffic can be recognised
+   as normal, not what the accuracy is on real devices.
+4. **Impact on existing specifications:** §9 (46-feature contract) is superseded for the model
+   inputs; the dataset files and their 46 columns are unchanged. The open decision of §14 is
+   closed. `specs/model-development.md` DATA-001 and §20 carry the column list. The nine-file
+   bundle format, the inference contract, the SQLite schema, the JSON API and the technology
+   stack are unchanged. Bundles trained on all 46 columns (`final-02`) still load.
+
+**Not verified.** No model has been trained on the 25 columns; the installed bundle is still
+`final-02`. Acceptance after the Kaggle/Colab run: install the bundle, run
+`python -m training.live_feature_diagnosis`, and read the share of simulated normal windows
+called normal (expected: most) and of each simulated attack called normal (expected: few). The
+pass mark must be fixed before the result is read.
+
+**Outcome, 2026-12-13: trained and installed; acceptance not passed.** `final-03` was trained
+on Kaggle on 2026-12-12 and installed on 2026-12-13. The pass mark was fixed beforehand at 80%
+of normal simulated windows called normal. Measured on 108 normal windows of the running
+simulator: 0% called normal, median error 3.56 against a threshold of 0.712 (five times; it
+was 336 times for `final-02`). Risk (d) is confirmed for the flag columns, and risk (a) for
+the held-out figures (two-stage accuracy 0.857 against 0.981, mostly DoS against DDoS). The
+simulated attacks have not been scored. Causes, evidence and the decisions that remain open
+are in `docs/live-feature-diagnosis.md` §7. The Real-Time Monitoring page therefore still
+shows normal traffic as suspected attacks.
+
+Approved by the project owner in the request dated 2026-12-12.
+
+## 19. Recorded Change: the traffic charts of a stopped capture hold still
+
+1. **Reason:** The project owner reported on 2026-12-12 that after stopping a capture the
+   "Packets per second by device" and "Protocol mix over time" charts kept moving and ended
+   empty. They showed the last five minutes up to the present whether or not a capture was
+   running, so a stopped capture read as devices going silent and was gone five minutes later,
+   while the panels below kept their last values.
+2. **Affected modules:** `backend/detection/device_stats.py` (`end()`; `snapshot()` stays on
+   the ended capture's last five minutes and returns `ended_at`),
+   `backend/detection/live_monitor.py` (marks the end when a capture stops or fails),
+   `frontend/assets/js/monitoring.js` and `frontend/monitoring.html` (status "Stopped", stop
+   time, chart badges, empty message, device dots), `tests/test_device_monitoring.py`,
+   `tests/test_production.py`.
+3. **Benefits and risks:** A stopped capture stays readable until the next one starts, and
+   every panel of the page holds still. Risks: (a) the bucket in which the capture ended is
+   not drawn, because it was counted for less than two seconds, so up to two seconds of
+   packets are in the device totals but not in the two charts; (b) the counters are still in
+   memory, so a server restart clears the stopped capture as before.
+4. **Impact on existing specifications:** `GET /api/monitoring/status` gains the field
+   `traffic.ended_at`; nothing was removed or renamed. No table, endpoint or dependency
+   changed. The outcome panels still read the latest 60 live records across captures; binding
+   them to one capture needs a capture identifier and is not part of this change. Details:
+   `docs/web-application.md` §12.
+
+Approved by the project owner in the request dated 2026-12-12.
+
+## 20. Recorded Change: live monitoring learns the normal traffic of the monitored network
+
+1. **Reason:** With `final-03` installed the Real-Time Monitoring page still showed every
+   batch as a suspected attack: none of the 4,268 live batches of the simulated devices stored
+   on 2026-12-13 between 08:30 and 08:49 IST was called normal. The stage-1 threshold of a
+   bundle (0.712) is calibrated on the dataset's validation rows, and the normal traffic of
+   the simulated devices scores 2 to 1,170 with the same model
+   (`docs/live-feature-diagnosis.md` §7 and §8). The project owner reported on 2026-12-13 that
+   the page still did not show the regular traffic and asked for it to be checked. §8 of that
+   document had measured that limits learned from the local normal traffic separate it from
+   the simulated attacks, and had proposed this step.
+2. **Affected modules:**
+   - `backend/detection/local_baseline.py` (new): a learning period of 180 seconds by default
+     (30 to 900), in which the reconstruction error of every captured batch is recorded for
+     its conversation (the two addresses, in either direction). Afterwards every conversation
+     with at least five batches has the limit
+     `max(bundle threshold, 1.5 × 99th percentile of its errors)`. The limits belong to the
+     model that produced the errors (run id, SHA-256 of the autoencoder, bundle threshold) and
+     are kept in `live_baseline.json` beside the database (`Settings.baseline_path`, ignored
+     by Git).
+   - `backend/detection/predictor.py`: `predict_batch(records, thresholds=None)` accepts one
+     stage-1 threshold per record; without it nothing changes. The training notebook mirrors
+     it. `backend/detection/service.py`: `model_identity()`; `predict_frame` and
+     `predict_records` pass `thresholds` and `annotations` through.
+   - `backend/detection/live_monitor.py`: a batch of a learned conversation is judged against
+     that conversation's limit and stored with `threshold_source`; every other batch is judged
+     against the bundle threshold as before. Learning ends on time on a silent network and is
+     cancelled when the capture stops.
+   - `backend/routes/api.py`: `POST /api/monitoring/baseline/learn`, `/cancel` and `/forget`;
+     `GET /api/monitoring/status` gains `baseline`.
+   - `backend/detection/packet_capture.py`: the device a conversation is attributed to. On a
+     loopback adapter the refusal of a connection can be delivered before the attempt it
+     answers, and a port scan was then shown as coming from its target. Until the first window
+     of a conversation is complete, the opener of a TCP connection (SYN without ACK) decides.
+   - Frontend: `monitoring.html`, `monitoring.js`, `styles.css` (the learning state with its
+     countdown, the learned limits, "Cancel learning" and "Forget learned limits") and
+     `detection.js` (a record's detail says when a learned limit judged it). The arrangement
+     of the page's controls was reworked in separate work on the same day and is not part of
+     this record; at the time of writing the page starts a learning period after every
+     capture start.
+   - Tests: `tests/test_local_baseline.py` (new) and an attribution test in
+     `tests/test_device_monitoring.py`.
+3. **Benefits and risks:** In the acceptance run (the application itself, `final-03`, its
+   simulated devices, loopback capture, 180 seconds of learning) none of 49 batches was called
+   normal before learning; afterwards 590 of the 594 normal-traffic batches of the four devices
+   were (99.3%), all 513 batches from the simulated attacker's address were flagged, and so were
+   the 24 analysed batches of a UDP flood sent from the camera's address. In the owner's own
+   capture on a Wi-Fi adapter the same morning, 58 of 935 batches were called normal before
+   learning ended and 307 of 313 in the minute after it. Evidence and limits:
+   `docs/live-feature-diagnosis.md` §9. Risks:
+   (a) "normal" now means "like this conversation's traffic while it was learned", so an attack
+   that runs during a learning period is learned as normal, and a page that learns after every
+   start assumes that the first minutes of every capture are free of attacks;
+   (b) a conversation whose normal traffic already scores like an attack gets a limit that
+   hides attacks inside it: 1,757 for the simulated operator panel, and six of the nine limits
+   learned on the Wi-Fi capture were above 350, one of them 38,953;
+   (c) a conversation that was not there during learning keeps the bundle threshold, which
+   flagged 94% of the batches of the Wi-Fi capture before learning ended; on a network with
+   changing peers, such as a laptop on the internet, every new server is such a conversation;
+   (d) the capture did not keep up with the simulated floods on the project computer: in a
+   second run through the page a connection flood was not analysed at all and "Stop test" took
+   21 seconds, so the share of each attack type that is flagged was not measured in the
+   application and the cause of the slow-down is open;
+   (e) live results now depend on a calibration made on the monitored network, which the
+   report must say (`specs/model-development.md` §21).
+4. **Impact on existing specifications:** `specs/model-development.md` AE-002 and §7 are
+   extended by its §21: the bundle threshold is unchanged and remains the only threshold for
+   CSV uploads, the evaluation and the benchmark figures. The JSON API gains three endpoints
+   and one field of `GET /api/monitoring/status`; nothing was removed or renamed. The SQLite
+   schema is unchanged: `detections.threshold` holds the limit that judged the batch, and
+   `detail_json` holds `threshold_source` for batches judged by a learned limit. One runtime
+   file is added beside the database. No dependency changed. Details: `docs/web-application.md`
+   §15 and `docs/live-monitoring.md` §8.
+
+Built on the project owner's request of 2026-12-13. The design is the proposal of
+`docs/live-feature-diagnosis.md` §8, which the owner had not answered separately; the owner's
+confirmation of the design is still open.
+
+## 21. Recorded Change: one "Live monitoring" card; learning starts with every capture
+
+1. **Reason:** On 2026-12-13 the project owner found the monitoring page's separate cards for
+   the capture, the simulated devices and the learning of normal traffic confusing, and
+   decided: one card with a "Real network" / "Test environment" switch, one start and one stop
+   per source, and no separate button for learning. Learning (§20) starts automatically after
+   every start, on a real network as well as in the test environment.
+2. **Affected modules:** `frontend/monitoring.html`, `frontend/assets/js/monitoring.js` and
+   `frontend/assets/css/styles.css` only. The card calls the existing endpoints
+   (`/api/monitoring/start`, `/stop`, `/api/monitoring/baseline/learn`, `/cancel`, `/forget`,
+   `/api/simulator/*`); no server code, table or dependency changed.
+3. **Benefits and risks:** One place starts and stops everything, and a capture can no longer
+   run without the simulated devices, or the devices without a capture, by oversight. Risks:
+   (a) learning at every start assumes that the first minutes of a capture contain no attack
+   (§20 risk a). The page enforces it in the test environment by locking the attack buttons
+   and can only state it for a real network; (b) the request that starts learning is sent by
+   the page, so a capture started through the API alone does not learn; (c) a finished
+   learning period replaces the earlier limits, so every start re-learns unless the operator
+   cancels the period.
+4. **Impact on existing specifications:** With this card, limits learned on the monitored
+   network are the normal case for live traffic and no longer an optional step, which is what
+   §20 and `specs/model-development.md` §21 require the report to state. Nothing else changes:
+   the technology stack, the API, the schema and the model files are untouched. Details and
+   what was checked: `docs/web-application.md` §16.
+5. **The card redesigned, same day:** At the project owner's request the card was laid out
+   again: the two sources as tabs, a status tile with a headline, one large action, the three
+   steps Capture, Learn normal traffic and Monitor, and a strip in place of the "Status
+   unavailable" badge when the server does not answer. The same three frontend files and the
+   same endpoints; no server code, table or dependency changed. One change concerns what a
+   number on the card means: "Recent anomalous batches" has no verdict colour while normal
+   traffic is learned, and right after learning it counts only the batches checked since
+   learning ended, until the server's 60 latest batches are all of that kind. The server's
+   count, the charts and the stored detections are unchanged. Details and what was checked:
+   `docs/web-application.md` §16.1.
+6. **Empty chart area, same day:** Before the first capture since the server started, the
+   charts that are counted in memory (§13, §19) have nothing to show. The page then shows one
+   panel in place of four empty blocks. Frontend only; details in
+   `docs/web-application.md` §16.2.
+
+Decided by the project owner in the requests dated 2026-12-13.
+
+## 22. Recorded Change: offline Model Performance Summary card added to the dashboard
+
+1. **Reason:** On 2026-12-13 the project owner requested adding an executive **Model
+   Performance Summary (CICIoT2023 Evaluation Split)** card at the bottom of the Detection
+   Dashboard (`/dashboard`, below Recent detection alerts), populated exclusively with real
+   saved evaluation and local CPU latency measurements and linking directly to the saved
+   graphs on `/evaluation`.
+2. **Affected modules:**
+   - `backend/detection/service.py`: `DetectionService.evaluation()` reads
+     `metrics/local_cpu_latency.json` alongside existing metric JSONs (`None` when missing;
+     never synthesizes figures).
+   - `frontend/dashboard.html`, `assets/js/dashboard.js`, `assets/css/styles.css`: adds the
+     `#model-summary-card` benchmark grid reading `/api/evaluation` once on load (hidden
+     when saved hybrid metrics are absent).
+   - `frontend/evaluation.html`: adds `#graphs-section` anchor on the graphs card.
+3. **Scientific integrity:** Updates §17 so the offline held-out evaluation card is clearly
+   labelled as the offline CICIoT2023 evaluation split and run ID (never live operational
+   accuracy), using exact saved binary detection metrics (`accuracy`, `macro_precision`,
+   `macro_recall`, `macro_f1`, `roc_auc`, `false_positive_rate`) and measured median CPU
+   latency rather than placeholder figures.
+
+Approved by the project owner on 2026-12-13.
+
+## 23. Recorded Change: one plainly worded row for the model's evidence on the monitoring page
+
+1. **Reason:** The project owner found the two closed rows at the foot of the Real-Time
+   Monitoring page, "Learned limits" and "How unusual each batch looks · Reconstruction
+   error", not understandable for a normal user or a reviewer.
+2. **Affected modules:** `frontend/monitoring.html`, `frontend/assets/js/monitoring.js`,
+   `frontend/assets/css/styles.css`. One closed row, "How the model decided", holds the score
+   chart and what was learned as normal, each introduced by a plain sentence; the table has a
+   status per pair of devices; the button reads "Forget what was learned"; the card at the top
+   says in one sentence what "normal" is based on while a capture runs.
+3. **Benefits and risks:** The page explains its own terms where they appear
+   (`docs/web-application.md` §9.3). Risk: the sentence in the top card is shown for as long as
+   a capture runs with learned thresholds, which adds one line to the card.
+4. **Impact on existing specifications:** None on the API, the database or the decision rule.
+   The client's field names "reconstruction error" and "detection threshold" are kept.
+   Details: `docs/web-application.md` §15.
+
+Approved by the project owner in the request dated 2026-12-13.

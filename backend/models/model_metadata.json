@@ -1,7 +1,7 @@
 {
-  "run_id": "final-02",
+  "run_id": "final-03",
   "development": false,
-  "exported_utc": "2026-12-10T16:58:58.175407+00:00",
+  "exported_utc": "2026-12-12T11:59:43.931966+00:00",
   "dataset_release": "CICIoT2023 (user-supplied CSV subset)",
   "dataset_source": "https://www.unb.ca/cic/datasets/iotdataset-2023.html",
   "dataset_files": [
@@ -10,6 +10,7 @@
       "bytes": 347958926,
       "sha256": "15aeb1f47a7bd3e3fc394d18d7b196b3640329abaae65d5220df4def6119bfc6",
       "rows": 1176851,
+      "rows_scanned": 1176851,
       "columns": [
         "flow_duration",
         "Header_Length",
@@ -59,7 +60,29 @@
         "Weight",
         "label"
       ],
-      "extra_columns": [],
+      "extra_columns": [
+        "flow_duration",
+        "Header_Length",
+        "Srate",
+        "Drate",
+        "ece_flag_number",
+        "cwr_flag_number",
+        "ack_count",
+        "syn_count",
+        "fin_count",
+        "urg_count",
+        "rst_count",
+        "Telnet",
+        "IRC",
+        "LLC",
+        "IAT",
+        "Number",
+        "Magnitue",
+        "Radius",
+        "Covariance",
+        "Variance",
+        "Weight"
+      ],
       "parsed_types": {
         "features": "float32 numeric or invalid",
         "label": "original CSV string"
@@ -70,6 +93,7 @@
       "bytes": 1623446296,
       "sha256": "ede08dc57e57369fcf35a2b1ea81b81bad0a9a2ad91bc08eceb646bd89117b04",
       "rows": 5491971,
+      "rows_scanned": 5491971,
       "columns": [
         "flow_duration",
         "Header_Length",
@@ -119,7 +143,29 @@
         "Weight",
         "label"
       ],
-      "extra_columns": [],
+      "extra_columns": [
+        "flow_duration",
+        "Header_Length",
+        "Srate",
+        "Drate",
+        "ece_flag_number",
+        "cwr_flag_number",
+        "ack_count",
+        "syn_count",
+        "fin_count",
+        "urg_count",
+        "rst_count",
+        "Telnet",
+        "IRC",
+        "LLC",
+        "IAT",
+        "Number",
+        "Magnitue",
+        "Radius",
+        "Covariance",
+        "Variance",
+        "Weight"
+      ],
       "parsed_types": {
         "features": "float32 numeric or invalid",
         "label": "original CSV string"
@@ -130,6 +176,7 @@
       "bytes": 347921865,
       "sha256": "b13775e87ef64c8dd66c910d4585323f99b1209f2508c75a0a0a8d584caf20d8",
       "rows": 1176851,
+      "rows_scanned": 1176851,
       "columns": [
         "flow_duration",
         "Header_Length",
@@ -179,7 +226,29 @@
         "Weight",
         "label"
       ],
-      "extra_columns": [],
+      "extra_columns": [
+        "flow_duration",
+        "Header_Length",
+        "Srate",
+        "Drate",
+        "ece_flag_number",
+        "cwr_flag_number",
+        "ack_count",
+        "syn_count",
+        "fin_count",
+        "urg_count",
+        "rst_count",
+        "Telnet",
+        "IRC",
+        "LLC",
+        "IAT",
+        "Number",
+        "Magnitue",
+        "Radius",
+        "Covariance",
+        "Variance",
+        "Weight"
+      ],
       "parsed_types": {
         "features": "float32 numeric or invalid",
         "label": "original CSV string"
@@ -208,109 +277,78 @@
     "sampling": "No sampling or synthetic balancing. Validation and test follow the split distribution.",
     "counts": {
       "train": {
-        "BENIGN": 124865,
-        "RECON": 40134,
-        "DOS": 817145,
-        "DDOS": 2589004,
-        "SPOOFING": 55538,
-        "MIRAI": 269874,
+        "BENIGN": 124860,
+        "RECON": 40118,
+        "DOS": 802221,
+        "DDOS": 2513977,
+        "MITM": 55537,
+        "MALWARE": 266503,
         "WEB": 2787,
         "BRUTEFORCE": 1441
       },
       "validation": {
         "BENIGN": 26756,
-        "RECON": 8600,
-        "DOS": 175102,
-        "DDOS": 554787,
-        "SPOOFING": 11901,
-        "MIRAI": 57830,
+        "RECON": 8596,
+        "DOS": 171904,
+        "DDOS": 538709,
+        "MITM": 11901,
+        "MALWARE": 57108,
         "WEB": 598,
         "BRUTEFORCE": 309
       },
       "test": {
-        "BENIGN": 26757,
-        "RECON": 8601,
-        "DOS": 175103,
-        "DDOS": 554787,
-        "SPOOFING": 11901,
-        "MIRAI": 57830,
+        "BENIGN": 26756,
+        "RECON": 8597,
+        "DOS": 171905,
+        "DDOS": 538710,
+        "MITM": 11901,
+        "MALWARE": 57108,
         "WEB": 597,
         "BRUTEFORCE": 308
       }
     },
     "actual_proportions": {
-      "train": 0.6999999102745509,
-      "validation": 0.14999995513727546,
-      "test": 0.15000013458817366
+      "train": 0.6999998345347033,
+      "validation": 0.14999999080748352,
+      "test": 0.15000017465781318
     },
-    "class_weights": {
-      "BENIGN": 1.9761086523362792,
-      "RECON": 3.485579215958673,
-      "DOS": 0.7724699905176241,
-      "DDOS": 0.4339751078464848,
-      "SPOOFING": 2.9630300938327436,
-      "MIRAI": 1.3441590406952677,
-      "WEB": 13.227040889499847,
-      "BRUTEFORCE": 18.39497449700096
-    },
-    "weights_policy": "Square root of inverse training frequency: rare classes are up-weighted without letting a 300-row class dominate the loss.",
-    "scaler_fit_rows": 3900788
+    "feature_transform": "signed_log1p_standard",
+    "scaler_fit_rows": 3807444
   },
   "features": [
-    "flow_duration",
-    "Header_Length",
     "Protocol Type",
     "Duration",
     "Rate",
-    "Srate",
-    "Drate",
     "fin_flag_number",
     "syn_flag_number",
     "rst_flag_number",
     "psh_flag_number",
     "ack_flag_number",
-    "ece_flag_number",
-    "cwr_flag_number",
-    "ack_count",
-    "syn_count",
-    "fin_count",
-    "urg_count",
-    "rst_count",
     "HTTP",
     "HTTPS",
     "DNS",
-    "Telnet",
     "SMTP",
     "SSH",
-    "IRC",
     "TCP",
     "UDP",
     "DHCP",
     "ARP",
     "ICMP",
     "IPv",
-    "LLC",
     "Tot sum",
     "Min",
     "Max",
     "AVG",
     "Std",
-    "Tot size",
-    "IAT",
-    "Number",
-    "Magnitue",
-    "Radius",
-    "Covariance",
-    "Variance",
-    "Weight"
+    "Tot size"
   ],
   "classes": [
     "BENIGN",
     "RECON",
     "DOS",
     "DDOS",
-    "SPOOFING",
-    "MIRAI",
+    "MITM",
+    "MALWARE",
     "WEB",
     "BRUTEFORCE"
   ],
@@ -320,6 +358,7 @@
       "optimizer": "Adam",
       "learning_rate": 0.001,
       "batch_size": 256,
+      "steps_per_epoch": 488,
       "maximum_epochs": 150,
       "patience": 10,
       "monitor": "val_loss",
@@ -346,7 +385,7 @@
               "config": {
                 "batch_shape": [
                   null,
-                  46
+                  25
                 ],
                 "dtype": "float32",
                 "sparse": false,
@@ -377,9 +416,7 @@
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -399,7 +436,7 @@
               "build_config": {
                 "input_shape": [
                   null,
-                  46
+                  25
                 ]
               }
             },
@@ -424,9 +461,7 @@
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -471,9 +506,7 @@
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -518,9 +551,7 @@
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -565,9 +596,7 @@
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -605,16 +634,14 @@
                   },
                   "registered_name": null
                 },
-                "units": 46,
+                "units": 25,
                 "activation": "linear",
                 "use_bias": true,
                 "kernel_initializer": {
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -641,64 +668,300 @@
           ],
           "build_input_shape": [
             null,
-            46
+            25
           ]
         },
         "registered_name": null,
         "build_config": {
           "input_shape": [
             null,
-            46
+            25
           ]
         },
-        "compile_config": {
-          "optimizer": {
-            "module": "keras.optimizers",
-            "class_name": "Adam",
-            "config": {
-              "name": "adam",
-              "learning_rate": 9.999999747378752e-06,
-              "weight_decay": null,
-              "clipnorm": null,
-              "global_clipnorm": null,
-              "clipvalue": null,
-              "use_ema": false,
-              "ema_momentum": 0.99,
-              "ema_overwrite_frequency": null,
-              "loss_scale_factor": null,
-              "gradient_accumulation_steps": null,
-              "beta_1": 0.9,
-              "beta_2": 0.999,
-              "epsilon": 1e-07,
-              "amsgrad": false
-            },
-            "registered_name": null
-          },
-          "loss": "mse",
-          "loss_weights": null,
-          "metrics": [],
-          "weighted_metrics": null,
-          "run_eagerly": false,
-          "steps_per_execution": 1,
-          "jit_compile": false
-        }
+        "compile_config": {}
       },
+      "tensorflow_visible_gpus": [
+        "/physical_device:GPU:0",
+        "/physical_device:GPU:1"
+      ],
       "training_rows": "BENIGN only",
       "validation_rows": "BENIGN only",
-      "tensorflow_visible_gpus": [
-        "/physical_device:GPU:0"
-      ]
+      "selected": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.850447876146626
+      },
+      "candidates": [
+        {
+          "name": "bottleneck-8",
+          "bottleneck": 8,
+          "noise": 0.0,
+          "checkpoint": "best_autoencoder_bottleneck-8.keras",
+          "checkpoint_sha256": "99a319f0fc97234b7453d2e5e1f4feb083780919876c3b01e8ea95816b384d2d",
+          "best_epoch": 150,
+          "epochs_completed": 150,
+          "best_validation_loss": 0.015910428017377853,
+          "scores": {
+            "mse": {
+              "feature_error_scale": null,
+              "auc_by_category": {
+                "RECON": 0.7226809427018834,
+                "DOS": 0.9724677758411499,
+                "DDOS": 0.9873614829484114,
+                "MITM": 0.7243597007750278,
+                "MALWARE": 0.9880040581482168,
+                "WEB": 0.6653420906185016,
+                "BRUTEFORCE": 0.6511283075483538
+              },
+              "mean_auc": 0.8159063369402207
+            },
+            "normalized_mse": {
+              "feature_error_scale": [
+                0.03895555150004259,
+                0.014102971794579387,
+                0.06194920519997607,
+                0.001,
+                0.001,
+                0.001,
+                0.022167358760008284,
+                0.03173379434088046,
+                0.001449740585909758,
+                0.0028028193543747767,
+                0.001,
+                0.001,
+                0.001,
+                0.012197460224066505,
+                0.0011818571439032096,
+                0.001,
+                0.003903410612402085,
+                0.001,
+                0.002763919209793235,
+                0.06036394816338235,
+                0.008504965459015254,
+                0.04273346571854324,
+                0.041517157233737716,
+                0.01701667626912431,
+                0.01657243613915757
+              ],
+              "auc_by_category": {
+                "RECON": 0.7711760776480225,
+                "DOS": 0.9827193642664349,
+                "DDOS": 0.990587815218388,
+                "MITM": 0.7551527251366104,
+                "MALWARE": 0.9929872796482696,
+                "WEB": 0.7513876798677608,
+                "BRUTEFORCE": 0.7091241912408964
+              },
+              "mean_auc": 0.850447876146626
+            }
+          }
+        },
+        {
+          "name": "bottleneck-4",
+          "bottleneck": 4,
+          "noise": 0.0,
+          "checkpoint": "best_autoencoder_bottleneck-4.keras",
+          "checkpoint_sha256": "e0648282cc7d7a5e9f88a15ae507ee6768b2fb4a078fd1cf2950e6219aa4506f",
+          "best_epoch": 150,
+          "epochs_completed": 150,
+          "best_validation_loss": 0.03352705016732216,
+          "scores": {
+            "mse": {
+              "feature_error_scale": null,
+              "auc_by_category": {
+                "RECON": 0.7493630458485248,
+                "DOS": 0.9696336878621084,
+                "DDOS": 0.983836080793746,
+                "MITM": 0.7679066248561395,
+                "MALWARE": 0.980296026434998,
+                "WEB": 0.7433292241892671,
+                "BRUTEFORCE": 0.7126068205492183
+              },
+              "mean_auc": 0.8438530729334289
+            },
+            "normalized_mse": {
+              "feature_error_scale": [
+                0.03970670481673857,
+                0.02756809296740113,
+                0.13235700632765202,
+                0.001,
+                0.001,
+                0.001,
+                0.2555589563798177,
+                0.029813660637088596,
+                0.00785193364318827,
+                0.0036393329460141025,
+                0.0025698503775794697,
+                0.001,
+                0.001,
+                0.008638066189291629,
+                0.003320092715219705,
+                0.001,
+                0.001,
+                0.001,
+                0.0013656796329164183,
+                0.07143974792224021,
+                0.02099218688014339,
+                0.05155283178438751,
+                0.049207451637844235,
+                0.04880416162181997,
+                0.06451798616436927
+              ],
+              "auc_by_category": {
+                "RECON": 0.7352419910980857,
+                "DOS": 0.9804976955503235,
+                "DDOS": 0.9880603408679548,
+                "MITM": 0.7334362203231225,
+                "MALWARE": 0.9954827075252936,
+                "WEB": 0.7169587442269068,
+                "BRUTEFORCE": 0.678559592355899
+              },
+              "mean_auc": 0.8326053274210838
+            }
+          }
+        },
+        {
+          "name": "bottleneck-16",
+          "bottleneck": 16,
+          "noise": 0.0,
+          "checkpoint": "best_autoencoder_bottleneck-16.keras",
+          "checkpoint_sha256": "64c70c10b64e24b0f5784a7ada0d1e3aadafde9bf71716cb937a582881ea7ddc",
+          "best_epoch": 150,
+          "epochs_completed": 150,
+          "best_validation_loss": 0.004721936769783497,
+          "scores": {
+            "mse": {
+              "feature_error_scale": null,
+              "auc_by_category": {
+                "RECON": 0.7242661887817737,
+                "DOS": 0.9851125010272503,
+                "DDOS": 0.9917814993787768,
+                "MITM": 0.6030395320872959,
+                "MALWARE": 0.9920328480280282,
+                "WEB": 0.6329551437467095,
+                "BRUTEFORCE": 0.6438463912882136
+              },
+              "mean_auc": 0.7961477291911497
+            },
+            "normalized_mse": {
+              "feature_error_scale": [
+                0.037763515096205076,
+                0.001684538667538465,
+                0.0031190416780365287,
+                0.001,
+                0.001,
+                0.001,
+                0.001,
+                0.00929083532558226,
+                0.001,
+                0.0029617508179378004,
+                0.001,
+                0.001,
+                0.001,
+                0.012920520881848776,
+                0.001,
+                0.001,
+                0.001,
+                0.001,
+                0.001,
+                0.002972273752286837,
+                0.0019899639562095256,
+                0.014155276491325497,
+                0.004738298755181875,
+                0.013696854453075075,
+                0.0010420461523196732
+              ],
+              "auc_by_category": {
+                "RECON": 0.7244378145682879,
+                "DOS": 0.9905039205721055,
+                "DDOS": 0.9944790896147597,
+                "MITM": 0.6572838126131757,
+                "MALWARE": 0.9898409368853885,
+                "WEB": 0.6590170004064977,
+                "BRUTEFORCE": 0.6412562817474083
+              },
+              "mean_auc": 0.8081169794868034
+            }
+          }
+        },
+        {
+          "name": "bottleneck-8-denoising",
+          "bottleneck": 8,
+          "noise": 0.1,
+          "checkpoint": "best_autoencoder_bottleneck-8-denoising.keras",
+          "checkpoint_sha256": "f9fed2318bd614bd9727f8686d99ccd09310e319a5a80a8cb9458aafe02f6f31",
+          "best_epoch": 150,
+          "epochs_completed": 150,
+          "best_validation_loss": 0.007140172645449638,
+          "scores": {
+            "mse": {
+              "feature_error_scale": null,
+              "auc_by_category": {
+                "RECON": 0.7130737726614909,
+                "DOS": 0.9796540497503041,
+                "DDOS": 0.9902819850283302,
+                "MITM": 0.6409639693414759,
+                "MALWARE": 0.9915882281591383,
+                "WEB": 0.6353575680333758,
+                "BRUTEFORCE": 0.6499459819314035
+              },
+              "mean_auc": 0.8001236507007884
+            },
+            "normalized_mse": {
+              "feature_error_scale": [
+                0.037623207068033925,
+                0.0019733010235613788,
+                0.00996380563266942,
+                0.001,
+                0.001,
+                0.001,
+                0.001082774051601312,
+                0.012158919169786985,
+                0.001,
+                0.004300867243800797,
+                0.001,
+                0.001,
+                0.001,
+                0.018941411719910657,
+                0.001,
+                0.001,
+                0.001,
+                0.001,
+                0.001,
+                0.0074983495649345285,
+                0.003972718020671454,
+                0.015587376075940997,
+                0.0451058532188555,
+                0.006927169320574478,
+                0.00253629118566188
+              ],
+              "auc_by_category": {
+                "RECON": 0.7269163034523041,
+                "DOS": 0.9884322858787451,
+                "DDOS": 0.9944989529419864,
+                "MITM": 0.7113729693703557,
+                "MALWARE": 0.991897091161922,
+                "WEB": 0.6740669801316094,
+                "BRUTEFORCE": 0.6709588412797711
+              },
+              "mean_auc": 0.822591917745242
+            }
+          }
+        }
+      ],
+      "selection_rule": "Highest ROC-AUC of benign validation rows against each attack category, averaged over the attack categories; ties keep the earlier candidate."
     },
     "ann": {
       "seed": 42,
       "optimizer": "Adam",
       "learning_rate": 0.001,
-      "batch_size": 256,
-      "maximum_epochs": 50,
-      "patience": 10,
-      "monitor": "val_loss",
-      "best_epoch": 47,
-      "epochs_completed": 50,
+      "batch_size": 1024,
+      "steps_per_epoch": 2000,
+      "maximum_epochs": 80,
+      "patience": 12,
+      "monitor": "val_macro_f1",
+      "best_epoch": 20,
+      "epochs_completed": 32,
       "model": {
         "module": "keras",
         "class_name": "Sequential",
@@ -720,12 +983,12 @@
               "config": {
                 "batch_shape": [
                   null,
-                  46
+                  25
                 ],
                 "dtype": "float32",
                 "sparse": false,
                 "ragged": false,
-                "name": "input_layer_1",
+                "name": "input_layer_5",
                 "optional": false
               },
               "registered_name": null
@@ -734,7 +997,7 @@
               "module": "keras.layers",
               "class_name": "Dense",
               "config": {
-                "name": "dense_6",
+                "name": "dense_24",
                 "trainable": true,
                 "dtype": {
                   "module": "keras",
@@ -744,16 +1007,14 @@
                   },
                   "registered_name": null
                 },
-                "units": 128,
+                "units": 256,
                 "activation": "relu",
                 "use_bias": true,
                 "kernel_initializer": {
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -773,7 +1034,7 @@
               "build_config": {
                 "input_shape": [
                   null,
-                  46
+                  25
                 ]
               }
             },
@@ -801,7 +1062,7 @@
               "module": "keras.layers",
               "class_name": "Dense",
               "config": {
-                "name": "dense_7",
+                "name": "dense_25",
                 "trainable": true,
                 "dtype": {
                   "module": "keras",
@@ -811,16 +1072,14 @@
                   },
                   "registered_name": null
                 },
-                "units": 64,
+                "units": 128,
                 "activation": "relu",
                 "use_bias": true,
                 "kernel_initializer": {
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -840,7 +1099,7 @@
               "build_config": {
                 "input_shape": [
                   null,
-                  128
+                  256
                 ]
               }
             },
@@ -868,7 +1127,7 @@
               "module": "keras.layers",
               "class_name": "Dense",
               "config": {
-                "name": "dense_8",
+                "name": "dense_26",
                 "trainable": true,
                 "dtype": {
                   "module": "keras",
@@ -878,16 +1137,59 @@
                   },
                   "registered_name": null
                 },
-                "units": 32,
+                "units": 64,
                 "activation": "relu",
                 "use_bias": true,
                 "kernel_initializer": {
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
+                  },
+                  "registered_name": null
+                },
+                "bias_initializer": {
+                  "module": "keras.initializers",
+                  "class_name": "Zeros",
+                  "config": {},
+                  "registered_name": null
+                },
+                "kernel_regularizer": null,
+                "bias_regularizer": null,
+                "kernel_constraint": null,
+                "bias_constraint": null,
+                "quantization_config": null
+              },
+              "registered_name": null,
+              "build_config": {
+                "input_shape": [
+                  null,
+                  128
+                ]
+              }
+            },
+            {
+              "module": "keras.layers",
+              "class_name": "Dense",
+              "config": {
+                "name": "dense_27",
+                "trainable": true,
+                "dtype": {
+                  "module": "keras",
+                  "class_name": "DTypePolicy",
+                  "config": {
+                    "name": "float32"
+                  },
+                  "registered_name": null
+                },
+                "units": 34,
+                "activation": "softmax",
+                "use_bias": true,
+                "kernel_initializer": {
+                  "module": "keras.initializers",
+                  "class_name": "GlorotUniform",
+                  "config": {
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -915,8 +1217,8 @@
               "module": "keras.layers",
               "class_name": "Dense",
               "config": {
-                "name": "dense_9",
-                "trainable": true,
+                "name": "category_sum",
+                "trainable": false,
                 "dtype": {
                   "module": "keras",
                   "class_name": "DTypePolicy",
@@ -926,15 +1228,13 @@
                   "registered_name": null
                 },
                 "units": 8,
-                "activation": "softmax",
-                "use_bias": true,
+                "activation": "linear",
+                "use_bias": false,
                 "kernel_initializer": {
                   "module": "keras.initializers",
                   "class_name": "GlorotUniform",
                   "config": {
-                    "seed": null,
-                    "input_axes": null,
-                    "output_axes": null
+                    "seed": null
                   },
                   "registered_name": null
                 },
@@ -954,104 +1254,298 @@
               "build_config": {
                 "input_shape": [
                   null,
-                  32
+                  34
                 ]
               }
+            },
+            {
+              "module": "keras.layers",
+              "class_name": "ReLU",
+              "config": {
+                "name": "category",
+                "trainable": true,
+                "dtype": {
+                  "module": "keras",
+                  "class_name": "DTypePolicy",
+                  "config": {
+                    "name": "float32"
+                  },
+                  "registered_name": null
+                },
+                "max_value": 1.0,
+                "negative_slope": 0.0,
+                "threshold": 0.0
+              },
+              "registered_name": null
             }
           ],
           "build_input_shape": [
             null,
-            46
+            25
           ]
         },
         "registered_name": null,
         "build_config": {
           "input_shape": [
             null,
-            46
+            25
           ]
         },
-        "compile_config": {
-          "optimizer": {
-            "module": "keras.optimizers",
-            "class_name": "Adam",
-            "config": {
-              "name": "adam_1",
-              "learning_rate": 9.999999747378752e-06,
-              "weight_decay": null,
-              "clipnorm": null,
-              "global_clipnorm": null,
-              "clipvalue": null,
-              "use_ema": false,
-              "ema_momentum": 0.99,
-              "ema_overwrite_frequency": null,
-              "loss_scale_factor": null,
-              "gradient_accumulation_steps": null,
-              "beta_1": 0.9,
-              "beta_2": 0.999,
-              "epsilon": 1e-07,
-              "amsgrad": false
-            },
-            "registered_name": null
-          },
-          "loss": "sparse_categorical_crossentropy",
-          "loss_weights": null,
-          "metrics": [
-            "accuracy"
-          ],
-          "weighted_metrics": null,
-          "run_eagerly": false,
-          "steps_per_execution": 1,
-          "jit_compile": false
-        }
+        "compile_config": {}
       },
-      "training_rows": "All eight classes; weighted training loss",
-      "validation_rows": "All eight classes; unweighted validation loss",
       "tensorflow_visible_gpus": [
-        "/physical_device:GPU:0"
-      ]
+        "/physical_device:GPU:0",
+        "/physical_device:GPU:1"
+      ],
+      "training_rows": "All eight classes in class-balanced batches; unweighted loss",
+      "validation_rows": "All eight classes in their natural proportions",
+      "training_targets": "original_labels",
+      "training_target_count": 34,
+      "class_balance": 0.5,
+      "target_sampling_shares": {
+        "BenignTraffic": 0.04156365202652435,
+        "Recon-PingSweep": 0.0017446703294094399,
+        "Recon-OSScan": 0.012387606109323608,
+        "Recon-PortScan": 0.011391483956826277,
+        "Recon-HostDiscovery": 0.01450281807029329,
+        "VulnerabilityScan": 0.007646571984011487,
+        "DoS-HTTP_Flood": 0.010648857360812386,
+        "DoS-SYN_Flood": 0.05292383074936314,
+        "DoS-TCP_Flood": 0.05723415606697209,
+        "DoS-UDP_Flood": 0.07006629296460723,
+        "DDoS-ACK_Fragmentation": 0.0211117562059382,
+        "DDoS-UDP_Flood": 0.09177235800821176,
+        "DDoS-SlowLoris": 0.0061413657224020255,
+        "DDoS-ICMP_Flood": 0.06923426151911602,
+        "DDoS-RSTFINFlood": 0.05366940151283899,
+        "DDoS-PSHACK_Flood": 0.06125947897254366,
+        "DDoS-HTTP_Flood": 0.006636213569614484,
+        "DDoS-UDP_Fragmentation": 0.021293166773767018,
+        "DDoS-TCP_Flood": 0.06282443095655538,
+        "DDoS-SYN_Flood": 0.06548052041184459,
+        "DDoS-SynonymousIP_Flood": 0.07082441482435534,
+        "DDoS-ICMP_Fragmentation": 0.026507038661735937,
+        "MITM-ArpSpoofing": 0.022002600135156994,
+        "DNS_Spoofing": 0.016860725012697246,
+        "Mirai-greip_flood": 0.03188219310468806,
+        "Mirai-greeth_flood": 0.0356531862130443,
+        "Mirai-udpplain": 0.037411983864491516,
+        "SqlInjection": 0.0028908163625414886,
+        "CommandInjection": 0.002878826197376809,
+        "Backdoor_Malware": 0.002310977340977144,
+        "Uploading_Attack": 0.0013967272017166542,
+        "XSS": 0.002427766053059161,
+        "BrowserHijacking": 0.0029547226037319224,
+        "DictionaryBruteForce": 0.004465129153451977
+      },
+      "class_sampling_shares": {
+        "BENIGN": 0.04156365202652435,
+        "RECON": 0.0476731504498641,
+        "DOS": 0.19087313714175486,
+        "DDOS": 0.5567544071389234,
+        "MITM": 0.03886332514785424,
+        "MALWARE": 0.10494736318222388,
+        "WEB": 0.01485983575940318,
+        "BRUTEFORCE": 0.004465129153451977
+      },
+      "units": [
+        256,
+        128,
+        64
+      ],
+      "dropout": 0.2,
+      "best_validation": {
+        "val_loss": 0.3217503852607099,
+        "val_accuracy": 0.8615386312464686,
+        "val_macro_f1": 0.6521195025567977,
+        "val_benign_false_positive_rate": 0.162281357452534
+      },
+      "decision": {
+        "rule": "argmax",
+        "attack_threshold": null,
+        "comparison": ">",
+        "score": "1 - P(BENIGN)",
+        "target_false_positive_rate": null,
+        "calibration_partition": "validation",
+        "validation_rows": 815881,
+        "selected_point": "argmax",
+        "operating_points": {
+          "argmax": {
+            "attack_threshold": null,
+            "false_positive_rate": 0.162281357452534,
+            "missed_attack_rate": 0.0062423570410264535,
+            "macro_f1": 0.6521195025567977,
+            "f1_by_class": {
+              "BENIGN": 0.8286749482401656,
+              "RECON": 0.6089475378178307,
+              "DOS": 0.6779287550495777,
+              "DDOS": 0.9095881923312112,
+              "MITM": 0.704076427213282,
+              "MALWARE": 0.9961714085001756,
+              "WEB": 0.19235615287694247,
+              "BRUTEFORCE": 0.2992125984251969
+            },
+            "alerted_by_class": {
+              "RECON": 0.7741973010702652,
+              "DOS": 1.0,
+              "DDOS": 0.9999981437102405,
+              "MITM": 0.7718679102596421,
+              "MALWARE": 1.0,
+              "WEB": 0.7357859531772575,
+              "BRUTEFORCE": 0.6407766990291263
+            }
+          },
+          "target_fpr_0.005": {
+            "target_false_positive_rate": 0.005,
+            "attack_threshold": 0.9683771170675755,
+            "false_positive_rate": 0.004970847660337868,
+            "missed_attack_rate": 0.015308094408363695,
+            "macro_f1": 0.6300750460673323,
+            "f1_by_class": {
+              "BENIGN": 0.81342519745184,
+              "RECON": 0.5739455020530049,
+              "DOS": 0.6779287550495777,
+              "DDOS": 0.9095801733990041,
+              "MITM": 0.583161491781064,
+              "MALWARE": 0.9961714085001756,
+              "WEB": 0.19909502262443438,
+              "BRUTEFORCE": 0.287292817679558
+            },
+            "alerted_by_class": {
+              "RECON": 0.4714983713355049,
+              "DOS": 0.9999592795979151,
+              "DDOS": 0.9999424550174584,
+              "MITM": 0.43450130241156204,
+              "MALWARE": 0.9990894445611823,
+              "WEB": 0.20903010033444816,
+              "BRUTEFORCE": 0.21035598705501618
+            }
+          },
+          "target_fpr_0.01": {
+            "target_false_positive_rate": 0.01,
+            "attack_threshold": 0.9518942832946777,
+            "false_positive_rate": 0.009979070115114367,
+            "missed_attack_rate": 0.01393315380959924,
+            "macro_f1": 0.6401647142357958,
+            "f1_by_class": {
+              "BENIGN": 0.8246886674968866,
+              "RECON": 0.5961303315831116,
+              "DOS": 0.6779287550495777,
+              "DDOS": 0.9095860654741159,
+              "MITM": 0.6118810742423371,
+              "MALWARE": 0.9961714085001756,
+              "WEB": 0.21843003412969283,
+              "BRUTEFORCE": 0.2865013774104683
+            },
+            "alerted_by_class": {
+              "RECON": 0.5197766402978129,
+              "DOS": 0.999965096798213,
+              "DDOS": 0.99996844307409,
+              "MITM": 0.4832367027980842,
+              "MALWARE": 0.9991244659242138,
+              "WEB": 0.31605351170568563,
+              "BRUTEFORCE": 0.23948220064724918
+            }
+          },
+          "target_fpr_0.02": {
+            "target_false_positive_rate": 0.02,
+            "attack_threshold": 0.9138439819216728,
+            "false_positive_rate": 0.019995515024667364,
+            "missed_attack_rate": 0.012074132741961032,
+            "macro_f1": 0.6495146994524107,
+            "f1_by_class": {
+              "BENIGN": 0.8390048796096312,
+              "RECON": 0.6150451630697097,
+              "DOS": 0.6779287550495777,
+              "DDOS": 0.9095890114877936,
+              "MITM": 0.6502864698104892,
+              "MALWARE": 0.9961714085001756,
+              "WEB": 0.21688311688311687,
+              "BRUTEFORCE": 0.29120879120879123
+            },
+            "alerted_by_class": {
+              "RECON": 0.5757328990228013,
+              "DOS": 0.9999709139985108,
+              "DDOS": 0.999981437102406,
+              "MITM": 0.5581883875304596,
+              "MALWARE": 0.9991419766057295,
+              "WEB": 0.41471571906354515,
+              "BRUTEFORCE": 0.32362459546925565
+            }
+          },
+          "target_fpr_0.05": {
+            "target_false_positive_rate": 0.05,
+            "attack_threshold": 0.8265105932950974,
+            "false_positive_rate": 0.0499701001644491,
+            "missed_attack_rate": 0.009499128781878663,
+            "macro_f1": 0.657077975536569,
+            "f1_by_class": {
+              "BENIGN": 0.8519716445174372,
+              "RECON": 0.6227751196172249,
+              "DOS": 0.6779287550495777,
+              "DDOS": 0.9095881923312112,
+              "MITM": 0.6855401146871932,
+              "MALWARE": 0.9961714085001756,
+              "WEB": 0.21238047307498742,
+              "BRUTEFORCE": 0.3002680965147453
+            },
+            "alerted_by_class": {
+              "RECON": 0.6555374592833876,
+              "DOS": 0.9999825483991065,
+              "DDOS": 0.9999962874204812,
+              "MITM": 0.6528863120746156,
+              "MALWARE": 1.0,
+              "WEB": 0.6020066889632107,
+              "BRUTEFORCE": 0.47896440129449835
+            }
+          }
+        },
+        "population": "The ANN on its own, on every validation row (before the autoencoder decision).",
+        "method": "Highest ANN score decides the category.",
+        "calibrated_utc": "2026-12-12T11:57:33.260643+00:00"
+      }
     }
   },
   "versions": {
     "autoencoder": {
-      "python": "3.13.18",
-      "numpy": "2.4.6",
-      "pandas": "2.2.3",
+      "python": "3.13.16",
+      "numpy": "2.1.3",
+      "pandas": "2.3.3",
       "scikit-learn": "1.6.1",
       "joblib": "1.6.0",
       "tensorflow": "2.21.0",
-      "keras": "3.15.1",
+      "keras": "3.13.2",
       "matplotlib": "3.10.0"
     },
     "ann": {
-      "python": "3.13.18",
-      "numpy": "2.4.6",
-      "pandas": "2.2.3",
+      "python": "3.13.16",
+      "numpy": "2.1.3",
+      "pandas": "2.3.3",
       "scikit-learn": "1.6.1",
       "joblib": "1.6.0",
       "tensorflow": "2.21.0",
-      "keras": "3.15.1",
+      "keras": "3.13.2",
       "matplotlib": "3.10.0"
     },
     "evaluation": {
-      "python": "3.13.18",
-      "numpy": "2.4.6",
-      "pandas": "2.2.3",
+      "python": "3.13.16",
+      "numpy": "2.1.3",
+      "pandas": "2.3.3",
       "scikit-learn": "1.6.1",
       "joblib": "1.6.0",
       "tensorflow": "2.21.0",
-      "keras": "3.15.1",
+      "keras": "3.13.2",
       "matplotlib": "3.10.0"
     }
   },
   "export_versions": {
-    "python": "3.13.18",
-    "numpy": "2.4.6",
-    "pandas": "2.2.3",
+    "python": "3.13.16",
+    "numpy": "2.1.3",
+    "pandas": "2.3.3",
     "scikit-learn": "1.6.1",
     "joblib": "1.6.0",
     "tensorflow": "2.21.0",
-    "keras": "3.15.1",
+    "keras": "3.13.2",
     "matplotlib": "3.10.0"
   },
   "limitations": [

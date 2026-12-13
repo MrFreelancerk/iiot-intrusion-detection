@@ -17,8 +17,9 @@ from sklearn.preprocessing import StandardScaler
 from backend.detection.predictor import (Predictor, decide_categories, hybrid_outputs, reconstruction_errors,
                                          saved_attack_threshold, saved_error_scale, verify_bundle)
 from backend.detection.preprocessing import Preprocessor, compress_features, numeric_features
-from training.config import (AUTOENCODER_CANDIDATES, AUTOENCODER_SCORES, CLASSES,
-                             FEATURES, FEATURE_DEFINITIONS, FEATURE_TRANSFORM, LABEL_GROUPS, Run)
+from training.config import (AUTOENCODER_CANDIDATES, AUTOENCODER_SCORES, CLASSES, DATASET_FEATURES,
+                             FEATURES, FEATURE_DEFINITIONS, FEATURE_TRANSFORM, LABEL_GROUPS,
+                             REMOVED_FEATURES, Run)
 from training.utils import (
     ann_decision, ann_target_names, attack_threshold_for, audit_dataset, category_membership,
     category_scores, class_sampling_probabilities, class_scores,
@@ -149,14 +150,54 @@ class DataTests(unittest.TestCase):
             writer.writerow(columns)
             writer.writerows(records)
 
-    def test_feature_definitions_match_the_46_feature_contract(self):
-        self.assertEqual(len(FEATURES), 46)
+    def test_model_features_are_the_25_dataset_columns_a_packet_window_can_reproduce(self):
+        self.assertEqual(len(DATASET_FEATURES), 46)
+        self.assertEqual(FEATURES, (
+            "Protocol Type", "Duration", "Rate",
+            "fin_flag_number", "syn_flag_number", "rst_flag_number", "psh_flag_number", "ack_flag_number",
+            "HTTP", "HTTPS", "DNS", "SMTP", "SSH", "TCP", "UDP", "DHCP", "ARP", "ICMP", "IPv",
+            "Tot sum", "Min", "Max", "AVG", "Std", "Tot size",
+        ))
+        # Every dataset column is either a model feature or removed with a reason, never both.
+        self.assertEqual(sorted((*FEATURES, *REMOVED_FEATURES)), sorted(DATASET_FEATURES))
+        self.assertTrue(all(REMOVED_FEATURES.values()))
+        self.assertIn("IAT", REMOVED_FEATURES)
         self.assertEqual(len(FEATURE_DEFINITIONS), len(FEATURES))
         schema = feature_schema()
+        self.assertEqual(schema["names"], list(FEATURES))
         definitions = {feature["name"]: feature["definition"] for feature in schema["features"]}
         self.assertEqual(definitions["Tot sum"], "Sum of flow packet lengths")
         self.assertEqual(definitions["Min"], "Minimum flow packet length")
-        self.assertEqual(definitions["Weight"], "Product of incoming and outgoing packet counts")
+        self.assertEqual(definitions["Duration"], "IP time to live")
+        self.assertEqual(definitions["Tot size"], "Packet length")
+        self.assertEqual([entry["name"] for entry in schema["removed"]],
+                         [name for name in DATASET_FEATURES if name in REMOVED_FEATURES])
+        self.assertEqual({entry["name"]: entry["reason"] for entry in schema["removed"]}, REMOVED_FEATURES)
+
+    def test_audit_compares_only_the_model_features_of_a_full_dataset_file(self):
+        """A CICIoT2023 file holds all 46 columns; the removed ones must not influence the audit."""
+        directory = self.root / "full_release"
+        directory.mkdir()
+        benign, recon = self.labels[0], self.labels[1]
+
+        def row(seed, label, removed_value):
+            values = {name: float(seed + position) for position, name in enumerate(DATASET_FEATURES)}
+            values.update(dict.fromkeys(REMOVED_FEATURES, removed_value))
+            return [*values.values(), label]
+
+        self.write_csv("capture.csv", [
+            row(100, benign, 1.0),
+            row(100, benign, 2.0),     # differs only in removed columns: a duplicate
+            row(200, benign, 3.0),
+            row(200, recon, 166e6),    # same model features under another label: a conflict
+        ], columns=(*DATASET_FEATURES, "label"), directory=directory)
+        summary, statistics = scan_dataset(directory, self.root / "full.sqlite3")
+        self.assertEqual(summary["files"][0]["extra_columns"],
+                         [name for name in DATASET_FEATURES if name in REMOVED_FEATURES])
+        self.assertEqual([entry["feature"] for entry in statistics], list(FEATURES))
+        self.assertEqual(summary["valid_unique_vectors"], 2)
+        self.assertEqual(summary["duplicate_rows_after_first"], 2)
+        self.assertEqual(summary["rows_in_conflicting_vectors"], 2)
 
     def test_label_mapping_is_explicit(self):
         self.assertEqual([label_id(label) for label in self.labels], list(range(8)))

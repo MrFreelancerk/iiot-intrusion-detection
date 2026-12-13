@@ -81,9 +81,14 @@ function syncExportLink() {
 
 /* ------------------------------------------------------------ selected record */
 function renderDetail(item) {
+  const evidence = document.getElementById('evidence');
+  const detailCard = document.getElementById('detail-card');
   const panel = document.getElementById('detail-panel');
+  const hasItem = Boolean(item);
+  evidence.dataset.hasSelection = hasItem ? 'true' : 'false';
+  detailCard.classList.toggle('hidden', !hasItem);
   if (!item) {
-    panel.innerHTML = '<dt>Status</dt><dd>Select a row or a chart point to inspect the stored prediction.</dd>';
+    panel.innerHTML = '';
     return;
   }
   const outcome = outcomeOf(item);
@@ -95,6 +100,10 @@ function renderDetail(item) {
   const reason = outcome !== 'normal' && ratio !== null && ratio <= 1 ? EARLIER_RULE_REASON : OUTCOME_REASONS[outcome];
   const probabilities = Object.entries((item.detail && item.detail.class_probabilities) || {})
     .sort((left, right) => right[1] - left[1]);
+  // Live batches can be judged against a limit learned from the network's own normal traffic.
+  const thresholdSource = item.detail && item.detail.threshold_source
+    ? `${escapeHtml(item.detail.threshold_source)}, not the model threshold`
+    : 'model bundle (set on the training dataset)';
   panel.innerHTML = `
     <dt>Record</dt><dd class="mono">#${escapeHtml(item.id)}</dd>
     <dt>Traffic status</dt><dd>${outcomeBadge(item)}</dd>
@@ -102,6 +111,7 @@ function renderDetail(item) {
     <dt>Why</dt><dd>${reason}</dd>
     <dt>Reconstruction error</dt><dd class="mono">${formatScore(item.reconstruction_error)}</dd>
     <dt>Detection threshold</dt><dd class="mono">${formatScore(item.threshold)}</dd>
+    <dt>Threshold from</dt><dd>${thresholdSource}</dd>
     <dt>Error vs threshold</dt><dd class="mono">${comparison}</dd>
     <dt>Prediction confidence</dt><dd class="mono">${item.confidence === null || item.confidence === undefined
       ? 'not applicable (the ANN classifier runs on anomalies only)' : formatConfidence(item.confidence)}</dd>
@@ -132,10 +142,62 @@ function selectRecord(item, { reveal = false } = {}) {
   renderDetail(item);
   markSelectedRow();
   drawErrorChart();
+  if (errorChart) errorChart.resize();
   if (reveal) document.getElementById('evidence').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+function clearSelection() {
+  selected = null;
+  renderDetail(null);
+  markSelectedRow();
+  drawErrorChart();
+  if (errorChart) errorChart.resize();
+}
+
 /* -------------------------------------------------------------------- table */
+function buildPageRange(current, pages) {
+  if (pages <= 7) return Array.from({ length: pages }, (_, idx) => idx + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, '...', pages];
+  if (current >= pages - 3) return [1, '...', pages - 4, pages - 3, pages - 2, pages - 1, pages];
+  return [1, '...', current - 1, current, current + 1, '...', pages];
+}
+
+function renderPagination() {
+  const page = Math.floor(offset / PAGE_SIZE) + 1;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const start = total ? offset + 1 : 0;
+  const end = Math.min(offset + items.length, total);
+
+  document.getElementById('page-indicator').textContent = total
+    ? `${formatNumber(start)}–${formatNumber(end)} of ${formatNumber(total)} · Page ${formatNumber(page)} / ${formatNumber(pages)}`
+    : '0 records';
+
+  const jumpInput = document.getElementById('page-jump-input');
+  jumpInput.max = String(pages);
+  jumpInput.placeholder = String(page);
+  jumpInput.disabled = pages <= 1;
+
+  const controls = document.getElementById('pagination-controls');
+  const range = buildPageRange(page, pages);
+  const buttons = [
+    `<button class="btn small secondary pagination-btn" type="button" data-page="${page - 1}"${page <= 1 ? ' disabled' : ''}>‹ Prev</button>`,
+    ...range.map((entry) => (entry === '...'
+      ? '<span class="pagination-ellipsis" aria-hidden="true">…</span>'
+      : `<button class="btn small ${entry === page ? 'active' : 'secondary'} pagination-btn" type="button" data-page="${entry}"${entry === page ? ' aria-current="page"' : ''}>${formatNumber(entry)}</button>`)),
+    `<button class="btn small secondary pagination-btn" type="button" data-page="${page + 1}"${page >= pages ? ' disabled' : ''}>Next ›</button>`,
+  ];
+  controls.innerHTML = buttons.join('');
+}
+
+function goToPage(targetPage) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const clamped = Math.min(pages, Math.max(1, Math.trunc(Number(targetPage) || 1)));
+  const nextOffset = (clamped - 1) * PAGE_SIZE;
+  if (nextOffset === offset) return;
+  offset = nextOffset;
+  load();
+}
+
 function renderTable() {
   const tbody = document.getElementById('feed-body');
   tbody.innerHTML = items.length
@@ -155,12 +217,8 @@ function renderTable() {
     : '<tr><td colspan="10" class="empty">No stored detections match these filters.</td></tr>';
   markSelectedRow();
 
-  const page = Math.floor(offset / PAGE_SIZE) + 1;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  document.getElementById('page-indicator').textContent = `page ${page} of ${pages}`;
   document.getElementById('result-count').textContent = `${formatNumber(total)} ${total === 1 ? 'record' : 'records'}`;
-  document.getElementById('older').disabled = offset + PAGE_SIZE >= total;
-  document.getElementById('newer').disabled = offset === 0;
+  renderPagination();
 }
 
 function rowFromEvent(event) {
@@ -364,15 +422,18 @@ function reloadFromFirstPage() {
 document.getElementById('filter-status').addEventListener('change', reloadFromFirstPage);
 document.getElementById('filter-category').addEventListener('change', reloadFromFirstPage);
 document.getElementById('feed-refresh').addEventListener('click', () => load());
-document.getElementById('older').addEventListener('click', () => {
-  if (offset + PAGE_SIZE < total) {
-    offset += PAGE_SIZE;
-    load();
-  }
+document.getElementById('detail-close').addEventListener('click', () => clearSelection());
+document.getElementById('pagination-controls').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-page]');
+  if (button && !button.disabled) goToPage(button.dataset.page);
 });
-document.getElementById('newer').addEventListener('click', () => {
-  offset = Math.max(0, offset - PAGE_SIZE);
-  load();
+document.getElementById('pagination-jump').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = document.getElementById('page-jump-input');
+  if (input.value) {
+    goToPage(input.value);
+    input.value = '';
+  }
 });
 document.addEventListener('themechange', () => {
   // Axis and grid colours come from the theme, so rebuild rather than update.
@@ -381,5 +442,20 @@ document.addEventListener('themechange', () => {
   drawErrorChart();
 });
 
+function applyInitialFiltersFromUrl() {
+  const query = new URLSearchParams(window.location.search);
+  const statusSelect = document.getElementById('filter-status');
+  const categorySelect = document.getElementById('filter-category');
+  const statusParam = query.get('status');
+  const categoryParam = query.get('category');
+  if (statusParam && [...(statusSelect?.options || [])].some((opt) => opt.value === statusParam)) {
+    statusSelect.value = statusParam;
+  }
+  if (categoryParam && [...(categorySelect?.options || [])].some((opt) => opt.value === categoryParam)) {
+    categorySelect.value = categoryParam;
+  }
+}
+
+applyInitialFiltersFromUrl();
 load();
 setInterval(() => load({ background: true }), REFRESH_MS);

@@ -55,31 +55,31 @@ function displayDayIndex(ms) {
   return Math.floor((ms + DISPLAY_OFFSET_MS) / 86_400_000);
 }
 
-/* Chart colors per theme; the UI tokens live in styles.css. */
+/* Chart colors per theme; aligned with #101015, #506385, #F1F0E1 palette. */
 const CHART_PALETTES = {
   dark: {
-    text: '#8a8a8a', grid: 'rgba(255, 255, 255, 0.08)', fallback: '#9a9a9a',
-    normal: '#6fbf8f', anomaly: '#e07a7a',
-    series: '#6b87c4', seriesFill: 'rgba(107, 135, 196, 0.16)',
-    seriesTop: 'rgba(107, 135, 196, 0.36)', seriesBottom: 'rgba(107, 135, 196, 0.01)',
-    tooltipBg: '#161616', tooltipTitle: '#f5f5f5', tooltipBody: '#a3a3a3', tooltipBorder: '#2a2a2a',
-    threshold: '#d9b25f',
-    sources: ['#5b74a8', '#d98a5c', '#6fbf8f', '#9a86c9', '#c77fa2', '#7d95c9', '#d9b25f', '#e07a7a'],
+    text: '#AEADA4', grid: '#333333', fallback: '#AEADA4',
+    normal: '#5dc488', anomaly: '#e47878',
+    series: '#506385', seriesFill: 'rgba(80, 99, 133, 0.24)',
+    seriesTop: 'rgba(80, 99, 133, 0.42)', seriesBottom: 'rgba(80, 99, 133, 0.02)',
+    tooltipBg: '#1F1F21', tooltipTitle: '#F1F0E1', tooltipBody: '#AEADA4', tooltipBorder: '#333336',
+    threshold: '#dfb660',
+    sources: ['#506385', '#d98a5c', '#5dc488', '#9a86c9', '#c77fa2', '#8fa6cf', '#dfb660', '#e47878'],
     categories: {
-      BENIGN: '#6fbf8f', RECON: '#5b74a8', DOS: '#e07a7a', DDOS: '#d98a5c',
-      MITM: '#d9b25f', MALWARE: '#9a86c9', WEB: '#c77fa2', BRUTEFORCE: '#7d95c9',
+      BENIGN: '#5dc488', RECON: '#506385', DOS: '#e47878', DDOS: '#d98a5c',
+      MITM: '#dfb660', MALWARE: '#9a86c9', WEB: '#c77fa2', BRUTEFORCE: '#8fa6cf',
     },
   },
   light: {
-    text: '#6b6b6b', grid: 'rgba(0, 0, 0, 0.07)', fallback: '#9a9a9a',
-    normal: '#2e7d4f', anomaly: '#b33636',
-    series: '#3d5180', seriesFill: 'rgba(61, 81, 128, 0.14)',
-    seriesTop: 'rgba(61, 81, 128, 0.28)', seriesBottom: 'rgba(61, 81, 128, 0.01)',
-    tooltipBg: '#faf8f3', tooltipTitle: '#1a1a1a', tooltipBody: '#5d5d5d', tooltipBorder: '#cfccc4',
+    text: '#565864', grid: 'rgba(16, 16, 21, 0.08)', fallback: '#8c8d96',
+    normal: '#246c44', anomaly: '#b53434',
+    series: '#506385', seriesFill: 'rgba(80, 99, 133, 0.16)',
+    seriesTop: 'rgba(80, 99, 133, 0.30)', seriesBottom: 'rgba(80, 99, 133, 0.02)',
+    tooltipBg: '#faf9f0', tooltipTitle: '#101015', tooltipBody: '#565864', tooltipBorder: '#b4b19c',
     threshold: '#8a6d1f',
-    sources: ['#3d5180', '#a05a2c', '#2e7d4f', '#5d4a8f', '#93496b', '#2e6178', '#8a6d1f', '#b33636'],
+    sources: ['#506385', '#a05a2c', '#246c44', '#5d4a8f', '#93496b', '#2e6178', '#8a6d1f', '#b53434'],
     categories: {
-      BENIGN: '#2e7d4f', RECON: '#3d5180', DOS: '#b33636', DDOS: '#a05a2c',
+      BENIGN: '#246c44', RECON: '#506385', DOS: '#b53434', DDOS: '#a05a2c',
       MITM: '#8a6d1f', MALWARE: '#5d4a8f', WEB: '#93496b', BRUTEFORCE: '#2e6178',
     },
   },
@@ -103,7 +103,7 @@ function applyChartDefaults() {
   const palette = chartPalette();
   Chart.defaults.color = palette.text;
   Chart.defaults.borderColor = palette.grid;
-  Chart.defaults.font.family = '"Segoe UI", system-ui, sans-serif';
+  Chart.defaults.font.family = '"Proto Mono", "Chakra Petch", "Segoe UI", system-ui, sans-serif';
   Chart.defaults.plugins.legend.labels.usePointStyle = true;
   Chart.defaults.plugins.legend.labels.boxWidth = 7;
   Chart.defaults.plugins.tooltip.backgroundColor = palette.tooltipBg;
@@ -112,7 +112,7 @@ function applyChartDefaults() {
   Chart.defaults.plugins.tooltip.borderColor = palette.tooltipBorder;
   Chart.defaults.plugins.tooltip.borderWidth = 1;
   Chart.defaults.plugins.tooltip.cornerRadius = 0;
-  Chart.defaults.plugins.tooltip.padding = 10;
+  Chart.defaults.plugins.tooltip.padding = 11;
   Chart.defaults.plugins.tooltip.boxWidth = 8;
   Chart.defaults.plugins.tooltip.boxHeight = 8;
   Chart.defaults.plugins.tooltip.boxPadding = 5;
@@ -261,6 +261,81 @@ function wireSidebarToggle() {
   DESKTOP_SIDEBAR.addEventListener('change', update);
   document.addEventListener('sidebarchange', update);
   update();
+
+  /* Skip tooltip delay & animation when moving between adjacent collapsed-rail items. */
+  const sidebar = document.getElementById('sidebar');
+  if (sidebar) {
+    let tooltipWarmTimer = null;
+    let tooltipCoolTimer = null;
+    sidebar.addEventListener('pointerenter', (event) => {
+      if (!DESKTOP_SIDEBAR.matches || !sidebarCollapsed()) return;
+      if (!event.target.closest('.nav a[data-tooltip]')) return;
+      clearTimeout(tooltipCoolTimer);
+      if (!sidebar.dataset.tooltipInstant) {
+        clearTimeout(tooltipWarmTimer);
+        tooltipWarmTimer = setTimeout(() => {
+          sidebar.dataset.tooltipInstant = 'true';
+        }, 160);
+      }
+    }, true);
+    sidebar.addEventListener('pointerleave', (event) => {
+      if (!event.target.closest('.nav a[data-tooltip]')) return;
+      clearTimeout(tooltipWarmTimer);
+      tooltipCoolTimer = setTimeout(() => {
+        delete sidebar.dataset.tooltipInstant;
+      }, 220);
+    }, true);
+  }
+}
+
+/* Segmented controls: slide a clip-path highlight pill smoothly between active buttons
+   without mutating layout properties. Re-syncs instantaneously on resize or count updates. */
+function syncSegmented(container, instant = false) {
+  if (!container) return;
+  let highlight = container.querySelector(':scope > .seg-highlight');
+  if (!highlight) {
+    highlight = document.createElement('span');
+    highlight.className = 'seg-highlight';
+    highlight.setAttribute('aria-hidden', 'true');
+    container.prepend(highlight);
+  }
+  const active = container.querySelector('button[aria-pressed="true"]');
+  if (!active || active.offsetWidth === 0 || container.clientWidth === 0) {
+    highlight.style.clipPath = 'inset(0 100% 0 0)';
+    return;
+  }
+  const top = active.offsetTop;
+  const left = active.offsetLeft;
+  const right = Math.max(0, container.clientWidth - (left + active.offsetWidth));
+  const bottom = Math.max(0, container.clientHeight - (top + active.offsetHeight));
+  if (instant || container.dataset.ready !== 'true') {
+    container.dataset.instant = 'true';
+  }
+  highlight.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+  container.dataset.ready = 'true';
+  if (container.dataset.instant === 'true') {
+    requestAnimationFrame(() => { delete container.dataset.instant; });
+  }
+}
+
+function initSegmentedControls(root = document) {
+  for (const container of root.querySelectorAll('.segmented')) {
+    if (container.dataset.segmentedWired === 'true') {
+      syncSegmented(container, true);
+      continue;
+    }
+    container.dataset.segmentedWired = 'true';
+    syncSegmented(container, true);
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(() => syncSegmented(container, true));
+      observer.observe(container);
+    }
+    container.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      requestAnimationFrame(() => syncSegmented(container, false));
+    });
+  }
 }
 
 function mountShell() {
@@ -292,9 +367,9 @@ function mountShell() {
         <div class="nav-label">Workspace</div>
         ${links}
       </nav>
-      <nav class="nav">
+      <nav class="nav nav-session">
         <div class="nav-label">Session</div>
-        <a href="#" id="logout-link">
+        <a href="#" id="logout-link" class="nav-logout">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3"/><path d="M10 17l5-5-5-5M15 12H3"/></svg>
           <span>Logout</span>
         </a>
@@ -339,7 +414,7 @@ function mountShell() {
             </svg>
             <span class="bell-count hidden" id="bell-count"></span>
           </button>
-          <div class="bell-panel hidden" id="bell-panel" role="dialog" aria-label="Notifications">
+          <div class="bell-panel" id="bell-panel" data-open="false" role="dialog" aria-label="Notifications">
             <div class="bell-head">
               <strong>Notifications</strong>
               <button class="btn small secondary" id="bell-clear" type="button">Mark all read</button>
@@ -349,12 +424,9 @@ function mountShell() {
         </div>
         <span class="topbar-sep" aria-hidden="true"></span>
         <span class="topbar-clock" id="clock"></span>
-        <span class="user-chip" title="Signed-in operator">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="12" cy="8" r="4"/>
-            <path d="M5 20a7 7 0 0 1 14 0"/>
-          </svg>
-          <span id="username">operator</span>
+        <span class="user-chip" id="user-chip" title="Signed-in operator">
+          <span class="user-avatar" id="user-avatar" aria-hidden="true">O</span>
+          <span class="user-name" id="username">operator</span>
         </span>
       </div>`;
     document.querySelector('.topbar-actions').prepend(makeThemeToggle());
@@ -365,9 +437,16 @@ function mountShell() {
     setInterval(tick, 1000);
     wireBell();
     api('/api/auth/session').then((session) => {
-      document.getElementById('username').textContent = session.username;
+      const name = String(session?.username || 'operator').trim() || 'operator';
+      const usernameEl = document.getElementById('username');
+      const avatarEl = document.getElementById('user-avatar');
+      const chipEl = document.getElementById('user-chip');
+      if (usernameEl) usernameEl.textContent = name;
+      if (avatarEl) avatarEl.textContent = name.charAt(0).toUpperCase();
+      if (chipEl) chipEl.title = `Signed in as ${name}`;
     }).catch(() => {});
     wireSidebarToggle();
+    initSegmentedControls();
   }
 }
 
@@ -383,7 +462,28 @@ function toast(message, kind = 'info') {
   element.className = `toast ${kind}`;
   element.textContent = message;
   document.body.appendChild(element);
-  setTimeout(() => element.remove(), 4500);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => { element.dataset.visible = 'true'; });
+  });
+  let remaining = 4500;
+  let startedAt = Date.now();
+  let timer = null;
+  const dismiss = () => {
+    element.dataset.visible = 'false';
+    const cleanup = () => element.remove();
+    element.addEventListener('transitionend', cleanup, { once: true });
+    setTimeout(cleanup, 450);
+  };
+  const startTimer = () => {
+    startedAt = Date.now();
+    timer = setTimeout(dismiss, remaining);
+  };
+  element.addEventListener('mouseenter', () => {
+    clearTimeout(timer);
+    remaining = Math.max(400, remaining - (Date.now() - startedAt));
+  });
+  element.addEventListener('mouseleave', startTimer);
+  startTimer();
 }
 
 function categoryClass(category) {
@@ -475,17 +575,20 @@ function wireBell() {
   const button = document.getElementById('bell-btn');
   const panel = document.getElementById('bell-panel');
   if (!button || !panel) return;
+  const isOpen = () => panel.dataset.open === 'true';
   const setOpen = (open, restoreFocus = false) => {
-    panel.classList.toggle('hidden', !open);
+    panel.dataset.open = open ? 'true' : 'false';
+    panel.setAttribute('aria-hidden', String(!open));
     button.setAttribute('aria-expanded', String(open));
     if (open) renderBellPanel();
     else if (restoreFocus) button.focus();
   };
+  panel.setAttribute('aria-hidden', String(!isOpen()));
   updateBell();
   renderBellPanel();
   button.addEventListener('click', (event) => {
     event.stopPropagation();
-    setOpen(panel.classList.contains('hidden'));
+    setOpen(!isOpen());
   });
   document.getElementById('bell-clear').addEventListener('click', () => {
     localStorage.setItem(ALERTS_UNREAD_KEY, '0');
@@ -493,15 +596,16 @@ function wireBell() {
   });
   document.addEventListener('click', (event) => {
     const wrap = document.getElementById('bell-wrap');
-    if (wrap && !wrap.contains(event.target) && !panel.classList.contains('hidden')) {
+    if (wrap && !wrap.contains(event.target) && isOpen()) {
       setOpen(false);
     }
-  });
+  }, true);
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !panel.classList.contains('hidden')) {
+    if (event.key === 'Escape' && isOpen()) {
+      event.preventDefault();
       setOpen(false, true);
     }
-  });
+  }, true);
 }
 
 function raiseAnomalyAlerts(rows) {

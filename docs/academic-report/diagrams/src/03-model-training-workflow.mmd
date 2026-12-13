@@ -1,0 +1,14 @@
+flowchart TB
+  S1["1 Settings and runtime check"] --> S2["2 Configuration<br/>features, classes, hyperparameters"]
+  S2 --> S3["3 to 5 Shared code<br/>utilities, preprocessing, two-stage<br/>rule"]
+  S3 --> S6["6 Dataset audit<br/>index of valid unique feature vectors"]
+  S6 --> S7["7 Clean, split and scale<br/>train, validation, test arrays and<br/>scaler"]
+  S7 --> S8["8 Train four benign autoencoder<br/>candidates"]
+  S8 --> S8b["Select the candidate and the score<br/>highest mean ROC-AUC against the<br/>attack categories"]
+  S8b --> S8c["Freeze the threshold on validation<br/>records"]
+  S7 --> S9["9 Train the ANN<br/>class-balanced batches, best<br/>validation macro F1"]
+  S8c --> S10["10 Held-out evaluation<br/>autoencoder, ANN alone, two-stage<br/>system"]
+  S9 --> S10
+  S10 --> S11["11 Export and reload check<br/>bundle, manifest, 31 fixture records"]
+  S11 --> S11b["11b Unknown-attack test<br/>one category left out at a time"]
+  S11b --> S12["12 Collect the artifacts in one zip<br/>file"]

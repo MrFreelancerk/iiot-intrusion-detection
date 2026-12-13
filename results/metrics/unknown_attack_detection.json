@@ -1,0 +1,231 @@
+{
+  "run_id": "final-03",
+  "development": false,
+  "evaluation_partition": "test",
+  "decision_rule": "two_stage",
+  "method": "For each category, the ANN was trained without it, and the autoencoder design and its threshold were chosen on validation rows without it. Rates are shares of that category's test rows: 'anomaly_rate' is what the autoencoder still noticed, 'attack_rate' the part the ANN named as an attack it knows, 'unclassified_rate' the part left as an unclassified anomaly. 'ann_alone_attack_rate' is the ANN on every row.",
+  "maximum_epochs": 12,
+  "families": {
+    "RECON": {
+      "test_rows": 8597,
+      "anomaly_rate": 0.5583343026637199,
+      "attack_rate": 0.39723159241595907,
+      "unclassified_rate": 0.16110271024776085,
+      "normal_rate": 0.4416656973362801,
+      "ann_alone_attack_rate": 0.5767128067930674,
+      "assigned": {
+        "BENIGN": 0.16110271024776085,
+        "DOS": 0.02454344538792602,
+        "DDOS": 0.08095847388623939,
+        "MITM": 0.12899848784459694,
+        "WEB": 0.11934395719437013,
+        "BRUTEFORCE": 0.04338722810282657
+      },
+      "benign": {
+        "rows": 26756,
+        "anomaly_rate": 0.15368515473164898,
+        "attack_rate": 0.04578412318732247,
+        "ann_alone_attack_rate": 0.12225295260876065
+      },
+      "ann": {
+        "best_epoch": 9,
+        "epochs_completed": 12,
+        "attack_threshold": null
+      },
+      "autoencoder": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.8636598425630599,
+        "threshold": 0.8041917648821976
+      }
+    },
+    "DOS": {
+      "test_rows": 171905,
+      "anomaly_rate": 0.9918210639597452,
+      "attack_rate": 0.9917977952939123,
+      "unclassified_rate": 2.3268665832872807e-05,
+      "normal_rate": 0.008178936040254792,
+      "ann_alone_attack_rate": 0.9999709141677089,
+      "assigned": {
+        "DDOS": 0.9254762805037666,
+        "MALWARE": 0.060806840987754865
+      },
+      "benign": {
+        "rows": 26756,
+        "anomaly_rate": 0.20122589325758708,
+        "attack_rate": 0.06824637464493945,
+        "ann_alone_attack_rate": 0.14777993721034535
+      },
+      "ann": {
+        "best_epoch": 10,
+        "epochs_completed": 12,
+        "attack_threshold": null
+      },
+      "autoencoder": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.8284026281266579,
+        "threshold": 0.6488006617641382
+      }
+    },
+    "DDOS": {
+      "test_rows": 538710,
+      "anomaly_rate": 0.9970930556329008,
+      "attack_rate": 0.9970429359024336,
+      "unclassified_rate": 5.0119730467227266e-05,
+      "normal_rate": 0.002906944367099181,
+      "ann_alone_attack_rate": 0.9999387425516512,
+      "assigned": {
+        "RECON": 0.0770340257281283,
+        "DOS": 0.9068162833435429,
+        "MALWARE": 0.012917896456349427
+      },
+      "benign": {
+        "rows": 26756,
+        "anomaly_rate": 0.20208551352967558,
+        "attack_rate": 0.07785169681566752,
+        "ann_alone_attack_rate": 0.1803707579608312
+      },
+      "ann": {
+        "best_epoch": 10,
+        "epochs_completed": 12,
+        "attack_threshold": null
+      },
+      "autoencoder": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.8270912196346658,
+        "threshold": 0.646377026081694
+      }
+    },
+    "MITM": {
+      "test_rows": 11901,
+      "anomaly_rate": 0.4781951096546509,
+      "attack_rate": 0.3185446601125956,
+      "unclassified_rate": 0.1596504495420553,
+      "normal_rate": 0.5218048903453492,
+      "ann_alone_attack_rate": 0.5078564826485169,
+      "assigned": {
+        "BENIGN": 0.1596504495420553,
+        "RECON": 0.17864045038232082,
+        "DOS": 0.005629779010167213,
+        "WEB": 0.12956894378623646
+      },
+      "benign": {
+        "rows": 26756,
+        "anomaly_rate": 0.14127672297802363,
+        "attack_rate": 0.04253251607116161,
+        "ann_alone_attack_rate": 0.12307519808641053
+      },
+      "ann": {
+        "best_epoch": 11,
+        "epochs_completed": 12,
+        "attack_threshold": null
+      },
+      "autoencoder": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.8663304013149621,
+        "threshold": 0.8551262179753207
+      }
+    },
+    "MALWARE": {
+      "test_rows": 57108,
+      "anomaly_rate": 0.9960075646144148,
+      "attack_rate": 0.9952370946277229,
+      "unclassified_rate": 0.000770469986691882,
+      "normal_rate": 0.003992435385585207,
+      "ann_alone_attack_rate": 0.9992295300133082,
+      "assigned": {
+        "DOS": 0.6994116411010717,
+        "DDOS": 0.29403936401204733
+      },
+      "benign": {
+        "rows": 26756,
+        "anomaly_rate": 0.20208551352967558,
+        "attack_rate": 0.07030198833906413,
+        "ann_alone_attack_rate": 0.1620197338914636
+      },
+      "ann": {
+        "best_epoch": 11,
+        "epochs_completed": 12,
+        "attack_threshold": null
+      },
+      "autoencoder": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.826691308896352,
+        "threshold": 0.646377026081694
+      }
+    },
+    "WEB": {
+      "test_rows": 597,
+      "anomaly_rate": 0.4388609715242881,
+      "attack_rate": 0.32998324958123953,
+      "unclassified_rate": 0.10887772194304858,
+      "normal_rate": 0.5611390284757118,
+      "ann_alone_attack_rate": 0.6030150753768844,
+      "assigned": {
+        "BENIGN": 0.10887772194304858,
+        "RECON": 0.17587939698492464,
+        "MITM": 0.152428810720268
+      },
+      "benign": {
+        "rows": 26756,
+        "anomaly_rate": 0.14030497832261923,
+        "attack_rate": 0.05251158618627597,
+        "ann_alone_attack_rate": 0.162991478546868
+      },
+      "ann": {
+        "best_epoch": 11,
+        "epochs_completed": 12,
+        "attack_threshold": null
+      },
+      "autoencoder": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.8669579088597702,
+        "threshold": 0.8591959671323082
+      }
+    },
+    "BRUTEFORCE": {
+      "test_rows": 308,
+      "anomaly_rate": 0.4383116883116883,
+      "attack_rate": 0.38636363636363635,
+      "unclassified_rate": 0.05194805194805195,
+      "normal_rate": 0.5616883116883117,
+      "ann_alone_attack_rate": 0.6363636363636364,
+      "assigned": {
+        "BENIGN": 0.05194805194805195,
+        "RECON": 0.32142857142857145,
+        "MITM": 0.03571428571428571,
+        "WEB": 0.02922077922077922
+      },
+      "benign": {
+        "rows": 26756,
+        "anomaly_rate": 0.14677081776050233,
+        "attack_rate": 0.05845417850201824,
+        "ann_alone_attack_rate": 0.1617954851248318
+      },
+      "ann": {
+        "best_epoch": 7,
+        "epochs_completed": 12,
+        "attack_threshold": null
+      },
+      "autoencoder": {
+        "name": "bottleneck-8",
+        "score": "normalized_mse",
+        "selection": 0.8740018236309143,
+        "threshold": 0.8342887212818565
+      }
+    }
+  },
+  "skipped": {},
+  "mean_over_families": {
+    "anomaly_rate": 0.6998033937659154,
+    "attack_rate": 0.6308858520424999,
+    "unclassified_rate": 0.06891754172341552,
+    "ann_alone_attack_rate": 0.7604410268449676
+  },
+  "limitations": "A held-out category of this benchmark stands in for an unknown attack. It shares the capture environment and the feature extractor with the training data, so real unknown attacks may be harder. Within-benchmark evaluation with whole capture sessions held out where the data identifies them. Unseen-attack and deployment generalization are untested. No session information was used, so near-duplicate records from one capture may cross partitions; these metrics are for development only."
+}

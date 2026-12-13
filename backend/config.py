@@ -147,3 +147,8 @@ class Settings:
     @property
     def metrics_directory(self):
         return self.results_directory / "metrics"
+
+    @property
+    def baseline_path(self):
+        """Limits learned from local normal traffic, kept next to the database they belong to."""
+        return self.database_path.with_name("live_baseline.json")

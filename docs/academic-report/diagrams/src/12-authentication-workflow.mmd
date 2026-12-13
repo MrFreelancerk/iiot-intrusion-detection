@@ -1,0 +1,32 @@
+%%{init: {"sequence": {"width": 190, "actorMargin": 46, "messageMargin": 20}}}%%
+sequenceDiagram
+  autonumber
+  actor U as Operator
+  participant B as Browser
+  participant A as Flask auth routes
+  participant D as SQLite users table
+  U->>B: Opens /dashboard without a session
+  B->>A: GET /dashboard
+  A-->>B: Redirect to /login
+  U->>B: Enters username and password
+  B->>A: POST /api/auth/login
+  A->>A: Check the lockout counter for username and client address
+  alt locked out
+    A-->>B: 429 with Retry-After
+  else may try
+    A->>D: Find user by username
+    D-->>A: Stored salted password hash
+    A->>A: check_password_hash
+    alt wrong username or password
+      A->>A: Count the failure, lock after 5 failures for 60 seconds
+      A-->>B: 401 Invalid username or password
+    else correct
+      A->>A: Clear the session, store user id and username
+      A-->>B: 200 with a signed session cookie, 8 hours or 30 days
+      B->>A: GET /dashboard with the cookie
+      A-->>B: dashboard.html
+    end
+  end
+  U->>B: Chooses Logout
+  B->>A: POST /api/auth/logout
+  A-->>B: Session cleared

@@ -231,11 +231,17 @@ class Predictor:
             raise TypeError("predict expects one mapping of feature names to values.")
         return self.predict_batch(record)[0]
 
-    def predict_batch(self, records):
+    def predict_batch(self, records, thresholds=None):
         """Read required features. Pass through only supplied metadata and ground truth.
 
         Timing is the chunk's shared preprocessing and model time, divided by its
         row count. A single-record call measures that one record's elapsed time.
+
+        `thresholds` optionally gives one stage-1 threshold per record, in record
+        order, in place of the bundle's own. Live monitoring uses it for limits
+        learned from the monitored network's normal traffic. The two-stage rule
+        is unchanged: a record is an anomaly when its reconstruction error is
+        strictly above its threshold, and only anomalies reach the ANN.
         """
         if isinstance(records, Mapping):
             records = pd.DataFrame([records])
@@ -243,6 +249,12 @@ class Predictor:
             records = pd.DataFrame(list(records))
         if len(records) == 0:
             raise ValueError("Provide at least one record.")
+        if thresholds is None:
+            limits = np.full(len(records), self.threshold, dtype=np.float64)
+        else:
+            limits = np.asarray(thresholds, dtype=np.float64)
+            if limits.shape != (len(records),) or not np.isfinite(limits).all() or (limits < 0).any():
+                raise ValueError("Provide one finite, nonnegative threshold per record.")
         metadata = ("record_id", "actual_class", "source_ip", "destination_ip", "protocol")
         if set(records.columns[records.columns.duplicated()]) & set(metadata):
             raise ValueError("Duplicate metadata columns.")
@@ -250,10 +262,11 @@ class Predictor:
         results = []
         for start in range(0, len(records), self.batch_size):
             chunk = records.iloc[start:start + self.batch_size]
+            chunk_limits = limits[start:start + self.batch_size]
             started = perf_counter()
             values = self.preprocessor.transform(chunk)
             errors, anomalies, final, scores = hybrid_outputs(
-                self.autoencoder, self.ann, values, self.threshold, len(self.classes),
+                self.autoencoder, self.ann, values, chunk_limits, len(self.classes),
                 self.attack_threshold, self.error_scale)
             average_ms = (perf_counter() - started) * 1000 / len(chunk)
             timestamp = datetime.now(timezone.utc).isoformat()
@@ -277,7 +290,8 @@ class Predictor:
                     # Stage 2 (ANN, anomalies only): the category and its probability.
                     # Normal rows are reported BENIGN and have no ANN output.
                     "predicted_category": self.classes[category], "detection_status": status,
-                    "reconstruction_error": float(error), "detection_threshold": self.threshold,
+                    "reconstruction_error": float(error),
+                    "detection_threshold": float(chunk_limits[offset]),
                     "ann_executed": bool(anomaly),
                     "confidence": float(row_scores[category]) if anomaly else None,
                     "class_probabilities": dict(zip(self.classes, row_scores)) if anomaly else None,

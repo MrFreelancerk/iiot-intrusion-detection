@@ -7,113 +7,327 @@ let timelineChart = null;
 let deviceRateChart = null;
 let protocolMixChart = null;
 let deviceAttackChart = null;
+let categoriesChart = null;
+let categoriesKey = null;
 let timelineKey = null;
 let timer = null;
 let captureCommandPending = false;
 let captureAuthorized = null;
 let captureStatus = null;
 let refreshVersion = 0;
-let selectedDevices = new Set();
-let deviceFilterKey = null;
 
 function showCaptureMessage(message = '', kind = 'error') {
   const box = document.getElementById('mon-alert');
-  box.className = `capture-message ${kind}`;
+  box.className = `live-notice ${kind}`;
   if (box.textContent !== message) box.textContent = message;
   box.hidden = !message;
 }
 
+/* One card starts and stops everything. "Real network" captures on a chosen interface.
+   "Test environment", offered when the server enables the simulator, starts the simulated
+   devices and the loopback capture together. What is running decides which of the two is
+   shown; the operator chooses only while everything is stopped. */
+let liveSource = 'network';
+let simulatorEnabled = false;
+let followedLastCapture = false;
+
+function renderLiveSource(status) {
+  const enabled = Boolean(status.simulator && status.simulator.enabled);
+  if (enabled !== simulatorEnabled) {
+    simulatorEnabled = enabled;
+    renderInterfaceOptions();       // the loopback interface belongs to the test environment
+  }
+  const devicesRunning = enabled && status.simulator.running;
+  if (!enabled) liveSource = 'network';
+  else if (status.running) liveSource = status.origin === 'simulated' ? 'test' : 'network';
+  else if (devicesRunning) liveSource = 'test';
+  // On the first look the card opens where the last capture left off.
+  else if (!followedLastCapture && status.origin === 'simulated') liveSource = 'test';
+  followedLastCapture = true;
+
+  // Without a test environment there is nothing to switch to, so the source switch stays hidden.
+  const busy = enabled && (status.running || devicesRunning || captureCommandPending);
+  const tabs = document.getElementById('live-source');
+  tabs.classList.toggle('hidden', !enabled);
+  tabs.querySelector('[data-source="test"]').classList.toggle('hidden', !enabled);
+  for (const button of tabs.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.source === liveSource));
+    button.disabled = busy;
+    button.title = busy ? 'Stop first to switch' : '';
+  }
+  const test = liveSource === 'test';
+  document.getElementById('live-network').classList.toggle('hidden', test);
+  document.getElementById('live-test').classList.toggle('hidden', !test);
+  document.getElementById('live-attacks').classList.toggle('hidden', !(test && (status.running || devicesRunning)));
+}
+
 function updateCaptureControls() {
-  const running = Boolean(captureStatus?.running);
+  const status = captureStatus;
+  const running = Boolean(status?.running);
+  const cannotStart = captureCommandPending || !status || captureAuthorized === false;
   const start = document.getElementById('start-btn');
   const stop = document.getElementById('stop-btn');
   start.classList.toggle('hidden', running);
   stop.classList.toggle('hidden', !running);
-  start.disabled = captureCommandPending || !captureStatus || captureAuthorized === false;
+  start.disabled = cannotStart;
   stop.disabled = captureCommandPending || !running;
   document.getElementById('interface').disabled = running || captureCommandPending;
+  // While a capture runs the status line names the interface, so the list is put away.
+  document.getElementById('live-interface').classList.toggle('hidden', running);
+
+  // A test is on while the capture or the simulated devices run; "Stop test" ends both.
+  const testOn = running || Boolean(status?.simulator?.running);
+  const testStart = document.getElementById('test-start');
+  const testStop = document.getElementById('test-stop');
+  testStart.classList.toggle('hidden', testOn);
+  testStop.classList.toggle('hidden', !testOn);
+  testStart.disabled = cannotStart;
+  testStop.disabled = captureCommandPending || !testOn;
+}
+
+/* When the last capture ended, as Unix milliseconds; null while one runs or before the first.
+   The server keeps the traffic counters of an ended capture on its own last five minutes. */
+function captureEndedAt(traffic) {
+  const seconds = traffic ? traffic.ended_at : null;
+  return typeof seconds === 'number' && Number.isFinite(seconds) ? seconds * 1000 : null;
+}
+
+/* The learning period that follows every start, while it runs. */
+function learningPeriod(status) {
+  const baseline = status.baseline;
+  return status.running && baseline && baseline.state === 'learning' ? baseline.learning : null;
+}
+
+/* The card shows one phase at a time: idle, learning, monitoring or problem. The phase
+   sets the icon and the colour of the status tile. */
+const PHASE_ICONS = {
+  idle: '<svg viewBox="0 0 24 24"><path d="M12 4v8"/><path d="M7.6 7.2a7 7 0 1 0 8.8 0"/></svg>',
+  learning: '<svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10"/><path d="M8 3v3.6a4 4 0 0 0 1.5 3.1L12 12l2.5-2.3A4 4 0 0 0 16 6.6V3"/>'
+    + '<path d="M8 21v-3.6a4 4 0 0 1 1.5-3.1L12 12l2.5 2.3a4 4 0 0 1 1.5 3.1V21"/></svg>',
+  monitoring: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6.5 4.5 13 2.5-6.5H21"/></svg>',
+  problem: '<svg viewBox="0 0 24 24"><path d="M12 4 3 19.5h18L12 4Z"/><path d="M12 10v4.5m0 2.6h.01"/></svg>',
+};
+let learningClock = null;          // { endsAt, total } in milliseconds while a learning period runs
+
+function formatCountdown(seconds) {
+  const left = Math.max(0, Math.round(seconds));
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+}
+
+/* Between two answers of the server the countdown runs on the page's own clock. It sits
+   beside the status, so a screen reader hears the phase once and not every second. */
+function tickLearning() {
+  const progress = document.getElementById('phase-progress');
+  if (!learningClock) {
+    document.getElementById('mon-countdown').textContent = '';
+    progress.setAttribute('aria-valuenow', '0');
+    progress.firstElementChild.style.inlineSize = '0';
+    return;
+  }
+  const left = Math.max(0, (learningClock.endsAt - Date.now()) / 1000);
+  const done = Math.min(100, Math.max(0, 100 - (left * 100000) / learningClock.total));
+  document.getElementById('mon-countdown').textContent = `${formatCountdown(left)} left`;
+  progress.setAttribute('aria-valuenow', String(Math.round(done)));
+  progress.firstElementChild.style.inlineSize = `${done}%`;
+}
+
+/* Show the learning progress strip only while normal traffic is actively learned. */
+function renderLearningStrip(status, learning) {
+  const strip = document.getElementById('live-learning');
+  strip.classList.toggle('hidden', !learning);
+  if (!learning) return;
+  const text = `${formatNumber(learning.batches)} ${learning.batches === 1 ? 'batch' : 'batches'} · `
+    + `${formatNumber(learning.conversations)} ${learning.conversations === 1 ? 'pair' : 'pairs'} · `
+    + (status.origin === 'simulated' ? 'attacks locked until complete' : 'keep network free of attacks');
+  const caption = document.getElementById('phase-learn');
+  if (caption.textContent !== text) caption.textContent = text;
 }
 
 function renderCaptureOverview(status) {
-  const badge = document.getElementById('mon-status');
-  const state = status.running ? (status.last_error ? 'Capturing with errors' : 'Capturing')
-    : status.last_error ? 'Capture stopped with an error' : 'Idle';
-  badge.className = `badge ${status.last_error ? 'warn' : status.running ? 'ok' : 'muted'}`;
-  if (badge.textContent !== state) badge.textContent = state;
+  const card = document.getElementById('live-card');
+  const running = status.running;
+  const learning = learningPeriod(status);
+  // Set when a capture has ended; the charts then hold still on that capture.
+  const endedAt = running ? null : captureEndedAt(status.traffic);
+  const test = status.origin === 'simulated';
 
+  let phase = 'idle';
+  let headline = endedAt === null ? 'Ready to start' : 'Stopped';
+  if (learning) [phase, headline] = ['learning', 'Learning normal traffic'];
+  else if (running && status.last_error) [phase, headline] = ['problem', 'Monitoring with errors'];
+  else if (running) [phase, headline] = ['monitoring', 'Monitoring'];
+  else if (status.simulator?.running) [phase, headline] = ['problem', 'Capture stopped, devices still running'];
+  else if (status.last_error) [phase, headline] = ['problem', 'Stopped with an error'];
+  const orb = document.getElementById('live-orb');
+  if (card.dataset.phase !== phase || !orb.firstChild) {
+    card.dataset.phase = phase;
+    orb.innerHTML = PHASE_ICONS[phase];
+  }
+  const state = document.getElementById('mon-status');
+  if (state.textContent !== headline) state.textContent = headline;
+  learningClock = learning
+    ? { endsAt: Date.now() + learning.seconds_left * 1000, total: learning.seconds * 1000 } : null;
+  tickLearning();
+
+  const where = status.interface ? `${status.interface}${test ? ' · simulated devices' : ''}` : null;
   const latest = Date.parse(status.last_window_at);
-  const context = [
-    status.interface ? `${status.running ? 'Active' : 'Last'} interface: ${status.interface}` : null,
-    Number.isFinite(latest) ? `Last successful detection: ${formatTime(latest)}` : 'No successful detection in this capture',
-  ].filter(Boolean);
-  document.getElementById('capture-context').textContent = context.join(' · ');
-  document.getElementById('capture-details').hidden = !status.last_error;
+  const learned = status.baseline && status.baseline.state === 'active' ? status.baseline.learned : null;
+  let context;
+  if (running) {
+    // What was learned is told in a full sentence under the card (renderLiveNote).
+    const limitNote = learning || learned ? null : 'nothing learned yet · default threshold';
+    context = [where, limitNote, Number.isFinite(latest) ? `last result ${formatClock(latest, { zone: true })}` : 'no result yet'];
+  } else if (endedAt !== null) {
+    context = [where ? `Last: ${where}` : null, `stopped ${formatClock(endedAt, { zone: true })}`,
+      'charts held'];
+  } else {
+    const learnSeconds = status.baseline?.default_seconds || 180;
+    const learnNote = status.baseline
+      ? `learns normal traffic for ${learnSeconds >= 60 ? `${Math.round(learnSeconds / 60)} min` : `${learnSeconds} s`} on start`
+      : null;
+    context = [liveSource === 'test'
+      ? 'Loopback simulator on this computer'
+      : 'Choose interface to start',
+      learnNote];
+  }
+  document.getElementById('capture-context').textContent = context.filter(Boolean).join(' · ');
+  renderLearningStrip(status, learning);
+
+  document.getElementById('capture-details').hidden = !status.last_error && !(status.simulator && status.simulator.errors && status.simulator.errors.length);
   document.getElementById('capture-error').textContent = status.last_error || '';
-  // A loopback capture can only contain the simulated devices; say so next to the status.
-  document.getElementById('mon-origin').classList.toggle('hidden', status.origin !== 'simulated');
-  if (status.running && status.interface_id) document.getElementById('interface').value = status.interface_id;
+  if (running && status.interface_id) document.getElementById('interface').value = status.interface_id;
+  // A message about a start that failed is out of date once a capture runs.
+  if (running && document.getElementById('mon-alert').textContent.startsWith('Could not')) showCaptureMessage();
   updateCaptureControls();
 }
 
-/* Device selection: a "device" is the source address of a batch's first packet.
-   The picker is derived from the current payload, so it needs no extra endpoint. */
-function deviceOptions(rows) {
-  const counts = new Map();
-  for (const row of rows) {
-    const ip = row.source_ip;
-    if (!ip) continue;
-    counts.set(ip, (counts.get(ip) || 0) + 1);
+/* When the running capture finished learning its limits, as Unix milliseconds; otherwise null. */
+function learnedInThisCapture(status) {
+  const baseline = status.baseline;
+  const started = Date.parse(status.started_at);
+  if (!status.running || !baseline || baseline.state !== 'active' || !Number.isFinite(started)) return null;
+  const learnedAt = Date.parse(baseline.learned.learned_at);
+  return Number.isFinite(learnedAt) && learnedAt >= started ? learnedAt : null;
+}
+
+/* Detection activity KPIs: batches analyzed, anomaly rate and suspected attacks over the
+   latest batches. Two moments need care: while normal traffic is learned the counts carry no
+   verdict colour because the new limits are not in use yet; right after learning, pre-learning
+   batches are left out until newer batches have replaced them. */
+function renderDetectionKpis(status) {
+  let { window: checked, anomalies, attacks } = status.stats;
+  const learning = Boolean(learningPeriod(status));
+  const since = learnedInThisCapture(status);
+  let sinceLearning = false;
+  if (since !== null) {
+    const limits = new Map(learnedConversations(status.baseline.learned).map((entry) => [entry.name, entry.limit]));
+    const sameLimit = (used, limit) => Math.abs(used - limit) <= 1e-9 * Math.max(1, Math.abs(limit));
+    // Checked after learning ended and, for a pair with a learned limit, judged against that limit.
+    const current = status.recent.filter((row) => {
+      const limit = limits.get([row.source_ip, row.destination_ip].sort().join(' <-> '));
+      return Date.parse(row.detected_at) >= since && (limit === undefined || sameLimit(row.threshold, limit));
+    });
+    sinceLearning = current.length < status.recent.length;
+    if (sinceLearning) {
+      checked = current.length;
+      anomalies = current.filter((row) => liveErrorOutcome(row) !== RESULT.normal).length;
+      attacks = current.filter((row) => liveErrorOutcome(row) === RESULT.attack).length;
+    }
   }
-  return [...counts].sort(([leftName, left], [rightName, right]) => right - left || leftName.localeCompare(rightName));
+
+  const normal = Math.max(0, checked - anomalies);
+  const unclassified = Math.max(0, anomalies - attacks);
+  const anomalyTile = document.getElementById('mon-anomaly-tile');
+  const attackTile = document.getElementById('mon-attacks-tile');
+
+  document.getElementById('mon-batches-analyzed').textContent = checked ? formatNumber(checked) : '0';
+  document.getElementById('mon-batches-breakdown').textContent = !checked
+    ? (sinceLearning ? 'Waiting since learning ended' : 'No live batches yet')
+    : learning
+      ? 'Default threshold only'
+      : `${formatNumber(normal)} normal · ${formatNumber(anomalies)} anomalous`;
+
+  document.getElementById('mon-anomaly-rate').textContent = (!checked || learning) ? '—' : formatPercent(anomalies / checked, 1);
+  document.getElementById('mon-anomalies').textContent = !checked
+    ? (sinceLearning ? 'Waiting since learning ended' : 'Waiting for checked batches')
+    : learning
+      ? 'Pending · normal traffic being learned'
+      : anomalies
+        ? (unclassified
+            ? `${formatNumber(anomalies)} of ${formatNumber(checked)} · ${formatNumber(unclassified)} unclassified`
+            : `${formatNumber(anomalies)} of ${formatNumber(checked)} batches`)
+        : `0 of ${formatNumber(checked)} · all normal`;
+
+  const setTone = (el, tone) => {
+    if (tone) el.dataset.tone = tone;
+    else delete el.dataset.tone;
+  };
+  setTone(anomalyTile, learning ? 'warn' : '');
+
+  document.getElementById('mon-attacks-count').textContent = (!checked || learning) ? '—' : formatNumber(attacks);
+  document.getElementById('mon-attacks').textContent = !checked
+    ? 'Predicted by classifier'
+    : learning
+      ? 'Held until learning ends'
+      : attacks
+        ? `Classifier-flagged ${attacks === 1 ? 'batch' : 'batches'}`
+        : 'No attacks predicted';
+  setTone(attackTile, !learning && checked && attacks > 0 ? 'attack' : '');
 }
 
-function selectedDeviceSeries(rows) {
-  if (!selectedDevices.size) return [];
-  return deviceOptions(rows).map(([ip]) => ip).filter((ip) => selectedDevices.has(ip));
-}
-
-function deviceFiltered(rows) {
-  if (!selectedDevices.size) return rows;
-  return rows.filter((row) => row.source_ip && selectedDevices.has(row.source_ip));
-}
-
-function renderDeviceFilter(rows) {
-  const filter = document.getElementById('device-filter');
-  const note = document.getElementById('device-filter-note');
-  const options = deviceOptions(rows);
-  // A selection only persists while at least one of its addresses is still present.
-  for (const ip of [...selectedDevices]) {
-    if (!options.some(([address]) => address === ip)) selectedDevices.delete(ip);
+/* The strip under the phases: a running simulated attack, then anything that needs attention.
+   What is being learned and which limits apply are told by the phases above. */
+function renderLiveNote(status) {
+  const simulator = status.simulator && status.simulator.enabled ? status.simulator : null;
+  const lines = [];
+  let problem = false;
+  if (simulator && simulator.attack) {
+    const attack = simulator.attack;
+    lines.push(`${attack.label} running from ${deviceLabel(attack.source)} against ${deviceLabel(attack.target)} · ends in ${attack.seconds_left} s. `
+      + `The simulator describes this traffic as ${attack.resembles}-like; what the model makes of it is in the charts below.`);
   }
-  note.textContent = selectedDevices.size
-    ? `${selectedDevices.size} of ${options.length} ${options.length === 1 ? 'device' : 'devices'} selected`
-    : options.length ? 'All devices' : 'No devices yet';
-  const key = JSON.stringify([options, [...selectedDevices].sort()]);
-  if (key === deviceFilterKey) return;
-  const focused = document.activeElement?.dataset?.device;
-  deviceFilterKey = key;
-  filter.innerHTML = !options.length ? '' : `
-    <button type="button" class="btn small secondary" data-device="*"
-            aria-pressed="${!selectedDevices.size}" title="Show every device in the recent batches">
-      All devices</button>
-    ${options.map(([ip, count]) => `
-      <button type="button" class="btn small secondary" data-device="${escapeHtml(ip)}"
-              aria-pressed="${selectedDevices.has(ip)}"
-              title="Show only batches whose first packet came from ${escapeHtml(ip)}">
-        ${escapeHtml(ip)}<small>${formatNumber(count)}</small>
-      </button>`).join('')}`;
-  if (focused) filter.querySelector(`[data-device="${CSS.escape(focused)}"]`)?.focus();
+  if (!status.running && simulator && simulator.running) {
+    lines.push('The simulated devices are still sending traffic but nothing captures it. Press Stop test, then Start test.');
+    problem = true;
+  }
+  if (status.last_error) {
+    lines.push('The capture reported an error. See "Technical details" below.');
+    problem = true;
+  }
+  // In plain words: what "normal" is based on, and why other devices can still be flagged.
+  const baseline = status.baseline;
+  if (!lines.length && status.running && !learningPeriod(status) && baseline && baseline.state === 'active') {
+    const count = learnedConversations(baseline.learned).length;
+    lines.push(`Normal traffic was learned on ${formatTime(baseline.learned.learned_at)} for ${formatNumber(count)} `
+      + `${count === 1 ? 'pair' : 'pairs'} of devices. Other devices use the model's default threshold and can be marked by mistake.`);
+  }
+  const note = document.getElementById('live-note');
+  const text = lines.join(' ');
+  note.className = problem ? 'live-notice warn' : 'live-notice';
+  if (note.textContent !== text) note.textContent = text;
+  note.hidden = !text;
+
+  // Notes of the simulator (a device that timed out, say) are kept with the other details.
+  const problems = simulator && simulator.errors.length
+    ? `Latest note from the simulator: ${simulator.errors[simulator.errors.length - 1]}` : '';
+  const element = document.getElementById('simulator-problems');
+  if (element.textContent !== problems) element.textContent = problems;
 }
 
-document.getElementById('device-filter').addEventListener('click', ({ target }) => {
-  const button = target.closest('button[data-device]');
-  if (!button) return;
-  const value = button.dataset.device;
-  if (value === '*') selectedDevices.clear();
-  else if (selectedDevices.has(value)) selectedDevices.delete(value);
-  else selectedDevices.add(value);
-  if (captureStatus) renderStatus(captureStatus);
-});
+/* When the server does not answer, the last known state stays and a strip says so. */
+function setOffline(offline) {
+  const strip = document.getElementById('live-offline');
+  if (offline) {
+    strip.textContent = captureStatus
+      ? 'No answer from the server. Showing the last known state and trying again.'
+      : 'No answer from the server. Trying again.';
+  }
+  strip.hidden = !offline;
+  document.getElementById('live-card').toggleAttribute('data-offline', offline);
+  document.getElementById('monitoring-kpis').toggleAttribute('data-offline', offline);
+}
+
+setInterval(tickLearning, 1000);
 
 const errorScaleControl = document.getElementById('live-error-scale');
 const modelEvidence = document.getElementById('model-evidence');
@@ -184,16 +398,16 @@ function drawLive(rows, running) {
   empty.classList.toggle('hidden', canPlot);
   empty.textContent = points.length ? 'The chart could not be loaded.' : 'No plottable live batches yet.';
   const omitted = rows.length - points.length;
-  const omissionNote = omitted ? ` ${omitted} batches had unavailable reconstruction errors or processing times.` : '';
+  const omissionNote = omitted ? ` · ${omitted} omitted` : '';
   if (!points.length) {
-    scaleNote.textContent = `Each point is one checked batch.${omissionNote}`;
+    scaleNote.textContent = `Each point is one checked batch${omissionNote}`;
     reading.textContent = '';
     return;
   }
 
   scaleNote.textContent = relative
-    ? `Each point compares a batch’s reconstruction error (how badly the autoencoder rebuilt it) with the detection threshold. Above 1× the batch is an anomaly and is passed to the ANN classifier, which names the attack type. The scale compresses large values.${omissionNote}`
-    : `Raw reconstruction error of the autoencoder. A batch above the dashed detection threshold is an anomaly; the scale compresses large values.${canNormalize ? '' : ' The relative view needs a usable threshold for every plotted batch.'}${omissionNote}`;
+    ? `Error relative to threshold (log scale above 1×)${omissionNote}`
+    : `Raw autoencoder reconstruction error (log scale)${canNormalize ? '' : ' · relative view unavailable'}${omissionNote}`;
   const latest = points[points.length - 1];
   const latestValue = relative ? `${formatError(latest.ratio, true)}× the threshold` : `reconstruction error ${formatError(latest.error)}`;
   reading.textContent = `Latest batch: ${liveErrorOutcome(latest.row)} · ${latestValue}`;
@@ -223,33 +437,15 @@ function drawLive(rows, running) {
   const cutoffPoints = relative
     ? [{ x: xFrom - padding, y: transform(1) }, { x: xTo + padding, y: transform(1) }]
     : points.map((point) => ({ x: point.x, y: validCutoff(point) ? transform(point.cutoff) : null }));
-  // A device selection splits the points into one series per device (colour
-  // per device, marker shape still per outcome); otherwise one mixed series.
-  const deviceSeries = selectedDeviceSeries(rows)
-    .filter((ip) => points.some((point) => point.row.source_ip === ip));
-  const windowDatasets = deviceSeries.length
-    ? deviceSeries.map((ip, index) => {
-        const color = palette.sources[index % palette.sources.length];
-        const devicePoints = points.filter((point) => point.row.source_ip === ip);
-        return {
-          label: ip,
-          data: devicePoints.map((point) => ({ ...point, y: transform(valueOf(point)) })),
-          pointStyle: devicePoints.map(({ row }) => markerStyles[liveErrorOutcome(row)].point),
-          pointBackgroundColor: color,
-          pointBorderWidth: 0,
-          pointRadius: 4,
-          pointHitRadius: 7,
-        };
-      })
-    : [{
-        label: 'Checked batches',
-        data: points.map((point) => ({ ...point, y: transform(valueOf(point)) })),
-        pointStyle: markers.map(({ point }) => point),
-        pointBackgroundColor: markers.map(({ color }) => color),
-        pointBorderWidth: 0,
-        pointRadius: 4,
-        pointHitRadius: 7,
-      }];
+  const windowDatasets = [{
+    label: 'Checked batches',
+    data: points.map((point) => ({ ...point, y: transform(valueOf(point)) })),
+    pointStyle: markers.map(({ point }) => point),
+    pointBackgroundColor: markers.map(({ color }) => color),
+    pointBorderWidth: 0,
+    pointRadius: 4,
+    pointHitRadius: 7,
+  }];
 
   liveChart = new Chart(element, {
     type: 'scatter',
@@ -304,7 +500,7 @@ function drawLive(rows, running) {
             label: ({ raw }) => {
               const lines = [
                 liveErrorOutcome(raw.row),
-                ...(deviceSeries.length ? [`Device: ${raw.row.source_ip}`] : []),
+                ...(raw.row.source_ip ? [`Device: ${raw.row.source_ip}`] : []),
                 `Reconstruction error: ${formatError(raw.error)}`,
                 validCutoff(raw) ? `Detection threshold: ${formatError(raw.cutoff)}` : 'Detection threshold unavailable',
               ];
@@ -352,7 +548,7 @@ function drawTimeline(rows) {
   document.getElementById('monitoring-outcome-window').textContent =
     entries.length ? `Latest ${formatNumber(entries.length)} batches` : 'No batches';
   if (!canDraw) {
-    note.textContent = 'Packet batches checked over time (IST).';
+    note.textContent = 'Batches per interval · IST';
     return;
   }
 
@@ -374,39 +570,22 @@ function drawTimeline(rows) {
     return map;
   };
   const counts = countBuckets(entries);
-  // Two or more selected devices switch the chart to one bar group per device.
-  const deviceSeries = selectedDeviceSeries(rows)
-    .filter((ip) => entries.some(({ device }) => device === ip));
-  const multiDevice = deviceSeries.length > 1;
-  const perDevice = deviceSeries.map((ip) => [ip, countBuckets(entries.filter(({ device }) => device === ip))]);
   const buckets = [...counts.keys()].sort((a, b) => a - b);
   note.textContent = buckets.length === 1
-    ? `All timed batches were checked in one ${bucketLabel} interval (IST), sorted into normal, suspected attack, or unclassified anomaly.`
-    : `Packet batches checked per ${bucketLabel} (IST), sorted into normal, suspected attack, or unclassified anomaly.`;
+    ? `Single ${bucketLabel} interval · IST`
+    : `Per ${bucketLabel} · Processing time (IST)`;
   const palette = chartPalette();
   const outcomeColors = [palette.normal, palette.threshold, palette.anomaly];
   const axisTime = displayTimeFormat({
     ...(displayDayIndex(firstTime) !== displayDayIndex(lastTime) ? { month: 'short', day: 'numeric' } : {}),
     hour: '2-digit', minute: '2-digit', second: bucketSeconds < 60 ? '2-digit' : undefined,
   });
-  const timelineData = multiDevice
-    ? deviceSeries.flatMap((ip, deviceIndex) => modeLabels.map((label, index) => ({
-        label: `${ip} · ${label}`,
-        device: ip,
-        outcome: label,
-        stack: ip,
-        data: buckets.map((start) => ({
-          x: start + width / 2, y: perDevice[deviceIndex][1].get(start)?.[label] ?? 0, start,
-        })),
-        backgroundColor: outcomeColors[index],
-        maxBarThickness: 14,
-      })))
-    : modeLabels.map((label, index) => ({
-        label,
-        data: buckets.map((start) => ({ x: start + width / 2, y: counts.get(start)[label], start })),
-        backgroundColor: outcomeColors[index],
-        maxBarThickness: 34,
-      }));
+  const timelineData = modeLabels.map((label, index) => ({
+    label,
+    data: buckets.map((start) => ({ x: start + width / 2, y: counts.get(start)[label], start })),
+    backgroundColor: outcomeColors[index],
+    maxBarThickness: 34,
+  }));
   timelineChart = new Chart(canvas, {
     type: 'bar',
     data: { datasets: timelineData },
@@ -425,44 +604,11 @@ function drawTimeline(rows) {
         y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } },
       },
       plugins: {
-        // With per-device groups the raw dataset labels would list every
-        // device × outcome pair, so the legend stays on the three outcomes
-        // and clicking one toggles it across all selected devices.
-        legend: multiDevice ? {
-          position: 'bottom',
-          labels: {
-            generateLabels: (chart) => modeLabels.map((label, index) => {
-              const firstDataset = chart.data.datasets.findIndex((dataset) => dataset.outcome === label);
-              return {
-                text: label,
-                fillStyle: outcomeColors[index],
-                strokeStyle: outcomeColors[index],
-                pointStyle: 'rect',
-                datasetIndex: firstDataset,
-                hidden: firstDataset >= 0 && !chart.isDatasetVisible(firstDataset),
-              };
-            }),
-          },
-          onClick: (event, legendItem, legend) => {
-            const chart = legend.chart;
-            const firstDataset = chart.data.datasets.findIndex((dataset) => dataset.outcome === legendItem.text);
-            const show = firstDataset >= 0 && !chart.isDatasetVisible(firstDataset);
-            chart.data.datasets.forEach((dataset, index) => {
-              if (dataset.outcome === legendItem.text) chart.setDatasetVisibility(index, show);
-            });
-            chart.update();
-          },
-        } : { position: 'bottom' },
+        legend: { position: 'bottom' },
         tooltip: { callbacks: {
           title: ([item]) => item ? `${formatTime(item.raw.start)} · ${bucketLabel} interval` : '',
           afterBody: ([item]) => {
             if (!item) return '';
-            if (multiDevice) {
-              const countsForDevice = perDevice.find(([address]) => address === item.dataset.device)[1].get(item.raw.start);
-              const total = countsForDevice
-                ? Object.values(countsForDevice).reduce((sum, count) => sum + count, 0) : 0;
-              return `${item.dataset.device} total: ${formatNumber(total)} batches`;
-            }
             return `Total: ${formatNumber(Object.values(counts.get(item.raw.start)).reduce((sum, count) => sum + count, 0))} batches`;
           },
         } },
@@ -474,18 +620,23 @@ function drawTimeline(rows) {
 function renderStatus(status) {
   const running = status.running;
   captureStatus = status;
+  // The card first: which source is shown, its controls, then the status and the note.
+  renderLiveSource(status);
+  renderSimulator(status.simulator, status);
+  renderBaseline(status.baseline);
   renderCaptureOverview(status);
-  renderDeviceFilter(status.recent);
-  const rows = deviceFiltered(status.recent);
+  renderLiveNote(status);
+  const rows = status.recent;
   raiseAnomalyAlerts(rows);
 
-  document.getElementById('mon-packets').textContent = formatNumber(status.packets_captured);
-  document.getElementById('mon-windows').textContent =
-    `${formatNumber(status.windows_processed)} batches built · ${running ? 'current capture' : 'last capture'}`;
-  document.getElementById('mon-anomalies').textContent = status.stats.window
-    ? `${formatNumber(status.stats.anomalies)} of ${formatNumber(status.stats.window)}` : '—';
-  document.getElementById('mon-attacks').textContent = status.stats.window
-    ? `${formatNumber(status.stats.attacks)} suspected attacks in recent live batches` : 'No live batches checked yet';
+  const endedAt = running ? null : captureEndedAt(status.traffic);
+  const hasCapture = running || endedAt !== null || status.packets_captured > 0;
+  document.getElementById('mon-net-dot').className = running ? 'live-sq on' : 'live-sq';
+  document.getElementById('mon-packets').textContent = hasCapture ? formatNumber(status.packets_captured) : '—';
+  document.getElementById('mon-windows').textContent = hasCapture
+    ? `${formatNumber(status.windows_processed)} ${status.windows_processed === 1 ? 'batch' : 'batches'} built`
+    : 'No batches built';
+  renderDetectionKpis(status);
 
   const tbody = document.getElementById('live-body');
   fillTable(tbody, [...rows].reverse().slice(0, 12), (row) => {
@@ -503,7 +654,6 @@ function renderStatus(status) {
   if (modelEvidence.open) drawLive(rows, running);
   drawTimeline(rows);
   drawWindowBreakdowns(rows);
-  renderSimulator(status.simulator, status);
   renderDeviceTraffic(status.traffic, running);
 }
 
@@ -517,28 +667,101 @@ function countWindowLabels(rows, field, normalize = (value) => value) {
   return [...counts].sort(([leftName, left], [rightName, right]) => right - left || leftName.localeCompare(rightName));
 }
 
-function renderWindowRanking(id, counts, total, color, emptyMessage) {
-  const list = document.getElementById(id);
-  if (!counts.length) {
-    list.innerHTML = `<li class="empty">${emptyMessage}</li>`;
-    return;
-  }
-  list.innerHTML = counts.map(([name, count]) => `
-    <li class="monitoring-rank-item">
-      <strong>${escapeHtml(name)}</strong><span>${formatNumber(count)} · ${formatPercent(count / total, 1)}</span>
-      <div class="monitoring-rank-track" aria-hidden="true"><i style="width:${100 * count / total}%;background-color:${color(name)}"></i></div>
-    </li>`).join('');
+/* Group any small tail beyond the top 5 categories into "Other" so the donut stays legible. */
+function compactCategories(categories, maxSlices = 5) {
+  if (categories.length <= maxSlices) return categories;
+  const head = categories.slice(0, maxSlices);
+  const restCount = categories.slice(maxSlices).reduce((sum, [, count]) => sum + count, 0);
+  return [...head, ['Other', restCount]];
 }
 
 function drawWindowBreakdowns(rows) {
   const palette = chartPalette();
   const attacks = rows.filter((row) => liveErrorOutcome(row) === RESULT.attack);
-  const categories = countWindowLabels(attacks, 'predicted_category');
+  const total = attacks.length;
+  const rawCategories = countWindowLabels(attacks, 'predicted_category');
+  const categories = compactCategories(rawCategories);
 
+  document.getElementById('live-categories-badge').textContent = total
+    ? `${formatNumber(total)} ${total === 1 ? 'batch' : 'batches'}`
+    : 'Latest 60 batches';
   document.getElementById('live-categories-note').textContent =
-    `How the classifier split ${formatNumber(attacks.length)} suspected-attack ${attacks.length === 1 ? 'batch' : 'batches'} by attack type, in the last 60 batches.`;
-  renderWindowRanking('live-categories-list', categories, attacks.length,
-    (name) => palette.categories[name] || palette.fallback, 'No suspected attacks in the recent batches.');
+    'Classifier breakdown · last 60 batches';
+
+  const wrap = document.getElementById('live-categories-wrap');
+  const empty = document.getElementById('live-categories-empty');
+  const list = document.getElementById('live-categories-list');
+  const canvas = document.getElementById('live-categories-chart');
+  const hasAttacks = categories.length > 0;
+  wrap.classList.toggle('hidden', !hasAttacks);
+  empty.classList.toggle('hidden', hasAttacks);
+
+  if (!hasAttacks) {
+    categoriesKey = null;
+    categoriesChart = destroyChart(categoriesChart);
+    list.innerHTML = '';
+    return;
+  }
+
+  const [topName, topCount] = categories[0];
+  document.getElementById('live-categories-top-pct').textContent = formatPercent(topCount / total, 1);
+  document.getElementById('live-categories-top-name').textContent = topName;
+
+  const colorOf = (name) => palette.categories[name] || palette.fallback;
+  const key = JSON.stringify([currentTheme(), categories]);
+  if (key === categoriesKey && (categoriesChart || !window.Chart)) return;
+  categoriesKey = key;
+
+  list.innerHTML = categories.map(([name, count]) => `
+    <li>
+      <i class="attack-donut-swatch" aria-hidden="true" style="background-color:${colorOf(name)}"></i>
+      <span class="attack-donut-pct">${formatPercent(count / total, 1)}</span>
+      <span class="attack-donut-name">${escapeHtml(name)}</span>
+      <span class="attack-donut-count">${formatNumber(count)} ${count === 1 ? 'batch' : 'batches'}</span>
+    </li>`).join('');
+
+  canvas.classList.toggle('hidden', !window.Chart);
+  if (!window.Chart) {
+    categoriesChart = destroyChart(categoriesChart);
+    return;
+  }
+
+  const data = {
+    labels: categories.map(([name]) => name),
+    datasets: [{
+      data: categories.map(([, count]) => count),
+      backgroundColor: categories.map(([name]) => colorOf(name)),
+      borderColor: currentTheme() === 'dark' ? '#1F1F21' : '#faf9f0',
+      borderWidth: categories.length > 1 ? 2 : 0,
+      hoverOffset: 3,
+    }],
+  };
+  if (categoriesChart) {
+    categoriesChart.data = data;
+    categoriesChart.update('none');
+    return;
+  }
+  categoriesChart = new Chart(canvas, {
+    type: 'doughnut',
+    data,
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      cutout: '76%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (item) => {
+              const count = item.parsed;
+              return `${item.label}: ${formatNumber(count)} ${count === 1 ? 'batch' : 'batches'} (${formatPercent(count / total, 1)})`;
+            },
+          },
+        },
+      },
+    },
+  });
 }
 
 /* ------------------------------------------------- devices in this capture
@@ -560,7 +783,7 @@ function deviceColor(address, palette) {
 }
 
 /* One line (or stacked area) per series over the server's time buckets. */
-function drawTrafficSeries(chart, { canvasId, emptyId, series, traffic, stacked, colorOf, labelOf }) {
+function drawTrafficSeries(chart, { canvasId, emptyId, emptyMessage, series, traffic, stacked, colorOf, labelOf }) {
   const canvas = document.getElementById(canvasId);
   const empty = document.getElementById(emptyId);
   const names = Object.keys(series);
@@ -568,7 +791,7 @@ function drawTrafficSeries(chart, { canvasId, emptyId, series, traffic, stacked,
   const canDraw = hasTraffic && Boolean(window.Chart);
   canvas.classList.toggle('hidden', !canDraw);
   empty.classList.toggle('hidden', canDraw);
-  empty.textContent = hasTraffic ? 'The chart could not be loaded.' : 'No packets captured in the last 5 minutes.';
+  empty.textContent = hasTraffic ? 'The chart could not be loaded.' : emptyMessage;
   if (!canDraw) return destroyChart(chart);
 
   const width = traffic.bucket_seconds * 1000;
@@ -727,7 +950,7 @@ function renderDeviceCards(traffic, running, simulated) {
     ];
     return `<article class="device-card" style="--device-color:${color}">
       <header>
-        <span class="dot${device.active ? ' live' : ''}" title="${device.active ? 'Sent a packet in the last 10 seconds' : 'Quiet for more than 10 seconds'}"></span>
+        <span class="dot${device.active ? ' live' : ''}" title="${device.active ? 'Sent a packet in the last 10 seconds' : running ? 'Quiet for more than 10 seconds' : 'The capture is stopped'}"></span>
         <strong>${escapeHtml(details ? details.name : device.address)}</strong>
         ${details ? `<span class="mono">${escapeHtml(device.address)}</span>` : ''}
       </header>
@@ -740,6 +963,10 @@ function renderDeviceCards(traffic, running, simulated) {
 }
 
 function renderDeviceTraffic(traffic, running) {
+  // Before the first capture since the server started there is nothing to chart: one panel
+  // says so in place of a row of empty boxes. A stopped capture keeps its charts.
+  document.querySelector('.monitoring-bento').dataset.capture =
+    traffic && !running && captureEndedAt(traffic) === null ? 'none' : 'some';
   if (!traffic) return;
   const palette = chartPalette();
   // Register colours in a stable order (local devices first, by first appearance).
@@ -748,19 +975,40 @@ function renderDeviceTraffic(traffic, running) {
   const byDevice = traffic.packets_per_second_by_device;
   const complete = traffic.bucket_starts.length - 2;      // the newest bucket is still filling
   const rate = Object.values(byDevice).reduce((sum, values) => sum + (values[complete] || 0), 0);
+  const endedAt = running ? null : captureEndedAt(traffic);
   document.getElementById('mon-pps').textContent = running ? packetRate.format(rate) : '—';
+  document.getElementById('mon-pps-hint').textContent = running
+    ? 'Latest interval'
+    : endedAt !== null ? 'Capture stopped' : 'Waiting for capture';
+  const devices = Array.isArray(traffic.devices) ? traffic.devices : [];
+  const localCount = devices.filter((device) => device.local).length;
+  const externalCount = devices.length - localCount;
+  const hasDevices = running || endedAt !== null || devices.length > 0;
+  document.getElementById('mon-devices').textContent = hasDevices ? formatNumber(devices.length) : '—';
+  document.getElementById('mon-devices-hint').textContent = !devices.length
+    ? 'Unique observed IPs'
+    : externalCount > 0
+      ? `${formatNumber(localCount)} local · ${formatNumber(externalCount)} external`
+      : `${formatNumber(localCount)} local`;
   const named = Object.keys(byDevice).filter((name) => name !== 'Other devices').length;
-  document.getElementById('device-rate-badge').textContent = named
-    ? `Last 5 minutes · ${named} ${named === 1 ? 'device' : 'devices'}` : 'Last 5 minutes';
+  // While a capture runs the two charts follow the clock. After it has ended the server keeps
+  // them on the capture's own last five minutes, so they hold still and say when it stopped.
+  const period = endedAt === null ? 'Last 5 minutes' : `Stopped ${formatClock(endedAt)} · its last 5 minutes`;
+  const emptyMessage = endedAt === null ? 'No packets captured in the last 5 minutes.'
+    : 'No packets were captured in the last 5 minutes of this capture.';
+  // The stopped label is long, so it replaces the device count; the legend still names them.
+  document.getElementById('device-rate-badge').textContent = named && endedAt === null
+    ? `${period} · ${named} ${named === 1 ? 'device' : 'devices'}` : period;
+  document.getElementById('protocol-mix-badge').textContent = period;
 
   deviceRateChart = drawTrafficSeries(deviceRateChart, {
-    canvasId: 'device-rate-chart', emptyId: 'device-rate-empty', series: byDevice, traffic, stacked: false,
+    canvasId: 'device-rate-chart', emptyId: 'device-rate-empty', emptyMessage, series: byDevice, traffic, stacked: false,
     colorOf: (name) => deviceColor(name, palette), labelOf: deviceLabel,
   });
   const protocolColors = { TCP: palette.sources[0], UDP: palette.sources[1], ICMP: palette.sources[3],
                            ARP: palette.sources[4], Other: palette.fallback };
   protocolMixChart = drawTrafficSeries(protocolMixChart, {
-    canvasId: 'protocol-mix-chart', emptyId: 'protocol-mix-empty',
+    canvasId: 'protocol-mix-chart', emptyId: 'protocol-mix-empty', emptyMessage,
     series: traffic.packets_per_second_by_protocol, traffic, stacked: true,
     colorOf: (name) => protocolColors[name] || palette.fallback, labelOf: (name) => name,
   });
@@ -769,15 +1017,14 @@ function renderDeviceTraffic(traffic, running) {
 }
 
 /* ------------------------------------------- simulated devices (test environment)
-   Shown only when the server enables the simulator (IIOT_SIMULATOR_ENABLED). */
+   Offered only when the server enables the simulator (IIOT_SIMULATOR_ENABLED). The card's
+   "Start test" and "Stop test" start and stop the devices together with the capture. */
 let simulatedDevices = new Map();      // address -> { name, role, description }
 let simulatorPending = false;
 let simulatorControlsKey = null;
 
 function renderSimulator(simulator, status) {
-  const panel = document.getElementById('simulator-panel');
   const enabled = Boolean(simulator && simulator.enabled);
-  panel.classList.toggle('hidden', !enabled);
   if (!enabled) {
     simulatedDevices = new Map();
     simulatedNames = new Map();
@@ -785,16 +1032,6 @@ function renderSimulator(simulator, status) {
   }
   simulatedDevices = new Map(simulator.devices.map((device) => [device.address, device]));
   simulatedNames = new Map(simulator.devices.map((device) => [device.address, device.name]));
-
-  const state = document.getElementById('simulator-state');
-  state.textContent = simulator.running ? 'Running' : 'Stopped';
-  state.className = `badge ${simulator.running ? 'ok' : 'muted'}`;
-  const start = document.getElementById('simulator-start');
-  const stop = document.getElementById('simulator-stop');
-  start.classList.toggle('hidden', simulator.running);
-  stop.classList.toggle('hidden', !simulator.running);
-  start.disabled = simulatorPending;
-  stop.disabled = simulatorPending;
 
   // Build the attacker/target pickers and the attack buttons once; rebuilding
   // them on every poll would reset what the operator selected.
@@ -809,30 +1046,23 @@ function renderSimulator(simulator, status) {
       .filter((device) => device.role !== 'Attacker').map((device) => option(device, device.role === 'Gateway')).join('');
     document.getElementById('simulator-attacks').innerHTML = simulator.attacks.map((attack) =>
       `<button class="btn small secondary" type="button" data-kind="${escapeHtml(attack.kind)}"
-               title="${escapeHtml(attack.description)}">${escapeHtml(attack.label)}</button>`).join('');
+               data-description="${escapeHtml(attack.description)}">${escapeHtml(attack.label)}</button>`).join('');
   }
   const attacking = Boolean(simulator.attack);
+  const learning = Boolean(learningPeriod(status));
+  // An attack needs the whole test running, and never runs while normal traffic is learned:
+  // it would be learned as normal.
+  const ready = simulator.running && status.running && status.origin === 'simulated' && !learning;
   document.querySelectorAll('#simulator-attacks button').forEach((button) => {
-    button.disabled = simulatorPending || !simulator.running || attacking;
+    button.disabled = simulatorPending || captureCommandPending || !ready || attacking;
+    button.title = learning ? 'Available when learning ends' : ready ? button.dataset.description : 'Start the test first';
   });
-  document.getElementById('simulator-source').disabled = !simulator.running || attacking;
-  document.getElementById('simulator-target').disabled = !simulator.running || attacking;
+  document.getElementById('simulator-source').disabled = attacking;
+  document.getElementById('simulator-target').disabled = attacking;
   const stopAttack = document.getElementById('simulator-attack-stop');
   stopAttack.classList.toggle('hidden', !attacking);
   stopAttack.disabled = simulatorPending;
-
-  const capturing = status.running && status.origin === 'simulated';
-  const lines = [];
-  if (attacking) {
-    const attack = simulator.attack;
-    lines.push(`${attack.label} running from ${deviceLabel(attack.source)} against ${deviceLabel(attack.target)} · ends in ${attack.seconds_left} s. `
-      + `The simulator describes this traffic as ${attack.resembles}-like; what the model makes of it is in the charts below.`);
-  } else if (simulator.running) {
-    lines.push(capturing ? 'The simulated devices are being captured.'
-      : 'The devices are sending traffic. Choose the loopback interface above and start capture to see them.');
-  }
-  if (simulator.errors.length) lines.push(`Simulator problem: ${simulator.errors[simulator.errors.length - 1]}`);
-  document.getElementById('simulator-note').textContent = lines.join(' ');
+  document.getElementById('live-attacks-hint').textContent = learning ? 'Available when learning ends' : '';
 }
 
 async function simulatorCommand(path, body = {}) {
@@ -841,17 +1071,14 @@ async function simulatorCommand(path, body = {}) {
     await api(`/api/simulator/${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
-    if (path === 'start') selectLoopbackWhenIdle();
   } catch (error) {
     toast(error.message, 'error');
   } finally {
     simulatorPending = false;
-    await refresh();
+    await refresh(true);
   }
 }
 
-document.getElementById('simulator-start').addEventListener('click', () => simulatorCommand('start'));
-document.getElementById('simulator-stop').addEventListener('click', () => simulatorCommand('stop'));
 document.getElementById('simulator-attack-stop').addEventListener('click', () => simulatorCommand('attack/stop'));
 document.getElementById('simulator-attacks').addEventListener('click', ({ target }) => {
   const button = target.closest('button[data-kind]');
@@ -863,51 +1090,159 @@ document.getElementById('simulator-attacks').addEventListener('click', ({ target
   });
 });
 
+/* ------------------------------------------- normal traffic of this network
+   The model's own threshold was set on the training dataset, and on another network it
+   can mark ordinary traffic as suspected attacks. Every start of a capture is therefore
+   followed by a learning period (startLearning below); afterwards each pair of devices
+   has its own detection threshold (status.baseline). What was learned is listed in plain
+   words under "How the model decided", with the button that forgets it; cancelling a
+   running period is beside the learning progress in the card. */
+let baselinePending = false;
+
+function learnedConversations(learned) {
+  return learned.conversations.filter((entry) => entry.limit !== null);
+}
+
+function learningDuration(seconds) {
+  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60} ${seconds === 60 ? 'minute' : 'minutes'}`;
+  return `${formatNumber(seconds)} seconds`;
+}
+
+function renderBaseline(baseline) {
+  const panel = document.getElementById('baseline-panel');
+  panel.classList.toggle('hidden', !baseline);          // an older server does not report it
+  if (!baseline) return;
+  const hasDefault = Number.isFinite(baseline.bundle_threshold);
+  const threshold = hasDefault ? formatError(baseline.bundle_threshold) : 'unavailable';
+  const { state, learned } = baseline;
+
+  let summary = 'nothing learned yet';
+  let note;
+  if (state === 'learning') {
+    summary = 'learning in progress';
+    note = 'Learning is running. Until it ends, batches are checked with the thresholds learned earlier or, '
+      + "if there are none, with the model's default threshold. Cancelling keeps the earlier ones.";
+  } else if (state === 'active') {
+    const count = learnedConversations(learned).length;
+    summary = `${formatNumber(count)} ${count === 1 ? 'pair' : 'pairs'} of devices · learned ${formatTime(learned.learned_at)}`;
+    note = `Learned on ${formatTime(learned.learned_at)} from ${learningDuration(learned.seconds)} of `
+      + `${learned.origin === 'simulated' ? 'simulated' : 'captured'} traffic`
+      + `${learned.interface ? ` on ${learned.interface}` : ''}: the system measured how each pair of devices normally scores. `
+      + `${formatNumber(count)} ${count === 1 ? 'pair has its' : 'pairs have their'} own detection threshold, and a batch is normal `
+      + 'while its reconstruction error stays at or below it. Any other pair, such as a device that was not there, '
+      + `is checked with the model's default threshold (${threshold}) and can be marked by mistake. `
+      + '"Normal" means "like the traffic during learning", so an attack that was running then can be missed. '
+      + 'Forgetting puts every pair back on the default threshold.';
+  } else if (state === 'stale') {
+    summary = 'not in use · learned with another model';
+    note = `These thresholds were learned on ${formatTime(learned.learned_at)} with model ${learned.run_id || 'unknown'}. `
+      + `Another model is installed now, so they are not used: the model's default threshold (${threshold}) applies `
+      + 'until the next capture has learned new ones.';
+  } else {
+    note = `Nothing is learned yet, so every batch is compared with the model's default threshold (${threshold}), which was `
+      + 'set on the training dataset. Learning starts by itself when a capture starts.';
+  }
+  const summaryElement = document.getElementById('baseline-summary');
+  if (summaryElement.textContent !== summary) summaryElement.textContent = summary;
+  const noteElement = document.getElementById('baseline-note');
+  if (noteElement.textContent !== note) noteElement.textContent = note;
+
+  const cancel = document.getElementById('baseline-cancel');
+  cancel.classList.toggle('hidden', state !== 'learning');
+  cancel.disabled = baselinePending;
+  const forget = document.getElementById('baseline-forget');
+  forget.classList.toggle('hidden', !learned || state === 'learning');
+  forget.disabled = baselinePending;
+
+  document.getElementById('baseline-details').classList.toggle('hidden', !learned);
+  if (learned) {
+    // One status word per pair, so the numbers beside it can be read without knowing the rule.
+    const batches = (count) => `${formatNumber(count)} ${count === 1 ? 'batch' : 'batches'}`;
+    fillTable(document.getElementById('baseline-body'), learned.conversations, (entry) => {
+      const own = entry.limit !== null;
+      const used = own ? entry.limit : baseline.bundle_threshold;
+      return `<tr>
+      <td class="mono">${escapeHtml(entry.name.split(' <-> ').map(deviceLabel).join(' ↔ '))}</td>
+      <td>${own ? `Learned from ${batches(entry.batches)}` : `Too little traffic (${batches(entry.batches)}) · default threshold`}</td>
+      <td class="mono">${formatError(entry.median)}</td>
+      <td class="mono">${Number.isFinite(used) ? formatError(used) : '—'}</td>
+    </tr>`;
+    }, 4);
+  }
+}
+
+async function baselineCommand(action) {
+  baselinePending = true;
+  try {
+    await api(`/api/monitoring/baseline/${action}`, { method: 'POST' });
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    baselinePending = false;
+    await refresh(true);
+  }
+}
+
+document.getElementById('baseline-cancel').addEventListener('click', () => baselineCommand('cancel'));
+document.getElementById('baseline-forget').addEventListener('click', () => baselineCommand('forget'));
+
 /* ------------------------------------------------------- interface picker
    The server lists the interfaces it can capture on, with the names a person
    recognises ("Wi-Fi"), so nobody has to type a device path. */
 let interfaceOptions = [];
+let configuredInterface = '';
+let interfacesLoaded = null;           // resolves when the list has arrived (or could not be read)
+
+function renderInterfaceOptions() {
+  if (!interfaceOptions.length) return;
+  const select = document.getElementById('interface');
+  const previous = select.value;
+  // With a test environment tab, the loopback interface is started from there.
+  const shown = interfaceOptions.filter((item) => !(simulatorEnabled && item.loopback));
+  select.innerHTML = '<option value="">Choose an interface</option>' + shown.map((item) => {
+    const details = [item.address || 'no address', item.loopback ? 'test environment' : null].filter(Boolean).join(' · ');
+    return `<option value="${escapeHtml(item.id)}" title="${escapeHtml(item.description)}">`
+      + `${escapeHtml(item.name)} · ${escapeHtml(details)}</option>`;
+  }).join('');
+  const configured = shown.find((item) => configuredInterface
+    && [item.id, item.name, item.description].some((value) => value.toLowerCase() === configuredInterface));
+  const active = captureStatus && captureStatus.running ? captureStatus.interface_id : '';
+  select.value = active || previous || (configured ? configured.id : '');
+}
 
 async function loadInterfaces() {
-  const select = document.getElementById('interface');
   try {
     const data = await api('/api/monitoring/interfaces');
     interfaceOptions = data.interfaces;
-    const wanted = (data.configured || '').toLowerCase();
-    select.innerHTML = '<option value="">Choose an interface</option>' + interfaceOptions.map((item) => {
-      const details = [item.address || 'no address', item.loopback ? 'test environment' : null].filter(Boolean).join(' · ');
-      const configured = wanted && [item.id, item.name, item.description].some((value) => value.toLowerCase() === wanted);
-      return `<option value="${escapeHtml(item.id)}" title="${escapeHtml(item.description)}"${configured ? ' selected' : ''}>`
-        + `${escapeHtml(item.name)} · ${escapeHtml(details)}</option>`;
-    }).join('');
+    configuredInterface = (data.configured || '').toLowerCase();
+    renderInterfaceOptions();
   } catch (error) {
-    select.innerHTML = '<option value="">Interfaces unavailable</option>';
+    document.getElementById('interface').innerHTML = '<option value="">Interfaces unavailable</option>';
     showCaptureMessage(`Could not list the network interfaces. ${error.message}`, 'warn');
   }
-  if (captureStatus && captureStatus.running && captureStatus.interface_id) select.value = captureStatus.interface_id;
 }
 
-function selectLoopbackWhenIdle() {
-  const select = document.getElementById('interface');
-  const loopback = interfaceOptions.find((item) => item.loopback);
-  if (loopback && !select.value && !(captureStatus && captureStatus.running)) select.value = loopback.id;
-}
+let statusRequests = 0;          // answers that are still on their way
 
-async function refresh() {
-  if (captureCommandPending) return;
+/* `force` is true after a command, whose result must be shown even while a poll is out. */
+async function refresh(force) {
+  // A slow answer is waited for. Asking again every two seconds regardless would make
+  // every answer out of date before it arrives, and a busy server would freeze the page.
+  if (captureCommandPending || (statusRequests && force !== true)) return;
+  statusRequests += 1;
   const version = ++refreshVersion;
   try {
     const status = await api('/api/monitoring/status');
-    if (version === refreshVersion) renderStatus(status);
+    if (version !== refreshVersion) return;
+    setOffline(false);
+    renderStatus(status);
   } catch (error) {
     if (version !== refreshVersion) return;
-    const badge = document.getElementById('mon-status');
-    badge.textContent = 'Status unavailable';
-    badge.className = 'badge warn';
-    document.getElementById('capture-context').textContent = 'Showing the last available capture metrics.';
+    setOffline(true);
     document.getElementById('live-error-window').textContent = 'Refresh failed';
     document.getElementById('device-rate-badge').textContent = 'Refresh failed · last loaded data';
-    document.getElementById('mon-pps').textContent = '—';
+  } finally {
+    statusRequests -= 1;
   }
 }
 
@@ -926,43 +1261,89 @@ async function detectAuthorization() {
   updateCaptureControls();
 }
 
-async function sendCaptureCommand(action) {
-  const input = document.getElementById('interface');
-  const starting = action === 'start';
-  const interfaceName = input.value.trim();
-  if (starting && !interfaceName) {
-    showCaptureMessage('Choose a network interface to start capture.');
-    input.focus();
-    return;
-  }
+/* Starting and stopping from the card. Polls are paused while a command runs, and the
+   page is drawn again from the server's answer when it is over. */
+function postJson(path, body = {}) {
+  return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
 
+async function runLiveCommand(description, steps) {
   captureCommandPending = true;
   refreshVersion += 1;
   showCaptureMessage();
   updateCaptureControls();
   try {
-    const options = { method: 'POST' };
-    if (starting) {
-      options.headers = { 'Content-Type': 'application/json' };
-      options.body = JSON.stringify({ interface: interfaceName });
-    }
-    captureStatus = await api(`/api/monitoring/${action}`, options);
-    renderCaptureOverview(captureStatus);
+    await steps();
   } catch (error) {
-    showCaptureMessage(`Could not ${action} capture. ${error.message}`);
+    showCaptureMessage(`Could not ${description}. ${error.message}`);
   } finally {
     captureCommandPending = false;
-    updateCaptureControls();
-    await refresh();
+    await refresh(true);
   }
 }
 
-document.getElementById('start-btn').addEventListener('click', () => sendCaptureCommand('start'));
-document.getElementById('stop-btn').addEventListener('click', () => sendCaptureCommand('stop'));
-document.getElementById('refresh-btn').addEventListener('click', refresh);
+/* Every start is followed at once by a learning period, so learning the network's normal
+   traffic is no step of its own. A server without that feature simply keeps capturing. */
+async function startLearning() {
+  if (!captureStatus || !captureStatus.baseline) return;
+  try {
+    await postJson('/api/monitoring/baseline/learn');
+  } catch (error) {
+    showCaptureMessage(`The capture is running, but learning normal traffic did not start. ${error.message}`, 'warn');
+  }
+}
+
+function startCapture() {
+  const input = document.getElementById('interface');
+  if (!input.value) {
+    showCaptureMessage('Choose a network interface to start capture.');
+    input.focus();
+    return;
+  }
+  runLiveCommand('start capture', async () => {
+    await postJson('/api/monitoring/start', { interface: input.value });
+    await startLearning();
+  });
+}
+
+function startTest() {
+  runLiveCommand('start the test', async () => {
+    // The first list can take a few seconds; the button may be pressed before it is there.
+    await interfacesLoaded;
+    const loopback = interfaceOptions.find((item) => item.loopback);
+    if (!loopback) throw new Error('No loopback interface was found on this computer, so the simulated devices cannot be captured.');
+    await postJson('/api/simulator/start');
+    try {
+      await postJson('/api/monitoring/start', { interface: loopback.id });
+    } catch (error) {
+      // Nothing would show the devices' traffic, so they are not left running.
+      await postJson('/api/simulator/stop').catch(() => {});
+      throw error;
+    }
+    await startLearning();
+  });
+}
+
+function stopTest() {
+  runLiveCommand('stop the test', async () => {
+    await postJson('/api/monitoring/stop');
+    await postJson('/api/simulator/stop');
+  });
+}
+
+document.getElementById('start-btn').addEventListener('click', startCapture);
+document.getElementById('stop-btn').addEventListener('click', () => runLiveCommand('stop capture', () => postJson('/api/monitoring/stop')));
+document.getElementById('test-start').addEventListener('click', startTest);
+document.getElementById('test-stop').addEventListener('click', stopTest);
+document.getElementById('live-source').addEventListener('click', ({ target }) => {
+  const button = target.closest('button[data-source]');
+  if (!button || button.disabled || !captureStatus) return;
+  liveSource = button.dataset.source;
+  renderLiveSource(captureStatus);
+});
 
 detectAuthorization();
-loadInterfaces();
+interfacesLoaded = loadInterfaces();
 refresh();
 timer = setInterval(refresh, 2000);
 document.addEventListener('themechange', () => {
@@ -970,6 +1351,8 @@ document.addEventListener('themechange', () => {
   deviceRateChart = destroyChart(deviceRateChart);
   protocolMixChart = destroyChart(protocolMixChart);
   deviceAttackChart = destroyChart(deviceAttackChart);
+  categoriesChart = destroyChart(categoriesChart);
+  categoriesKey = null;
 });
 document.addEventListener('themechange', refresh);
 window.addEventListener('beforeunload', () => clearInterval(timer));

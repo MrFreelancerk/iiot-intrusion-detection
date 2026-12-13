@@ -1,14 +1,14 @@
 # CICIoT2023 dataset audit
 
-Run `final-02` (development mode: False)
+Run `final-03` (development mode: False)
 
-Input directory: `/kaggle/input/ciciot2023`.
+Input directory: `/kaggle/input/datasets/himadri07/ciciot2023`.
 
 Found 3 CSV files, 2,319,327,087 bytes and 7,845,673 rows.
 
-Invalid feature rows: 0. Duplicate rows beyond the first: 2,273,118. Conflicting vectors: 0.
+Invalid feature rows: 0. Duplicate rows beyond the first: 2,387,484. Conflicting vectors: 18,982 (126,912 rows, all excluded).
 
-Exact equality on finite parsed float32 vectors after signed zero normalization. Includes cross-file matches. Excludes invalid rows and near matches. Conflicts use original labels, even within one canonical category.
+Exact equality on the finite parsed float32 vectors of the 25 model features after signed zero normalization; other CSV columns are not compared. Includes cross-file matches. Excludes invalid rows and near matches. Conflicts use original labels, even within one canonical category.
 
 Unknown labels: []. Missing categories: [].
 

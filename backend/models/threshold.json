@@ -1,94 +1,206 @@
 {
-  "value": 0.11835722028838791,
-  "f1": 0.9919211260972353,
-  "precision": 0.9947190363266666,
-  "recall": 0.9891389114440625,
-  "false_positive_rate": 0.15880550156974135,
-  "missed_attack_rate": 0.010861088555937448,
+  "value": 0.7122351929613637,
+  "f1": 0.9887567595110859,
+  "precision": 0.9939735044212656,
+  "recall": 0.9835944875653414,
+  "false_positive_rate": 0.17588578262819554,
+  "missed_attack_rate": 0.01640551243465864,
+  "balanced_accuracy": 0.7788381650187679,
+  "detected_by_category": {
+    "RECON": 0.5885295486272685,
+    "DOS": 0.9901922002978406,
+    "DDOS": 0.9967533492107984,
+    "MITM": 0.5532308209394168,
+    "MALWARE": 0.9963577782447293,
+    "WEB": 0.5050167224080268,
+    "BRUTEFORCE": 0.5048543689320388
+  },
   "comparison": ">",
   "calibration_partition": "validation",
-  "objective": "f1",
+  "objective": "balanced",
+  "selected_point": "balanced",
   "operating_points": {
+    "balanced": {
+      "value": 0.7122351929613637,
+      "f1": 0.9887567595110859,
+      "precision": 0.9939735044212656,
+      "recall": 0.9835944875653414,
+      "false_positive_rate": 0.17588578262819554,
+      "missed_attack_rate": 0.01640551243465864,
+      "balanced_accuracy": 0.7788381650187679,
+      "detected_by_category": {
+        "RECON": 0.5885295486272685,
+        "DOS": 0.9901922002978406,
+        "DDOS": 0.9967533492107984,
+        "MITM": 0.5532308209394168,
+        "MALWARE": 0.9963577782447293,
+        "WEB": 0.5050167224080268,
+        "BRUTEFORCE": 0.5048543689320388
+      }
+    },
     "f1_max": {
-      "value": 0.11835722028838791,
-      "f1": 0.9919211260972353,
-      "precision": 0.9947190363266666,
-      "recall": 0.9891389114440625,
-      "false_positive_rate": 0.15880550156974135,
-      "missed_attack_rate": 0.010861088555937448
+      "value": 0.4979653443313652,
+      "f1": 0.9894423573005671,
+      "precision": 0.9904896515115726,
+      "recall": 0.9883972754633297,
+      "false_positive_rate": 0.2798998355509045,
+      "missed_attack_rate": 0.011602724536670363,
+      "balanced_accuracy": 0.7628838499512061,
+      "detected_by_category": {
+        "RECON": 0.6765937645416473,
+        "DOS": 0.9949448529411765,
+        "DDOS": 0.9976350868465164,
+        "MITM": 0.6844802957734644,
+        "MALWARE": 0.9971107375499054,
+        "WEB": 0.677257525083612,
+        "BRUTEFORCE": 0.6116504854368932
+      }
     },
     "target_fpr": {
-      "value": 0.5675633676518008,
-      "f1": 0.7502360502595974,
-      "precision": 0.9994507845347508,
-      "recall": 0.6005002922903326,
+      "value": 8.867582541653192,
+      "f1": 0.8030819360429282,
+      "precision": 0.9994961465590773,
+      "recall": 0.6711851734516078,
       "false_positive_rate": 0.009979070115114367,
-      "missed_attack_rate": 0.3994997077096673,
+      "missed_attack_rate": 0.3288148265483922,
+      "balanced_accuracy": 0.6872719225303953,
+      "detected_by_category": {
+        "RECON": 0.3339925546765937,
+        "DOS": 0.5648152457185406,
+        "DDOS": 0.7106192768266355,
+        "MITM": 0.029325266784303805,
+        "MALWARE": 0.8129333893675141,
+        "WEB": 0.06521739130434778,
+        "BRUTEFORCE": 0.1747572815533981
+      },
       "target_false_positive_rate": 0.01
     }
   },
-  "method": "Maximize anomaly F1; ties favor fewer false positives, then higher threshold.",
+  "method": "Maximize balanced accuracy: the mean of the share of benign rows called normal and the detection rate averaged over the attack categories; ties favor fewer false positives, then higher threshold.",
   "role": "gate",
   "decision_rule": "two_stage",
-  "validation_rows": 835883,
-  "attack_rows": 809127,
-  "candidate_count": 832695,
+  "validation_rows": 815881,
+  "attack_rows": 789125,
+  "candidate_count": 813901,
   "benign_percentiles": {
     "90": {
-      "value": 0.1660651272134937,
-      "f1": 0.9917394479551687,
-      "precision": 0.9966599141013783,
-      "recall": 0.9868673273787675,
+      "value": 1.1051204494165199,
+      "f1": 0.9863026851806806,
+      "precision": 0.9965385167621937,
+      "recall": 0.9762749881197529,
       "false_positive_rate": 0.10001494991777546,
-      "missed_attack_rate": 0.013132672621232513
+      "missed_attack_rate": 0.02372501188024711,
+      "balanced_accuracy": 0.7722837975709551,
+      "detected_by_category": {
+        "RECON": 0.49709167054443926,
+        "DOS": 0.9793314873417721,
+        "DDOS": 0.9952831677213486,
+        "MITM": 0.37324594571884717,
+        "MALWARE": 0.995674861665616,
+        "WEB": 0.34782608695652173,
+        "BRUTEFORCE": 0.3236245954692557
+      }
     },
     "95": {
-      "value": 0.2883908141998848,
-      "f1": 0.9908230035051893,
-      "precision": 0.9983213372092293,
-      "recall": 0.9834364691822174,
+      "value": 2.0643429216163836,
+      "f1": 0.974966884239751,
+      "precision": 0.9982235605263996,
+      "recall": 0.9527692063994931,
       "false_positive_rate": 0.05000747495888773,
-      "missed_attack_rate": 0.016563530817782623
+      "missed_attack_rate": 0.04723079360050689,
+      "balanced_accuracy": 0.7585862315015492,
+      "detected_by_category": {
+        "RECON": 0.42077710563052584,
+        "DOS": 0.9444806403574088,
+        "DDOS": 0.9775221873033493,
+        "MITM": 0.19922695571800686,
+        "MALWARE": 0.9931183021643203,
+        "WEB": 0.19565217391304346,
+        "BRUTEFORCE": 0.23948220064724923
+      }
     },
     "97.5": {
-      "value": 0.39410806424340783,
-      "f1": 0.8683851981034388,
-      "precision": 0.9989246015479951,
-      "recall": 0.7680203478563934,
+      "value": 3.826556389944778,
+      "f1": 0.9499430960028931,
+      "precision": 0.9990645489210153,
+      "recall": 0.9054256296530968,
       "false_positive_rate": 0.025003737479443865,
-      "missed_attack_rate": 0.23197965214360663
+      "missed_attack_rate": 0.09457437034690322,
+      "balanced_accuracy": 0.7420226703678954,
+      "detected_by_category": {
+        "RECON": 0.3884364820846905,
+        "DOS": 0.8571179262844378,
+        "DDOS": 0.9401272301001097,
+        "MITM": 0.08335433997143094,
+        "MALWARE": 0.9847481963998039,
+        "WEB": 0.11538461538461542,
+        "BRUTEFORCE": 0.19417475728155342
+      }
     },
     "99": {
-      "value": 0.5660131531706398,
-      "f1": 0.7504891786353016,
-      "precision": 0.9994490267509848,
-      "recall": 0.6008253339710576,
+      "value": 8.867103347983445,
+      "f1": 0.8030876790778811,
+      "precision": 0.9994942671024524,
+      "recall": 0.6711940440361159,
       "false_positive_rate": 0.010016444909552998,
-      "missed_attack_rate": 0.3991746660289423
+      "missed_attack_rate": 0.32880595596388407,
+      "balanced_accuracy": 0.6872552814488954,
+      "detected_by_category": {
+        "RECON": 0.3339925546765937,
+        "DOS": 0.5648152457185406,
+        "DDOS": 0.710630414565192,
+        "MITM": 0.029325266784303805,
+        "MALWARE": 0.8129509000490299,
+        "WEB": 0.06521739130434778,
+        "BRUTEFORCE": 0.1747572815533981
+      }
     },
     "99.5": {
-      "value": 0.8046341429612155,
-      "f1": 0.4681080231810864,
-      "precision": 0.9994584195550957,
-      "recall": 0.3056256928763964,
+      "value": 12.04747600874344,
+      "f1": 0.6937209948957637,
+      "precision": 0.9996804067896862,
+      "recall": 0.5311566608585458,
       "false_positive_rate": 0.005008222454776499,
-      "missed_attack_rate": 0.6943743071236036
+      "missed_attack_rate": 0.46884333914145415,
+      "balanced_accuracy": 0.6533479606212889,
+      "detected_by_category": {
+        "RECON": 0.291763610981852,
+        "DOS": 0.3471530621742368,
+        "DDOS": 0.5835525302157565,
+        "MITM": 0.02067053188807666,
+        "MALWARE": 0.7404041465293829,
+        "WEB": 0.030100334448160515,
+        "BRUTEFORCE": 0.16828478964401294
+      }
     }
   },
-  "calibrated_utc": "2026-12-10T15:09:02.045807+00:00",
-  "selected_point": "f1_max",
-  "previous_rule": {
-    "role": "advisory",
-    "decision_rule": "ann_primary",
-    "advisory": {
-      "value": 0.5660131531706398,
-      "f1": 0.7504891786353016,
-      "precision": 0.9994490267509848,
-      "recall": 0.6008253339710576,
-      "false_positive_rate": 0.010016444909552998,
-      "missed_attack_rate": 0.3991746660289423,
-      "benign_percentile": 99,
-      "purpose": "Advisory only: the flag never changes the ANN category or suppresses an alert."
-    }
-  }
+  "score": "normalized_mse",
+  "feature_error_scale": [
+    0.03895555150004259,
+    0.014102971794579387,
+    0.06194920519997607,
+    0.001,
+    0.001,
+    0.001,
+    0.022167358760008284,
+    0.03173379434088046,
+    0.001449740585909758,
+    0.0028028193543747767,
+    0.001,
+    0.001,
+    0.001,
+    0.012197460224066505,
+    0.0011818571439032096,
+    0.001,
+    0.003903410612402085,
+    0.001,
+    0.002763919209793235,
+    0.06036394816338235,
+    0.008504965459015254,
+    0.04273346571854324,
+    0.041517157233737716,
+    0.01701667626912431,
+    0.01657243613915757
+  ],
+  "calibrated_utc": "2026-12-12T11:50:18.018305+00:00"
 }

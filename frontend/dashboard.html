@@ -52,32 +52,32 @@
         </div>
 
         <div class="kpi-grid" id="kpi-grid" aria-busy="true">
-          <article class="card kpi" title="Distinct local-network addresses in the analyzed traffic.">
+          <article class="card kpi dash-enter" title="Distinct local-network addresses in the analyzed traffic.">
             <header><h3>Devices observed</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg></span></header>
             <p class="kpi-value" id="kpi-devices">—</p>
             <p class="kpi-sub" id="kpi-devices-sub">Loading…</p>
           </article>
-          <article class="card kpi" title="Feature records checked by the models.">
+          <article class="card kpi dash-enter" title="Feature records checked by the models.">
             <header><h3>Records analyzed</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></span></header>
             <p class="kpi-value" id="kpi-records">—</p>
             <p class="kpi-sub" id="kpi-records-sub">Loading…</p>
           </article>
-          <article class="card kpi kpi-attack" id="kpi-events-card" title="Attack records grouped by device, attack type and time.">
+          <article class="card kpi kpi-attack dash-enter" id="kpi-events-card" title="Attack records grouped by device, attack type and time.">
             <header><h3>Detected attack events</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span></header>
             <p class="kpi-value" id="kpi-events">—</p>
             <p class="kpi-sub" id="kpi-events-sub">Loading…</p>
           </article>
-          <article class="card kpi kpi-warn" id="kpi-unclassified-card" title="Flagged anomalies the classifier could not match to an attack type.">
+          <article class="card kpi kpi-warn dash-enter" id="kpi-unclassified-card" title="Flagged anomalies the classifier could not match to an attack type.">
             <header><h3>Unclassified anomalies</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></header>
             <p class="kpi-value" id="kpi-unclassified">—</p>
             <p class="kpi-sub" id="kpi-unclassified-sub">Loading…</p>
           </article>
-          <article class="card kpi kpi-attack" id="kpi-affected-card" title="Local-network addresses in flagged records — not confirmed compromised devices.">
+          <article class="card kpi kpi-attack dash-enter" id="kpi-affected-card" title="Local-network addresses in flagged records — not confirmed compromised devices.">
             <header><h3>Affected devices</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="6" height="12" rx="1.5"/><rect x="10" y="5" width="6" height="15" rx="1.5"/><path d="M17 3h4M19 1v4"/></svg></span></header>
             <p class="kpi-value" id="kpi-affected">—</p>
             <p class="kpi-sub" id="kpi-affected-sub">Loading…</p>
           </article>
-          <article class="card kpi kpi-accent" id="kpi-rate-card" title="Flagged records as a share of records analyzed.">
+          <article class="card kpi kpi-accent dash-enter" id="kpi-rate-card" title="Flagged records as a share of records analyzed.">
             <header><h3>Anomaly rate</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 18a9 9 0 1 1 14 0"/><path d="M12 12.4l3.6-4"/><circle cx="12" cy="12.6" r="1.3"/></svg></span></header>
             <p class="kpi-value" id="kpi-rate">—</p>
             <p class="kpi-sub" id="kpi-rate-sub">Loading…</p>
@@ -85,7 +85,7 @@
         </div>
       </section>
 
-      <section class="card chart-card" style="margin-top:18px" aria-labelledby="activity-title">
+      <section class="card chart-card dash-enter dash-section-1" style="margin-top:18px" aria-labelledby="activity-title">
         <div class="card-header">
           <h2 id="activity-title">Network activity over time</h2>
           <span class="chart-freshness" id="last-update">Waiting for results</span>
@@ -97,8 +97,8 @@
         </div>
       </section>
 
-      <section class="grid grid-2" style="margin-top:18px" aria-labelledby="outcomes-title">
-        <div class="card chart-card">
+      <section class="grid-bento dash-enter dash-section-2" style="margin-top:18px" aria-labelledby="outcomes-title">
+        <div class="card chart-card span-5">
           <div class="card-header">
             <h2 id="outcomes-title">Detection outcomes</h2>
           </div>
@@ -112,7 +112,7 @@
           <p id="outcome-empty" class="empty hidden">No analyzed records yet.</p>
         </div>
 
-        <div class="card chart-card">
+        <div class="card chart-card span-7">
           <div class="card-header">
             <h2>Suspicious activity trend</h2>
           </div>
@@ -124,7 +124,7 @@
         </div>
       </section>
 
-      <section class="grid grid-2" style="margin-top:18px">
+      <section class="grid grid-2 dash-enter dash-section-3" style="margin-top:18px">
         <div class="card chart-card">
           <div class="card-header">
             <h2>Detected attack categories</h2>
@@ -148,23 +148,65 @@
         </div>
       </section>
 
-      <section class="card suspicious-panel" style="margin-top:18px" aria-labelledby="suspicious-title">
+      <section class="card suspicious-panel dash-enter dash-section-4" style="margin-top:18px" aria-labelledby="suspicious-title">
         <div class="card-header">
           <div class="suspicious-heading">
             <h2 id="suspicious-title">Recent detection alerts</h2>
             <p class="suspicious-note">Latest 10 flagged records · IST</p>
           </div>
-          <a class="btn small secondary" href="/detection">View all detections</a>
-        </div>
-        <div class="segmented suspicious-filters" id="suspicious-filters" role="group" aria-label="Filter by detection outcome">
-          <button type="button" data-outcome="all" aria-pressed="true" disabled>All <span></span></button>
-          <button type="button" data-outcome="attack" aria-pressed="false" disabled>Attacks <span></span></button>
-          <button type="button" data-outcome="unclassified" aria-pressed="false" disabled>Unclassified <span></span></button>
+          <div class="suspicious-actions">
+            <div class="segmented suspicious-filters" id="suspicious-filters" role="group" aria-label="Filter by detection outcome">
+              <button type="button" data-outcome="all" aria-pressed="true" disabled>All <span></span></button>
+              <button type="button" data-outcome="attack" aria-pressed="false" disabled>Attacks <span></span></button>
+              <button type="button" data-outcome="unclassified" aria-pressed="false" disabled>Unclassified <span></span></button>
+            </div>
+            <a class="btn small secondary" href="/detection">View all detections</a>
+          </div>
         </div>
         <p id="suspicious-status" class="suspicious-note hidden" role="status"></p>
         <div id="suspicious-list" class="suspicious-list" aria-busy="true">
           <p class="empty">Loading recent alerts…</p>
         </div>
+      </section>
+
+      <section class="card model-summary-card dash-enter dash-section-5 hidden" id="model-summary-card" style="margin-top:18px" aria-labelledby="model-summary-title">
+        <div class="card-header model-summary-header">
+          <div>
+            <h2 id="model-summary-title">Model Performance Summary (CICIoT2023 Evaluation Split)</h2>
+            <p class="model-summary-sub" id="model-summary-sub">Offline held-out evaluation benchmark</p>
+          </div>
+          <a class="model-summary-link" id="model-summary-link" href="/evaluation#graphs-section">Evaluation Graphs &#8599;</a>
+        </div>
+        <dl class="model-summary-grid" id="model-summary-grid">
+          <div class="model-summary-item">
+            <dt>Accuracy</dt>
+            <dd id="eval-sum-accuracy">—</dd>
+          </div>
+          <div class="model-summary-item">
+            <dt>Macro Precision</dt>
+            <dd id="eval-sum-precision">—</dd>
+          </div>
+          <div class="model-summary-item">
+            <dt>Macro Recall</dt>
+            <dd id="eval-sum-recall">—</dd>
+          </div>
+          <div class="model-summary-item">
+            <dt>Macro F1</dt>
+            <dd id="eval-sum-f1">—</dd>
+          </div>
+          <div class="model-summary-item">
+            <dt>ROC-AUC</dt>
+            <dd id="eval-sum-auc">—</dd>
+          </div>
+          <div class="model-summary-item">
+            <dt>False Positive Rate</dt>
+            <dd id="eval-sum-fpr">—</dd>
+          </div>
+          <div class="model-summary-item" id="eval-sum-latency-item">
+            <dt id="eval-sum-latency-label">Median CPU Latency</dt>
+            <dd id="eval-sum-latency">—</dd>
+          </div>
+        </dl>
       </section>
     </main>
   </div>

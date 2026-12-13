@@ -1,8 +1,5 @@
-/* Dashboard: scope-aware counters, activity charts and recent detection alerts. */
-/* The per-record reconstruction-error chart lives on the detection page (detection.js),
-   next to the record it explains; the per-device live view is the evidence chart on
-   the monitoring page. The overview keeps counts, trends and recent alerts only:
-   benchmark metrics belong to the evaluation page. */
+/* Dashboard: scope-aware counters, activity charts, recent detection alerts,
+   and an offline CICIoT2023 evaluation summary linking to /evaluation. */
 
 mountShell();
 
@@ -45,6 +42,16 @@ function destroyCharts() {
   for (const id of Object.keys(charts)) delete charts[id];
 }
 
+const PREFERS_REDUCED_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+let skipNextChartAnimation = false;
+
+function initialChartAnimation() {
+  if (skipNextChartAnimation || (PREFERS_REDUCED_MOTION && PREFERS_REDUCED_MOTION.matches)) {
+    return false;
+  }
+  return { duration: 320, easing: 'easeOutQuart' };
+}
+
 /* Draw into one canvas without recreating the chart on ordinary polls: an
    existing chart of the same type has its labels and datasets replaced in place
    and is repainted with chart.update('none'). A different type, or a theme
@@ -61,6 +68,8 @@ function drawChart(canvasId, type, configuration) {
     existing.update('none');
   } else {
     if (existing) existing.destroy();
+    configuration.options = configuration.options || {};
+    configuration.options.animation = initialChartAnimation();
     charts[canvasId] = new Chart(canvas, configuration);
   }
 }
@@ -145,6 +154,8 @@ function renderKpis(summary, kpis, applied) {
       : bySource[button.dataset.value];
     button.querySelector('span').textContent = count(records);
   }
+  const sourceGroup = scopeControls.querySelector('[data-scope="source"]')?.parentElement;
+  if (typeof syncSegmented === 'function' && sourceGroup) syncSegmented(sourceGroup, true);
   setText('scope-summary', `Showing ${SOURCE_NAMES[applied.source]} · ${RANGE_NAMES[applied.range]}`
     + (applied.since ? ` (since ${formatTime(applied.since)})` : '')
     + (applied.source === 'all' && bySource.simulated ? ' · includes simulated test traffic' : ''));
@@ -236,9 +247,9 @@ function drawActivity(activity, summary) {
         borderColor: palette.series,
         backgroundColor: (context) => areaGradient(context, palette),
         borderWidth: 2,
-        cubicInterpolationMode: 'monotone',
-        tension: 0.35,
-        pointRadius: 0,
+        tension: 0,
+        pointRadius: buckets.length <= 24 ? 3 : 0,
+        pointBackgroundColor: palette.series,
         pointHitRadius: 14,
         pointHoverRadius: 5,
         pointHoverBackgroundColor: palette.series,
@@ -314,21 +325,52 @@ function drawSuspiciousTrend(activity, summary) {
     data: {
       labels: starts.map((ms) => bucketLabel(ms, widthMs)),
       datasets: [
-        { label: 'Classified attacks', data: buckets.map((row) => row.attacks), backgroundColor: palette.anomaly, borderRadius: 3 },
-        { label: 'Unclassified anomalies', data: buckets.map((row) => row.unclassified), backgroundColor: palette.threshold, borderRadius: 3 },
+        { label: 'Classified attacks', data: buckets.map((row) => row.attacks), backgroundColor: palette.anomaly, borderRadius: 0 },
+        { label: 'Unclassified anomalies', data: buckets.map((row) => row.unclassified), backgroundColor: palette.threshold, borderRadius: 0 },
       ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
+      onClick: (event, elements) => {
+        if (!elements.length) return;
+        focusSuspiciousOutcome(elements[0].datasetIndex === 1 ? 'unclassified' : 'attack');
+      },
+      onHover: (event, elements) => {
+        if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      },
       scales: {
         x: { stacked: true, border: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0, padding: 8 }, grid: { display: false } },
         y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, padding: 8, callback: formatCompactTick } },
       },
-      plugins: { legend: { position: 'bottom' } },
+      plugins: {
+        legend: { position: 'bottom' },
+        tooltip: { callbacks: { footer: () => 'Click bar to filter Recent detection alerts' } },
+      },
     },
   });
+}
+
+function focusSuspiciousOutcome(outcome) {
+  if (!suspiciousRows.length && !outcome) return;
+  renderSuspiciousActivity(suspiciousRows, outcome);
+  document.getElementById('suspicious-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function openDetectionFilter(params = {}) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => { if (value) query.set(key, value); });
+  const qs = query.toString();
+  window.location.href = `/detection${qs ? `?${qs}` : ''}`;
+}
+
+function handleOutcomeSelect(outcomeKey) {
+  if (outcomeKey === 'normal') {
+    openDetectionFilter({ status: 'NORMAL' });
+  } else {
+    focusSuspiciousOutcome(outcomeKey);
+  }
 }
 
 /* A doughnut hides almost everything when one outcome dominates (with live
@@ -353,8 +395,10 @@ function renderOutcomes(summary) {
     return;
   }
 
-  document.getElementById('outcome-list').innerHTML = outcomes.map(([style, name, count]) => `
-    <li class="${style}">
+  const outcomeList = document.getElementById('outcome-list');
+  outcomeList.innerHTML = outcomes.map(([style, name, count]) => `
+    <li class="${style}" data-outcome="${style}" role="button" tabindex="0"
+        title="${style === 'normal' ? 'View normal records in Detection & History' : 'Filter Recent detection alerts'}">
       <strong>${name}</strong>
       <span class="outcome-value">${formatNumber(count)} · ${formatPercent(count / total, 1)}</span>
     </li>`).join('');
@@ -370,7 +414,7 @@ function renderOutcomes(summary) {
       datasets: [{
         data: outcomes.map(([, , count]) => count),
         backgroundColor: outcomes.map(([style]) => colors[style]),
-        borderRadius: 3,
+        borderRadius: 0,
         maxBarThickness: 28,
         minBarLength: 3,
       }],
@@ -380,6 +424,14 @@ function renderOutcomes(summary) {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
+      onClick: (event, elements) => {
+        if (!elements.length) return;
+        const selectedOutcome = outcomes[elements[0].index]?.[0];
+        if (selectedOutcome) handleOutcomeSelect(selectedOutcome);
+      },
+      onHover: (event, elements) => {
+        if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      },
       scales: {
         x: { beginAtZero: true, border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, maxTicksLimit: 6, padding: 8, callback: formatCompactTick } },
         y: { border: { display: false }, grid: { display: false }, ticks: { padding: 8 } },
@@ -388,7 +440,9 @@ function renderOutcomes(summary) {
         legend: { display: false },
         tooltip: { callbacks: {
           label: (item) => `${formatNumber(item.parsed.x)} records · ${formatPercent(item.parsed.x / total, 1)}`,
-          footer: () => `${formatNumber(total)} records analyzed`,
+          footer: ([item]) => (item?.dataIndex === 0
+            ? 'Click to view Normal records in Detection & History'
+            : 'Click to filter Recent detection alerts'),
         } },
       },
     },
@@ -420,8 +474,9 @@ function renderCategories(categories) {
         label: 'Attack records',
         data: sorted.map(({ count }) => count),
         backgroundColor: sorted.map(({ category }) => palette.categories[category] || palette.fallback),
-        borderRadius: 3,
+        borderRadius: 0,
         maxBarThickness: 26,
+        minBarLength: 4,
       }],
     },
     options: {
@@ -429,6 +484,14 @@ function renderCategories(categories) {
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
+      onClick: (event, elements) => {
+        if (!elements.length) return;
+        const category = sorted[elements[0].index]?.category;
+        if (category) openDetectionFilter({ status: 'ANOMALY', category });
+      },
+      onHover: (event, elements) => {
+        if (event.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      },
       scales: {
         x: { beginAtZero: true, border: { display: false }, grid: { tickLength: 0 }, ticks: { precision: 0, padding: 8, callback: formatCompactTick } },
         y: { border: { display: false }, grid: { display: false }, ticks: { padding: 8 } },
@@ -438,6 +501,7 @@ function renderCategories(categories) {
         tooltip: { callbacks: {
           label: (item) => `${formatNumber(item.parsed.x)} attack records · `
             + `${formatPercent(item.parsed.x / total, 1)} of ${formatNumber(total)} classified attack records`,
+          footer: () => 'Click bar to open filtered records in Detection & History',
         } },
       },
     },
@@ -474,7 +538,7 @@ function drawDevices(kpis, summary) {
         label: 'Flagged records',
         data: rows.map(({ flagged }) => flagged),
         backgroundColor: palette.anomaly,
-        borderRadius: 3,
+        borderRadius: 0,
         maxBarThickness: 26,
       }],
     },
@@ -522,10 +586,14 @@ function renderSuspiciousActivity(rows, outcome) {
   const focusedGroup = document.activeElement?.closest('#suspicious-list details[data-group]')?.dataset.group;
   const unclassified = rows.filter((row) => row.predicted_category === 'BENIGN').length;
   const counts = { all: rows.length, attack: rows.length - unclassified, unclassified };
+  const previousOutcome = suspiciousFilters.querySelector('[aria-pressed="true"]')?.dataset.outcome;
   for (const button of suspiciousFilters.querySelectorAll('button[data-outcome]')) {
     button.disabled = false;
     button.setAttribute('aria-pressed', String(button.dataset.outcome === outcome));
     button.querySelector('span').textContent = formatNumber(counts[button.dataset.outcome]);
+  }
+  if (typeof syncSegmented === 'function') {
+    syncSegmented(suspiciousFilters, previousOutcome === outcome);
   }
 
   // Group consecutive records from the same batch, second, and class to keep the feed scannable.
@@ -541,7 +609,7 @@ function renderSuspiciousActivity(rows, outcome) {
   const sourceLabels = {
     csv: 'CSV upload',
     live: 'Live capture',
-    simulated: 'Simulated (test)',
+    simulated: 'Simulated',
   };
 
   list.innerHTML = [...groups].map(([groupId, records]) => {
@@ -549,31 +617,31 @@ function renderSuspiciousActivity(rows, outcome) {
     const category = first.predicted_category;
     const isUnclassified = category === 'BENIGN';
     const title = isUnclassified ? 'Unclassified anomaly' : category;
-    const outcomeText = isUnclassified ? 'Needs review' : 'Suspected attack';
     const hasFlow = records.some((row) => row.source_ip || row.destination_ip);
     const flowText = hasFlow
       ? `${escapeHtml(first.source_ip || '—')} → ${escapeHtml(first.destination_ip || '—')}`
       : '';
-    const timestamp = formatTime(first.detected_at);
-    const span = records.length > 1 && records[0].detected_at !== records[records.length - 1].detected_at
-      ? ` (${formatClock(records[records.length - 1].detected_at)}–${formatClock(records[0].detected_at)})`
-      : '';
-    const confidenceText = !isUnclassified && Number.isFinite(first.confidence)
-      ? `${formatConfidence(first.confidence)} confidence`
+    const timestamp = formatTime(first.detected_at, { zone: false });
+    const mseText = Number.isFinite(first.reconstruction_error)
+      ? `MSE ${formatMetric(first.reconstruction_error, 4)}`
       : '';
     const metaParts = [
+      escapeHtml(timestamp),
       first.protocol ? escapeHtml(first.protocol) : '',
-      confidenceText ? escapeHtml(confidenceText) : '',
-      `${formatNumber(records.length)} ${records.length === 1 ? 'record' : 'records'}`,
-      sourceLabels[first.source_mode] ? escapeHtml(sourceLabels[first.source_mode]) : '',
-      `Batch #${escapeHtml(first.batch_id)}`,
+      mseText ? escapeHtml(mseText) : '',
+      records.length > 1 ? `${formatNumber(records.length)} records` : '',
+      first.source_mode !== 'live' && sourceLabels[first.source_mode] ? escapeHtml(sourceLabels[first.source_mode]) : '',
     ].filter(Boolean);
+
+    const hasConfidence = !isUnclassified && Number.isFinite(first.confidence);
+    const sideValue = hasConfidence ? formatConfidence(first.confidence) : 'Review';
+    const sideLabel = hasConfidence ? 'Confidence' : 'Needs review';
 
     const recordRange = records.length === 1
       ? `#${escapeHtml(first.id)}`
       : `#${escapeHtml(first.id)} (+${formatNumber(records.length - 1)} more)`;
     const aePair = Number.isFinite(first.reconstruction_error)
-      ? `${formatMetric(first.reconstruction_error, 2)} / ${formatMetric(first.threshold, 2)}`
+      ? `${formatMetric(first.reconstruction_error, 4)} / ${formatMetric(first.threshold, 4)}`
       : '—';
 
     return `<details class="alert-row" data-group="${escapeHtml(groupId)}"
@@ -583,24 +651,31 @@ function renderSuspiciousActivity(rows, outcome) {
         <span class="alert-row-body">
           <span class="alert-row-main">
             <strong class="alert-title">${escapeHtml(title)}</strong>
-            <span class="alert-outcome-text">${outcomeText}</span>
-            ${flowText ? `<span class="alert-flow mono">${flowText}</span>` : ''}
-            <span class="alert-time">${escapeHtml(timestamp)}${escapeHtml(span)}</span>
+            ${flowText ? `<span class="alert-sep" aria-hidden="true">·</span><span class="alert-flow mono">${flowText}</span>` : ''}
           </span>
-          <span class="alert-row-meta">${metaParts.join(' · ')}</span>
+          <span class="alert-row-meta mono">${metaParts.join(' · ')}</span>
+        </span>
+        <span class="alert-row-side">
+          <strong class="alert-score">${escapeHtml(sideValue)}</strong>
+          <span class="alert-score-label">${escapeHtml(sideLabel)}</span>
         </span>
       </summary>
       <div class="alert-inspector">
-        <p class="alert-summary-text">${escapeHtml(summarizeAlertAction(category, first.source_mode))}</p>
-        <div class="alert-facts">
-          <span><strong>Record</strong> ${recordRange}</span>
-          ${!isUnclassified && Number.isFinite(first.confidence) ? `<span><strong>Confidence</strong> ${escapeHtml(formatConfidence(first.confidence))}</span>` : ''}
-          <span><strong>AE error / cutoff</strong> ${escapeHtml(aePair)}</span>
-          <a class="alert-link" href="/detection">Inspect in Detection &amp; History →</a>
+        <div class="alert-inspector-inner">
+          <p class="alert-summary-text">${escapeHtml(summarizeAlertAction(category, first.source_mode))}</p>
+          <div class="alert-facts">
+            <span><strong>Record</strong> ${recordRange}</span>
+            <span><strong>Batch</strong> #${escapeHtml(first.batch_id)}</span>
+            ${hasConfidence ? `<span><strong>Confidence</strong> ${escapeHtml(formatConfidence(first.confidence))}</span>` : ''}
+            <span><strong>AE error / cutoff</strong> ${escapeHtml(aePair)}</span>
+            <a class="alert-link" href="/detection">Inspect in Detection &amp; History →</a>
+          </div>
         </div>
       </div>
     </details>`;
   }).join('') || '<p class="empty">No recent records match this outcome.</p>';
+
+  wireAlertAccordions(list);
 
   if (focusedGroup) {
     const group = [...list.querySelectorAll('details[data-group]')].find((item) => item.dataset.group === focusedGroup);
@@ -609,6 +684,74 @@ function renderSuspiciousActivity(rows, outcome) {
   }
   list.setAttribute('aria-busy', 'false');
 }
+
+/* Interruptible accordion transitions for <details class="alert-row"> rows.
+   Measures inner height so CSS transitions remain crisp and reversible,
+   while keeping keyboard Enter/Space toggles instant. */
+function wireAlertAccordions(container) {
+  for (const details of container.querySelectorAll('details.alert-row')) {
+    const summary = details.querySelector(':scope > summary');
+    const panel = details.querySelector(':scope > .alert-inspector');
+    if (!summary || !panel) continue;
+    let phase = null; // 'opening' | 'closing' | null
+    let finishTimer = null;
+
+    const cleanup = () => {
+      clearTimeout(finishTimer);
+      phase = null;
+      panel.style.height = '';
+      panel.style.opacity = '';
+    };
+
+    summary.addEventListener('click', (event) => {
+      if (event.detail === 0 || (PREFERS_REDUCED_MOTION && PREFERS_REDUCED_MOTION.matches)) {
+        cleanup();
+        return;
+      }
+      event.preventDefault();
+      clearTimeout(finishTimer);
+
+      const opening = phase === 'closing' || (phase === null && !details.open);
+      if (opening) {
+        const startHeight = phase === 'closing' ? panel.getBoundingClientRect().height : 0;
+        const startOpacity = phase === 'closing' ? parseFloat(getComputedStyle(panel).opacity) || 0 : 0;
+        details.open = true;
+        const targetHeight = panel.scrollHeight;
+        panel.style.height = `${startHeight}px`;
+        panel.style.opacity = String(startOpacity);
+        panel.getBoundingClientRect();
+        phase = 'opening';
+        panel.style.height = `${targetHeight}px`;
+        panel.style.opacity = '1';
+        finishTimer = setTimeout(cleanup, 220);
+      } else {
+        const startHeight = panel.getBoundingClientRect().height;
+        panel.style.height = `${startHeight}px`;
+        panel.style.opacity = '1';
+        panel.getBoundingClientRect();
+        phase = 'closing';
+        panel.style.height = '0px';
+        panel.style.opacity = '0';
+        finishTimer = setTimeout(() => {
+          details.open = false;
+          cleanup();
+        }, 220);
+      }
+    });
+  }
+}
+
+document.getElementById('outcome-list')?.addEventListener('click', ({ target }) => {
+  const item = target.closest('li[data-outcome]');
+  if (item) handleOutcomeSelect(item.dataset.outcome);
+});
+document.getElementById('outcome-list')?.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const item = event.target.closest('li[data-outcome]');
+  if (!item) return;
+  event.preventDefault();
+  handleOutcomeSelect(item.dataset.outcome);
+});
 
 suspiciousFilters.addEventListener('click', ({ target }) => {
   const button = target.closest('button[data-outcome]');
@@ -736,14 +879,82 @@ async function refresh() {
   }
 }
 
+function renderModelSummary(report) {
+  const card = document.getElementById('model-summary-card');
+  if (!card) return;
+  const hybrid = report?.metrics?.hybrid;
+  const binary = hybrid?.binary;
+  if (!binary) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  const classCount = Object.keys(hybrid.test_class_counts || {}).length || (hybrid.multiclass?.classes?.length ?? 0);
+  const rowsText = Number.isFinite(hybrid.test_rows) ? `${formatNumber(hybrid.test_rows)} held-out flows` : 'held-out flows';
+  const classesText = classCount ? ` across all ${formatNumber(classCount)} classes` : '';
+  const runText = hybrid.run_id ? ` · Offline run ${hybrid.run_id}` : ' · Offline evaluation';
+  setText('model-summary-sub', `Benchmarked on ${rowsText}${classesText}${runText}`);
+
+  const graphCount = Array.isArray(report.graphs) ? report.graphs.length : 0;
+  setText('model-summary-link', graphCount ? `All ${formatNumber(graphCount)} Evaluation Graphs ↗` : 'Model Evaluation ↗');
+
+  setText('eval-sum-accuracy', formatPercent(binary.accuracy, 2));
+  setText('eval-sum-precision', formatPercent(binary.macro_precision, 2));
+  setText('eval-sum-recall', formatPercent(binary.macro_recall, 2));
+  setText('eval-sum-f1', formatPercent(binary.macro_f1, 2));
+  setText('eval-sum-auc', formatMetric(binary.roc_auc, 4));
+  setText('eval-sum-fpr', formatPercent(binary.false_positive_rate, 2));
+
+  const localMeasurements = Array.isArray(report.local_cpu_latency?.measurements)
+    ? report.local_cpu_latency.measurements.filter((item) => item.model === 'hybrid')
+    : [];
+  const evalMeasurements = Array.isArray(hybrid.latency)
+    ? hybrid.latency.filter((item) => item.model === 'hybrid')
+    : [];
+  const sourceList = localMeasurements.length ? localMeasurements : evalMeasurements;
+  const batched = sourceList.filter((item) => item.batch_size > 1).sort((a, b) => a.batch_size - b.batch_size)[0];
+  const single = sourceList.find((item) => item.batch_size === 1);
+  const chosen = batched || single || sourceList[0];
+  const latencyItem = document.getElementById('eval-sum-latency-item');
+  if (chosen && Number.isFinite(chosen.median_batch_ms_per_row)) {
+    const label = localMeasurements.length
+      ? (chosen.batch_size > 1 ? `Median CPU Latency (batch ${chosen.batch_size})` : 'Median CPU Latency')
+      : `Median Latency (batch ${chosen.batch_size})`;
+    setText('eval-sum-latency-label', label);
+    setText('eval-sum-latency', chosen.batch_size > 1
+      ? `${chosen.median_batch_ms_per_row.toFixed(2)} ms / row`
+      : `${chosen.median_batch_ms_per_row.toFixed(2)} ms`);
+    if (latencyItem) {
+      latencyItem.title = single && Number.isFinite(single.median_batch_ms)
+        ? `Single-flow median: ${single.median_batch_ms.toFixed(2)} ms · Two-stage hybrid inference`
+        : 'Two-stage hybrid inference median latency';
+    }
+  } else {
+    setText('eval-sum-latency-label', 'Median CPU Latency');
+    setText('eval-sum-latency', '—');
+  }
+
+  card.classList.remove('hidden');
+}
+
+async function loadEvaluationSummary() {
+  try {
+    const report = await api('/api/evaluation');
+    renderModelSummary(report);
+  } catch { /* Keep the offline benchmark card hidden when evaluation artifacts cannot be read. */ }
+}
+
 refresh();
+loadEvaluationSummary();
 // A slow answer is waited for; polls never pile up behind it.
 setInterval(() => { if (!requestsInFlight) refresh(); }, 5000);
 // Chart colors live inside each dataset, so a theme switch rebuilds every chart
 // from the last successful answer instead of refetching it.
 document.addEventListener('themechange', () => {
   destroyCharts();
+  skipNextChartAnimation = true;
   if (lastDashboard) renderDashboard(lastDashboard);
+  skipNextChartAnimation = false;
   if (suspiciousRows.length) {
     const selected = suspiciousFilters.querySelector('[aria-pressed="true"]');
     renderSuspiciousActivity(suspiciousRows, selected.dataset.outcome);

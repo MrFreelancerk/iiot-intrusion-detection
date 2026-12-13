@@ -23,9 +23,9 @@ from sklearn.preprocessing import StandardScaler
 
 from backend.detection.preprocessing import compress_features, numeric_features, scale_features
 from training.config import (
-    BATCH_SIZE, CAPTURE_BLOCK_ROWS, CHUNK_SIZE, CLASSES, DATASET_SOURCE,
+    BATCH_SIZE, CAPTURE_BLOCK_ROWS, CHUNK_SIZE, CLASSES, DATASET_FEATURES, DATASET_SOURCE,
     DEVELOPMENT_EPOCHS, DEVELOPMENT_ROWS_PER_CLASS, EPOCHS, FEATURES,
-    FEATURE_DEFINITIONS, LABEL, LABEL_MAP, LEARNING_RATE, PAPER, PATIENCE, SEED,
+    FEATURE_DEFINITIONS, LABEL, LABEL_MAP, LEARNING_RATE, PAPER, PATIENCE, REMOVED_FEATURES, SEED,
     SPLIT_POLICY, TARGET_FALSE_POSITIVE_RATE,
     AUTOENCODER_EPOCHS,
     DECISION_RULE,
@@ -294,7 +294,8 @@ def scan_dataset(directory, index_path, group_column=None, supplements=()):
         "valid_unique_vectors": unique, "duplicate_rows_after_first": duplicate_rows,
         "duplicate_vector_groups": duplicate_groups, "conflicting_vectors": conflicts,
         "rows_in_conflicting_vectors": conflict_rows, "group_column": group_column,
-        "duplicate_scope": "Exact equality on finite parsed float32 vectors after signed zero normalization. "
+        "duplicate_scope": f"Exact equality on the finite parsed float32 vectors of the {len(FEATURES)} model "
+                           "features after signed zero normalization; other CSV columns are not compared. "
                            "Includes cross-file matches. Excludes invalid rows and near matches. "
                            "Conflicts use original labels, even within one canonical category.",
     }
@@ -323,7 +324,8 @@ def audit_dataset(run, group_column=None, *, dataset_dir=None, supplements=()):
             f"Input directory: `{directory}`.\n\n"
             f"Found {len(summary['files'])} CSV files, {summary['bytes']:,} bytes and {summary['rows']:,} rows.\n\n"
             f"Invalid feature rows: {summary['invalid_rows']:,}. Duplicate rows beyond the first: "
-            f"{summary['duplicate_rows_after_first']:,}. Conflicting vectors: {summary['conflicting_vectors']:,}.\n\n"
+            f"{summary['duplicate_rows_after_first']:,}. Conflicting vectors: {summary['conflicting_vectors']:,} "
+            f"({summary['rows_in_conflicting_vectors']:,} rows, all excluded).\n\n"
             f"{summary['duplicate_scope']}\n\n"
             f"Unknown labels: {summary['unknown_labels']}. Missing categories: {summary['missing_categories']}.\n\n"
             "Keep all approved features. Review constants and scale differences in the feature report. "
@@ -517,7 +519,12 @@ def feature_schema():
         "features": [{"name": name, "dtype": "float32", "definition": description}
                      for name, description in zip(FEATURES, FEATURE_DEFINITIONS)],
         "definitions_source": PAPER,
-        "selection": "All 46 approved original CSV numeric features retained as the baseline.",
+        "selection": f"{len(FEATURES)} of the {len(DATASET_FEATURES)} original CSV numeric features. "
+                     "A column is kept only if a window of captured packets can reproduce it; "
+                     "the removed columns are listed with their reasons.",
+        # Dataset columns the models do not read. A CSV file may still contain them.
+        "removed": [{"name": name, "reason": REMOVED_FEATURES[name]}
+                    for name in DATASET_FEATURES if name in REMOVED_FEATURES],
         "aggregation": "Published CSV averages packet features in 10- or 100-packet windows depending on traffic type. "
                        "Consume existing CSV aggregates. Extractor units, ordering and live parity are unverified.",
         # Read by the application so inference repeats exactly this preparation.

@@ -98,6 +98,27 @@ class ConversationCaptureTests(unittest.TestCase):
             capture.add_packet(packet("10.0.0.1", "10.0.0.11"))
         self.assertEqual(windows, [(4, "10.0.0.11", "10.0.0.1")])
 
+    def test_a_connection_attempt_names_its_opener_even_when_the_refusal_is_seen_first(self):
+        """A port scan must be shown as coming from the scanner, not from its target."""
+        capture, windows, _ = self.capture()
+        attempt = {**packet("10.0.0.66", "10.0.0.1"), "flags": {"syn": True, "ack": False}}
+        refusal = {**packet("10.0.0.1", "10.0.0.66"), "flags": {"rst": True, "ack": True}}
+        # A loopback adapter can deliver the refusal before the attempt it answers.
+        for record in (refusal, attempt, refusal, attempt):
+            capture.add_packet(record)
+        self.assertEqual(windows, [(4, "10.0.0.66", "10.0.0.1")])
+        # Once the first window is out the name stays, whoever opens a connection later.
+        opened_by_target = {**packet("10.0.0.1", "10.0.0.66"), "flags": {"syn": True, "ack": False}}
+        for record in (opened_by_target, refusal, refusal, refusal):
+            capture.add_packet(record)
+        self.assertEqual(windows[-1], (4, "10.0.0.66", "10.0.0.1"))
+        # An accepted connection (SYN with ACK) is an answer, not an opener.
+        other, windows, _ = self.capture()
+        accepted = {**packet("10.0.0.1", "10.0.0.11"), "flags": {"syn": True, "ack": True}}
+        for record in (packet("10.0.0.11", "10.0.0.1"), accepted, accepted, accepted):
+            other.add_packet(record)
+        self.assertEqual(windows, [(4, "10.0.0.11", "10.0.0.1")])
+
     def test_quiet_devices_are_flushed_after_the_time_limit(self):
         capture, windows, clock = self.capture()
         capture.add_packet(packet("10.0.0.11", "10.0.0.1"))
@@ -183,6 +204,38 @@ class DeviceStatsTests(unittest.TestCase):
         self.assertEqual(len(series), 6)
         self.assertIn("Other devices", series)
         self.assertEqual(series["Other devices"][-1], (1 + 2 + 3) / BUCKET_SECONDS)
+
+    def test_a_stopped_capture_keeps_showing_its_own_last_five_minutes(self):
+        clock = FakeClock(now=10_000.0)
+        stats = DeviceStats(clock=clock)
+        for _ in range(8):
+            stats.record_packet(packet("192.168.1.11", "192.168.1.1"))
+        clock.now += BUCKET_SECONDS                     # the capture ends in the next bucket,
+        stats.record_packet(packet("192.168.1.11", "192.168.1.1"))   # which it only half fills
+        running = stats.snapshot()
+        self.assertIsNone(running["ended_at"])
+        self.assertTrue(running["devices"][0]["active"])
+
+        stats.end()
+        stopped = stats.snapshot()
+        self.assertEqual(stopped["ended_at"], 10_002.0)
+        # The window ends with the last bucket that was counted in full.
+        self.assertEqual(stopped["bucket_starts"][-1], 10_000)
+        self.assertEqual(stopped["packets_per_second_by_device"]["192.168.1.11"][-1], 8 / BUCKET_SECONDS)
+        self.assertEqual(stopped["packets_per_second_by_protocol"]["TCP"][-1], 8 / BUCKET_SECONDS)
+        self.assertEqual(stopped["devices"][0]["trend"][-1], 8 / BUCKET_SECONDS)
+        self.assertEqual(stopped["devices"][0]["packets"], 9)    # totals still count every packet
+        self.assertFalse(stopped["devices"][0]["active"])        # nothing is observed any more
+
+        clock.now += 3600                               # an hour later nothing has moved
+        stats.end()                                     # a second end keeps the first time
+        self.assertEqual(stats.snapshot(), stopped)
+
+        stats.reset()                                   # a new capture follows the clock again
+        fresh = stats.snapshot()
+        self.assertIsNone(fresh["ended_at"])
+        self.assertEqual(fresh["bucket_starts"][-1], 13_602)
+        self.assertEqual(fresh["devices"], [])
 
     def test_local_addresses(self):
         for address in ("192.168.137.20", "10.1.2.3", "127.0.10.11", "169.254.1.1"):

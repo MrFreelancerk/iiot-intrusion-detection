@@ -1,0 +1,581 @@
+{
+ "what": "One run of the application's test environment, made while the screenshots were taken",
+ "date": "2026-12-13",
+ "application": "frozen copy of the working tree (see application-snapshot.json), port 5063, copy of the project database",
+ "browser": "Microsoft Edge, headless, 1440 x 900, light theme",
+ "account": "report_docs (created for this run in the database copy only)",
+ "server_log_audit_lines": [
+  "2026-12-13 13:59:04,279 INFO iiot.serve: Model bundle verified: 25 features, 8 classes, detection threshold 0.7122",
+  "2026-12-13 13:59:04,279 INFO iiot.serve: Serving on http://127.0.0.1:5063 with 8 threads",
+  "2026-12-13 13:59:05,049 INFO iiot.audit: Registered user 'report_docs' from 127.0.0.1",
+  "2026-12-13 13:59:20,376 INFO iiot.audit: Signed in 'report_docs' from 127.0.0.1",
+  "2026-12-13 13:59:46,319 INFO iiot.audit: Upload by 'report_docs': 'sample-upload-31-held-out-records.csv', 31 rows, 27 attacks (batch 45433, 472 ms)",
+  "2026-12-13 14:00:35,522 INFO iiot.audit: Device simulator: devices started by 'report_docs'",
+  "2026-12-13 14:00:35,533 INFO iiot.audit: Live monitoring started by 'report_docs' on 'Loopback Pseudo-Interface 1'",
+  "2026-12-13 14:00:35,542 INFO iiot.audit: Learning of normal traffic started by 'report_docs' for 180.0 seconds",
+  "2026-12-13 14:04:32,841 INFO iiot.audit: Device simulator: attack 'port_scan' started by 'report_docs'",
+  "2026-12-13 14:05:05,217 INFO iiot.audit: Live monitoring stopped by 'report_docs'",
+  "2026-12-13 14:05:05,699 INFO iiot.audit: Device simulator: devices stopped by 'report_docs'",
+  "2026-12-13 14:05:45,179 INFO iiot.audit: Live monitoring stopped by 'report_docs'",
+  "2026-12-13 14:05:45,195 INFO iiot.audit: Device simulator: devices stopped by 'report_docs'"
+ ],
+ "page_states": {
+  "dashboard api": {
+   "summary": {
+    "anomalous": 44626,
+    "anomaly_rate": 0.9790482876637195,
+    "attack_rate": 0.9765691845286413,
+    "attacks": 44513,
+    "autoencoder_flagged": 44626,
+    "autoencoder_rate": 0.9790482876637195,
+    "batches": 45432,
+    "last_detection": "2026-12-13T06:59:35.207774+00:00",
+    "normal": 955,
+    "total": 45581,
+    "unclassified": 113
+   },
+   "kpis": {
+    "devices": 17,
+    "attack_source_devices": 15,
+    "affected": 17,
+    "records_by_source": {
+     "csv": 155,
+     "live": 35058,
+     "simulated": 10368
+    },
+    "attack_events": 1290,
+    "by_type": [
+     {
+      "category": "DDOS",
+      "count": 733
+     },
+     {
+      "category": "MITM",
+      "count": 276
+     },
+     {
+      "category": "RECON",
+      "count": 211
+     },
+     {
+      "category": "DOS",
+      "count": 37
+     },
+     {
+      "category": "MALWARE",
+      "count": 20
+     },
+     {
+      "category": "BRUTEFORCE",
+      "count": 11
+     },
+     {
+      "category": "WEB",
+      "count": 2
+     }
+    ]
+   },
+   "categories": [
+    {
+     "category": "DDOS",
+     "count": 33300
+    },
+    {
+     "category": "MITM",
+     "count": 5897
+    },
+    {
+     "category": "MALWARE",
+     "count": 3490
+    },
+    {
+     "category": "RECON",
+     "count": 1586
+    },
+    {
+     "category": "BENIGN",
+     "count": 1068
+    },
+    {
+     "category": "DOS",
+     "count": 173
+    },
+    {
+     "category": "WEB",
+     "count": 56
+    },
+    {
+     "category": "BRUTEFORCE",
+     "count": 11
+    }
+   ]
+  },
+  "monitoring opened": {
+   "at": "14:00:31",
+   "phase": "idle",
+   "headline": "Ready to start",
+   "countdown": "",
+   "context": "Choose interface to start \u00b7 learns 3 min baseline on start",
+   "steps": [],
+   "metrics": [],
+   "note": "",
+   "alert": "",
+   "summary": "45 normal \u00b7 2 unclassified \u00b7 13 suspected attacks",
+   "bell": "0"
+  },
+  "seconds until learning was shown": 0.5,
+  "learning, 25 s in": {
+   "at": "14:01:01",
+   "phase": "learning",
+   "headline": "Learning normal traffic",
+   "countdown": "2:35 left",
+   "context": "Loopback Pseudo-Interface 1 \u00b7 simulated devices \u00b7 last result 14:00:57 IST",
+   "steps": [],
+   "metrics": [],
+   "note": "",
+   "alert": "4 new anomalies detected \u00b7 latest 13 Dec 2026, 14:00:56 IST \u00b7 categories: DDOS, MALWARE \u00b7 4 suspected attacks Dismiss",
+   "summary": "1 normal \u00b7 0 unclassified \u00b7 59 suspected attacks",
+   "bell": "11"
+  },
+  "monitoring, 50 s after learning": {
+   "at": "14:04:29",
+   "phase": "monitoring",
+   "headline": "Monitoring",
+   "countdown": "",
+   "context": "Loopback Pseudo-Interface 1 \u00b7 simulated devices \u00b7 5 learned pairs \u00b7 last result 14:04:27 IST",
+   "steps": [],
+   "metrics": [],
+   "note": "",
+   "alert": "4 new anomalies detected \u00b7 latest 13 Dec 2026, 14:03:34 IST \u00b7 categories: MALWARE, DDOS \u00b7 4 suspected attacks Dismiss",
+   "summary": "60 normal \u00b7 0 unclassified \u00b7 0 suspected attacks",
+   "bell": "89"
+  },
+  "port scan running": {
+   "at": "14:04:41",
+   "phase": "monitoring",
+   "headline": "Monitoring",
+   "countdown": "",
+   "context": "Loopback Pseudo-Interface 1 \u00b7 simulated devices \u00b7 5 learned pairs \u00b7 last result 14:04:38 IST",
+   "steps": [],
+   "metrics": [],
+   "note": "Port scan running from compromised-device (127.0.10.66) against gateway (127.0.10.1) \u00b7 ends in 9 s. The simulator describes this traffic as RECON-like; what the model makes of it is in the charts below.",
+   "alert": "12 new anomalies detected \u00b7 latest 13 Dec 2026, 14:04:36 IST \u00b7 category: DOS \u00b7 12 suspected attacks Dismiss",
+   "summary": "34 normal \u00b7 0 unclassified \u00b7 26 suspected attacks",
+   "bell": "91"
+  },
+  "15 s after the port scan": {
+   "at": "14:05:04",
+   "phase": "monitoring",
+   "headline": "Monitoring",
+   "countdown": "",
+   "context": "Loopback Pseudo-Interface 1 \u00b7 simulated devices \u00b7 5 learned pairs \u00b7 last result 14:05:02 IST",
+   "steps": [],
+   "metrics": [],
+   "note": "",
+   "alert": "4 new anomalies detected \u00b7 latest 13 Dec 2026, 14:04:56 IST \u00b7 category: DOS \u00b7 4 suspected attacks Dismiss",
+   "summary": "46 normal \u00b7 0 unclassified \u00b7 14 suspected attacks",
+   "bell": "99+"
+  },
+  "server before stop": {
+   "last_error": null,
+   "origin": "simulated",
+   "packets_captured": 8352,
+   "running": true,
+   "stats": {
+    "anomalies": 10,
+    "attacks": 10,
+    "window": 60
+   },
+   "windows_processed": 839
+  },
+  "after Stop test": {
+   "at": "14:05:15",
+   "phase": "idle",
+   "headline": "Stopped",
+   "countdown": "",
+   "context": "Last: Loopback Pseudo-Interface 1 \u00b7 simulated devices \u00b7 stopped 14:05:05 IST \u00b7 charts held",
+   "steps": [],
+   "metrics": [],
+   "note": "",
+   "alert": "1 new anomaly detected \u00b7 latest 13 Dec 2026, 14:05:02 IST \u00b7 category: RECON \u00b7 1 suspected attack Dismiss",
+   "summary": "51 normal \u00b7 0 unclassified \u00b7 9 suspected attacks",
+   "bell": "99+"
+  }
+ },
+ "page_problems_first_run": [],
+ "pictures": {
+  "01-login": {
+   "at": "2026-12-13 13:59:14",
+   "note": "",
+   "url": "/login"
+  },
+  "02-register": {
+   "at": "2026-12-13 13:59:17",
+   "note": "",
+   "url": "/register"
+  },
+  "03-dashboard": {
+   "at": "2026-12-13 13:59:33",
+   "note": "All sources, all time, on a copy of the project's development database",
+   "url": "/dashboard"
+  },
+  "03-dashboard-top": {
+   "at": "2026-12-13 13:59:34",
+   "note": "",
+   "url": "/dashboard"
+  },
+  "03-dashboard-dark-top": {
+   "at": "2026-12-13 13:59:37",
+   "note": "Dark theme",
+   "url": "/dashboard"
+  },
+  "04-upload-empty": {
+   "at": "2026-12-13 13:59:44",
+   "note": "",
+   "url": "/upload"
+  },
+  "05-upload-result": {
+   "at": "2026-12-13 13:59:51",
+   "note": "The 31 held-out dataset records stored with the model bundle",
+   "url": "/upload"
+  },
+  "06-detection": {
+   "at": "2026-12-13 14:00:01",
+   "note": "Newest stored predictions: the uploaded sample",
+   "url": "/detection"
+  },
+  "07-detection-selected": {
+   "at": "2026-12-13 14:00:06",
+   "note": "One record selected",
+   "url": "/detection"
+  },
+  "08-evaluation": {
+   "at": "2026-12-13 14:00:18",
+   "note": "",
+   "url": "/evaluation"
+  },
+  "08-evaluation-top": {
+   "at": "2026-12-13 14:00:18",
+   "note": "",
+   "url": "/evaluation"
+  },
+  "09-about": {
+   "at": "2026-12-13 14:00:23",
+   "note": "",
+   "url": "/about"
+  },
+  "10-monitoring-idle": {
+   "at": "2026-12-13 14:00:33",
+   "note": "Before a capture, real network tab",
+   "url": "/monitoring"
+  },
+  "11-monitoring-test-ready": {
+   "at": "2026-12-13 14:00:35",
+   "note": "Test environment chosen",
+   "url": "/monitoring"
+  },
+  "12-monitoring-learning": {
+   "at": "2026-12-13 14:01:04",
+   "note": "Learning period of the real run",
+   "url": "/monitoring"
+  },
+  "13-monitoring-normal": {
+   "at": "2026-12-13 14:04:32",
+   "note": "Normal simulated traffic after learning",
+   "url": "/monitoring"
+  },
+  "14-monitoring-attack": {
+   "at": "2026-12-13 14:04:45",
+   "note": "Simulated port scan running",
+   "url": "/monitoring"
+  },
+  "14-monitoring-attack-card": {
+   "at": "2026-12-13 14:04:45",
+   "note": "Card during the port scan",
+   "url": "/monitoring"
+  },
+  "15-alert-bell": {
+   "at": "2026-12-13 14:04:48",
+   "note": "Notification list opened during the port scan",
+   "url": "/monitoring"
+  },
+  "16-monitoring-stopped": {
+   "at": "2026-12-13 14:05:18",
+   "note": "After Stop test: charts held on the capture's last five minutes",
+   "url": "/monitoring"
+  },
+  "17-detection-live-selected": {
+   "at": "2026-12-13 14:05:29",
+   "note": "Stored batches of the real run, one suspected intrusion selected",
+   "url": "/detection"
+  },
+  "18-dashboard-simulated": {
+   "at": "2026-12-13 14:05:45",
+   "note": "Dashboard limited to the simulated source",
+   "url": "/dashboard?source=simulated"
+  }
+ },
+ "second_pass": {
+  "why": "About page, dashboard limited to the simulated source, one live record selected, learned limits panel",
+  "states": {
+   "dashboard source pressed": [
+    "Simulated 11,210",
+    "All time"
+   ],
+   "dashboard api simulated": {
+    "summary": {
+     "anomalous": 10951,
+     "anomaly_rate": 0.9768956289027654,
+     "attack_rate": 0.9702943800178412,
+     "attacks": 10877,
+     "autoencoder_flagged": 10951,
+     "autoencoder_rate": 0.9768956289027654,
+     "batches": 11210,
+     "last_detection": "2026-12-13T08:35:05.146355+00:00",
+     "normal": 259,
+     "total": 11210,
+     "unclassified": 74
+    },
+    "categories": [
+     {
+      "category": "MITM",
+      "count": 4765
+     },
+     {
+      "category": "MALWARE",
+      "count": 3381
+     },
+     {
+      "category": "DDOS",
+      "count": 1986
+     },
+     {
+      "category": "RECON",
+      "count": 656
+     },
+     {
+      "category": "BENIGN",
+      "count": 333
+     },
+     {
+      "category": "DOS",
+      "count": 89
+     }
+    ],
+    "attack_events": 172,
+    "devices": 15,
+    "by_type": [
+     {
+      "category": "DDOS",
+      "count": 69
+     },
+     {
+      "category": "MITM",
+      "count": 59
+     },
+     {
+      "category": "RECON",
+      "count": 29
+     },
+     {
+      "category": "MALWARE",
+      "count": 13
+     },
+     {
+      "category": "DOS",
+      "count": 2
+     }
+    ]
+   },
+   "baseline panel hidden": false
+  },
+  "pictures": {
+   "09-about": {
+    "at": "2026-12-13 14:11:46",
+    "note": "",
+    "url": "/about"
+   },
+   "18-dashboard-simulated": {
+    "at": "2026-12-13 14:12:02",
+    "note": "Dashboard limited to the simulated source, after the test run",
+    "url": "/dashboard"
+   },
+   "17-detection-live-selected": {
+    "at": "2026-12-13 14:12:19",
+    "note": "Anomalous batches of the test run, one suspected intrusion selected",
+    "url": "/detection"
+   },
+   "19-monitoring-learned-limits": {
+    "at": "2026-12-13 14:12:36",
+    "note": "Learned limits of the test run",
+    "url": "/monitoring"
+   },
+   "20-monitoring-error-chart": {
+    "at": "2026-12-13 14:12:37",
+    "note": "Reconstruction error of the last 60 batches",
+    "url": "/monitoring"
+   },
+   "21-monitoring-after-restart": {
+    "at": "2026-12-13 14:12:52",
+    "note": "Monitoring page with both panels opened, no capture running",
+    "url": "/monitoring"
+   }
+  },
+  "page_problems": [
+   "log: Loading the stylesheet 'https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&display=swap' violates the following Content Security Policy directive: \"style-src 'self' 'unsafe-inline'\". Note that 'style-src-elem' was not explicitly set, so 'style-sr"
+  ],
+  "note": "The one logged message is a stylesheet request of the browser's own 'Summarize This' overlay, blocked by the application's Content Security Policy. No file of the application requests it."
+ },
+ "learned_limits_file_of_the_run": {
+  "format_version": 1,
+  "identity": {
+   "run_id": "final-03",
+   "autoencoder": "99a319f0fc97234b7453d2e5e1f4feb083780919876c3b01e8ea95816b384d2d",
+   "threshold": 0.7122351929613637
+  },
+  "learned_at": "2026-12-13T08:33:35+00:00",
+  "seconds": 180.0,
+  "origin": "simulated",
+  "interface": "Loopback Pseudo-Interface 1",
+  "rule": {
+   "percentile": 99,
+   "margin": 1.5,
+   "minimum_batches": 5
+  },
+  "conversations": {
+   "10.103.29.119 <-> 10.103.29.255": {
+    "batches": 1,
+    "median": 6.371289487942209,
+    "percentile": 6.371289487942209,
+    "highest": 6.371289487942209,
+    "limit": null
+   },
+   "10.103.29.119 <-> 224.0.0.251": {
+    "batches": 1,
+    "median": 1556.3655612745815,
+    "percentile": 1556.3655612745815,
+    "highest": 1556.3655612745815,
+    "limit": null
+   },
+   "10.103.29.119 <-> 224.0.0.252": {
+    "batches": 1,
+    "median": 1474.4804467244614,
+    "percentile": 1474.4804467244614,
+    "highest": 1474.4804467244614,
+    "limit": null
+   },
+   "127.0.0.1 <-> 127.0.0.1": {
+    "batches": 55,
+    "median": 3.0849345784212687,
+    "percentile": 926.0299315698345,
+    "highest": 926.1858541182229,
+    "limit": 1389.0448973547518
+   },
+   "127.0.10.1 <-> 127.0.10.11": {
+    "batches": 70,
+    "median": 3.432703063042596,
+    "percentile": 3.5756644186216167,
+    "highest": 3.577008838660115,
+    "limit": 5.363496627932425
+   },
+   "127.0.10.1 <-> 127.0.10.12": {
+    "batches": 141,
+    "median": 7.1039566967513545,
+    "percentile": 7.105685026438208,
+    "highest": 7.1058352877581425,
+    "limit": 10.658527539657312
+   },
+   "127.0.10.1 <-> 127.0.10.13": {
+    "batches": 159,
+    "median": 1.9451531833529792,
+    "percentile": 3.2609840906369763,
+    "highest": 3.9106993293388523,
+    "limit": 4.891476135955465
+   },
+   "127.0.10.1 <-> 127.0.10.14": {
+    "batches": 64,
+    "median": 1170.1094463842712,
+    "percentile": 1171.2023873805117,
+    "highest": 1171.2026802200558,
+    "limit": 1756.8035810707675
+   }
+  }
+ },
+ "stored_detections_of_the_run": {
+  "learning": {
+   "windows": 490,
+   "flagged": 490,
+   "categories": {
+    "MALWARE": 159,
+    "DDOS": 324,
+    "MITM": 4,
+    "RECON": 3
+   }
+  },
+  "after_learning_before_scan": {
+   "other addresses of the computer": {
+    "windows": 18,
+    "flagged": 1,
+    "normal": 17
+   },
+   "plc-controller": {
+    "windows": 45,
+    "flagged": 1,
+    "normal": 44
+   },
+   "camera": {
+    "windows": 52,
+    "flagged": 1,
+    "normal": 51
+   },
+   "temperature-sensor": {
+    "windows": 23,
+    "normal": 23
+   },
+   "operator-panel": {
+    "windows": 21,
+    "normal": 21
+   }
+  },
+  "from_scan_start_to_stop": {
+   "other addresses of the computer": {
+    "windows": 21,
+    "normal": 21
+   },
+   "camera": {
+    "windows": 29,
+    "normal": 29
+   },
+   "plc-controller": {
+    "windows": 26,
+    "normal": 26
+   },
+   "temperature-sensor": {
+    "windows": 13,
+    "normal": 13
+   },
+   "compromised-device": {
+    "windows": 90,
+    "flagged": 90
+   },
+   "operator-panel": {
+    "windows": 14,
+    "normal": 14
+   }
+  },
+  "attacker": {
+   "windows": 90,
+   "categories": {
+    "DOS": 88,
+    "DDOS": 1,
+    "RECON": 1
+   },
+   "first": "2026-12-13T08:34:33.225710+00:00",
+   "last": "2026-12-13T08:35:02.243345+00:00",
+   "error_min": 1010.2102625481738,
+   "error_max": 1961.7195659878798,
+   "confidence_min": 0.9170223474502563
+  }
+ },
+ "stored_detections_note": "Counted from the database copy used by the run: 842 live records with origin 'simulated' and 31 CSV records were added (ids above 45581)."
+}

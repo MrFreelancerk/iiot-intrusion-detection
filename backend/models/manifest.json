@@ -1,24 +1,15 @@
 {
   "format_version": 1,
-  "run_id": "final-02",
+  "run_id": "final-03",
   "development": false,
   "sha256": {
-    "autoencoder.keras": "3768ab7ebe5f4999fff372950c27e948607f72d2bff7d1ae544b407ac38c06cb",
-    "ann.keras": "430b2c3e1980f24770ab81cb2fcf16995f3df3de0713f6c22d6c639a2173b8ab",
-    "scaler.joblib": "721697441aaf023c4ce54819c40205b97345cfcf260ced82f02ad1da170a6bd6",
-    "feature_schema.json": "c00fde1b0cc2198257deed5e4e0d32ba6e8028e8900eec3f060d70c36c17abd1",
-    "class_mapping.json": "bc10614f586cfbb4141e439de58228df51074e04f5db2df60eaa556dcf1fc06e",
-    "threshold.json": "0b915ef4c12b617dfb4bfb8ef5747eddadeb6738130a6ce0f12acdfb4c98560d",
-    "model_metadata.json": "11d3cd876f009be69d1f04e045d1d77686dcbcc27fdae8476151e4d4b7311298",
-    "reload_fixture.json": "c528400d7cd8ea70521316fc479ac3bc903d8e069b7ddcd0f7be54641360cc11"
-  },
-  "converted": {
-    "utc": "2026-12-11T12:06:43.879718+00:00",
-    "decision_rule": "two_stage",
-    "files": [
-      "threshold.json",
-      "reload_fixture.json"
-    ],
-    "originals": "before-two-stage/"
+    "autoencoder.keras": "99a319f0fc97234b7453d2e5e1f4feb083780919876c3b01e8ea95816b384d2d",
+    "ann.keras": "1ca8e3e9d352411cf82fbc6039c47c8d42174e6c26dc569694668639d6cab23c",
+    "scaler.joblib": "b07f8c72eafa3e6aff435bf523d37a43cc9c50090d1adb82d5a8ccc72090bcd4",
+    "feature_schema.json": "9b87b2035b2a7642f58f6fe7c6fa25130581d0aa689c1a8a2adf9deb4d20f5b7",
+    "class_mapping.json": "75a58ee1fe9f80bd4aa7d5f5fa2d791e6fce9d469e909182202da6c2bf43d6fb",
+    "threshold.json": "59e43bd6186be4c239b1805a59426641b46b183d400258f4966bbf69a9f50657",
+    "model_metadata.json": "c90127e6ec39caa241075a7e3cfe70c6212859785a102e32af385b5782aaf398",
+    "reload_fixture.json": "643cb4caa5234c66bfa61202d07b500f95591cacc679ce8f10f094e9ef0fc98c"
   }
 }

@@ -20,6 +20,8 @@ dataset/*
 !dataset/README.md
 *.pcap
 *.pcapng
+# Packet summaries recorded from the loopback simulator for measurements.
+captures/
 
 # Trained model artifacts
 *.keras
@@ -33,6 +35,8 @@ dataset/*
 *.sqlite3-wal
 *.sqlite3-shm
 backend/database/.flask_secret
+# Limits learned from this computer's own captured traffic (live monitoring).
+backend/database/live_baseline.json
 
 # Jupyter
 .ipynb_checkpoints/
@@ -45,11 +49,15 @@ backend/database/.flask_secret
 *.log
 
 # Downloaded model bundles contain generated metadata and a held-out CSV fixture.
-backend/models/*
+#backend/models/*
+backend/models.zip
 results/predictions/*
 
 # The 430 MB artifact bundle is rebuilt with `python -m backend.artifacts`.
 ciciot2023_artifacts_final-01/
+# The final-02 run as it was installed until 2026-12-13 (394 MB), kept so it can be put back
+# with `python -m backend.artifacts --bundle ciciot2023_artifacts_final-02`.
+ciciot2023_artifacts_final-02/
 
 # Large derived result tables, regenerated from the installed bundle.
 results/metrics/roc_curves.csv

@@ -1,0 +1,16 @@
+flowchart TB
+  IN["One record: 25 feature values from a<br/>CSV row or a captured packet window"] --> V{"Values valid?"}
+  V -- "no: missing,<br/>non-numeric or<br/>infinite" --> ERR["Rejected with an error message,<br/>nothing is stored"]
+  V -- yes --> P["Preprocessing: sign(x) log(1 + |x|),<br/>then the saved StandardScaler"]
+  P --> AE["Stage 1, autoencoder: reconstructs the<br/>25 scaled values"]
+  AE --> RE["Reconstruction error: mean of the<br/>squared differences, each divided by<br/>the feature's benign error scale"]
+  RE --> TH["Threshold: 0.7122 from the bundle, or<br/>the learned limit of the pair of<br/>devices in live monitoring"]
+  TH --> T{"Error above<br/>threshold?"}
+  T -- no --> NORMAL["NORMAL<br/>category BENIGN, no confidence, ANN<br/>not run"]
+  T -- yes --> ANN["Stage 2, ANN: probabilities of the 8<br/>categories"]
+  ANN --> C{"Highest is<br/>BENIGN?"}
+  C -- yes --> UNC["ANOMALY<br/>Unclassified anomaly requiring<br/>investigation"]
+  C -- no --> ATT["ANOMALY<br/>Suspected intrusion: category, with<br/>its probability as confidence"]
+  NORMAL --> ST["Stored in the detections table"]
+  UNC --> ST
+  ATT --> ST

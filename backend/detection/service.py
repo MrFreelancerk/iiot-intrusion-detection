@@ -26,6 +26,7 @@ class DetectionService:
         self._load_error = None
         self._attempted = predictor is not None
         self._lock = threading.Lock()
+        self._identity = None
         # Dashboard queries are cached until the stored data changes, so many
         # open dashboards polling every second share one result.
         self._cache = {}
@@ -84,6 +85,28 @@ class DetectionService:
             self._predictor = None
             self._load_error = None
             self._attempted = False
+            self._identity = None
+
+    def model_identity(self):
+        """Which model the loaded predictor is: run, autoencoder file and bundle threshold.
+
+        Limits learned from local traffic are tied to it, because a score of one
+        autoencoder says nothing about another. A predictor that was not loaded
+        from a bundle (the tests) is identified by its threshold alone.
+        """
+        predictor = self.load()
+        with self._lock:
+            if self._identity is None:
+                run_id = autoencoder = None
+                try:
+                    manifest = json.loads((self.settings.model_directory / "manifest.json")
+                                          .read_text(encoding="utf-8"))
+                    run_id, autoencoder = manifest["run_id"], manifest["sha256"]["autoencoder.keras"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
+                self._identity = {"run_id": run_id, "autoencoder": autoencoder,
+                                  "threshold": float(predictor.threshold)}
+            return dict(self._identity)
 
     def status(self):
         try:
@@ -106,17 +129,25 @@ class DetectionService:
         }
 
     # -------------------------------------------------------------- prediction
-    def predict_frame(self, frame, user_id, mode, filename=None, keep_detections=None, origin=None):
+    def predict_frame(self, frame, user_id, mode, filename=None, keep_detections=None, origin=None,
+                      thresholds=None, annotations=None):
         """Predict every row, persist the batch and return a summary.
 
         Large uploads are pushed through the predictor in chunks so memory use
         stays bounded on the target laptop. `keep_detections` limits how many
         per-row results are kept for the response (None keeps all of them); the
         counters always cover every row and every row is stored in SQLite.
+
+        `thresholds` gives one stage-1 threshold per row in place of the bundle's
+        (live monitoring: limits learned from local normal traffic), and
+        `annotations` is stored with every result, for example where its
+        threshold came from. Uploads pass neither.
         """
         predictor = self.load()
         if not isinstance(frame, pd.DataFrame) or frame.empty:
             raise ValueError("The uploaded data contains no rows.")
+        if thresholds is not None and len(thresholds) != len(frame):
+            raise ValueError("Provide one threshold per row.")
         # Validate the whole file before anything is stored, so a bad value in a
         # late row cannot leave a half-written batch behind, and the reported row
         # position refers to the file rather than to one chunk.
@@ -134,7 +165,14 @@ class DetectionService:
                 if "record_id" in chunk.columns:
                     chunk = chunk.drop(columns=["record_id"])
                 chunk.insert(0, "record_id", range(start, start + len(chunk)))
-                predicted = predictor.predict_batch(chunk)
+                if thresholds is None:
+                    predicted = predictor.predict_batch(chunk)
+                else:
+                    predicted = predictor.predict_batch(
+                        chunk, thresholds=list(thresholds[start:start + chunk_size]))
+                if annotations:
+                    for result in predicted:
+                        result.update(annotations)
                 if mode == "live":
                     self._attach_live_metadata(predicted, chunk)
                 db.insert_detections(self.settings.database_path, batch_id, predicted)
@@ -165,9 +203,11 @@ class DetectionService:
                 if column not in result and column in row and pd.notna(row[column]):
                     result[column] = row[column]
 
-    def predict_records(self, records, user_id, mode="live", filename=None, origin=None):
+    def predict_records(self, records, user_id, mode="live", filename=None, origin=None,
+                        thresholds=None, annotations=None):
         """Predict captured windows. `origin` records where a live batch came from."""
-        return self.predict_frame(pd.DataFrame(records), user_id, mode, filename, origin=origin)
+        return self.predict_frame(pd.DataFrame(records), user_id, mode, filename, origin=origin,
+                                  thresholds=thresholds, annotations=annotations)
 
     # -------------------------------------------------------------- evaluation
     def evaluation(self):
@@ -187,16 +227,20 @@ class DetectionService:
                 graphs.append({"name": path.stem, "url": f"/api/graphs/{folder.name}/{path.name}"})
         metadata_path = self.settings.model_directory / "model_metadata.json"
         threshold_path = self.settings.model_directory / "threshold.json"
+        latency_path = self.settings.metrics_directory / "local_cpu_latency.json"
         metadata = (json.loads(metadata_path.read_text(encoding="utf-8"))
                     if metadata_path.is_file() else None)
         threshold = (json.loads(threshold_path.read_text(encoding="utf-8"))
                      if threshold_path.is_file() else None)
+        local_cpu_latency = (json.loads(latency_path.read_text(encoding="utf-8"))
+                             if latency_path.is_file() else None)
         return {
             "metrics": metrics,
             "graphs": graphs,
             "missing": missing,
             "model_metadata": metadata,
             "threshold": threshold,
+            "local_cpu_latency": local_cpu_latency,
         }
 
 

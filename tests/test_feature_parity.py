@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from training.config import FEATURES
+from training.config import DATASET_FEATURES, FEATURES
 from training.feature_parity import compare, replay_windows, reproduction_check
 
 
@@ -43,8 +43,11 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(self.rows[0]["Number"], 10)
 
     def test_replay_can_fill_every_feature_the_models_require(self):
-        """A live window must be convertible to the saved 46-feature schema."""
+        """A live window must be convertible to the feature schema saved with the models."""
         self.assertEqual([name for name in FEATURES if name not in self.rows[0]], [])
+        # The extractor still emits every dataset column, so a bundle trained on all 46
+        # (the runs up to final-02) keeps working.
+        self.assertEqual([name for name in DATASET_FEATURES if name not in self.rows[0]], [])
 
     def test_unequal_direction_counts_do_not_break_covariance(self):
         from scapy.all import Ether, IP, TCP, wrpcap

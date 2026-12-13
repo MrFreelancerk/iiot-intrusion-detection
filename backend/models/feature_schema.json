@@ -1,65 +1,34 @@
 {
   "names": [
-    "flow_duration",
-    "Header_Length",
     "Protocol Type",
     "Duration",
     "Rate",
-    "Srate",
-    "Drate",
     "fin_flag_number",
     "syn_flag_number",
     "rst_flag_number",
     "psh_flag_number",
     "ack_flag_number",
-    "ece_flag_number",
-    "cwr_flag_number",
-    "ack_count",
-    "syn_count",
-    "fin_count",
-    "urg_count",
-    "rst_count",
     "HTTP",
     "HTTPS",
     "DNS",
-    "Telnet",
     "SMTP",
     "SSH",
-    "IRC",
     "TCP",
     "UDP",
     "DHCP",
     "ARP",
     "ICMP",
     "IPv",
-    "LLC",
     "Tot sum",
     "Min",
     "Max",
     "AVG",
     "Std",
-    "Tot size",
-    "IAT",
-    "Number",
-    "Magnitue",
-    "Radius",
-    "Covariance",
-    "Variance",
-    "Weight"
+    "Tot size"
   ],
   "dtype": "float32",
   "target": "label",
   "features": [
-    {
-      "name": "flow_duration",
-      "dtype": "float32",
-      "definition": "Packet flow duration"
-    },
-    {
-      "name": "Header_Length",
-      "dtype": "float32",
-      "definition": "Header length"
-    },
     {
       "name": "Protocol Type",
       "dtype": "float32",
@@ -74,16 +43,6 @@
       "name": "Rate",
       "dtype": "float32",
       "definition": "Flow packet rate"
-    },
-    {
-      "name": "Srate",
-      "dtype": "float32",
-      "definition": "Outbound packet rate"
-    },
-    {
-      "name": "Drate",
-      "dtype": "float32",
-      "definition": "Inbound packet rate"
     },
     {
       "name": "fin_flag_number",
@@ -111,41 +70,6 @@
       "definition": "TCP ACK flag value"
     },
     {
-      "name": "ece_flag_number",
-      "dtype": "float32",
-      "definition": "TCP ECE flag value"
-    },
-    {
-      "name": "cwr_flag_number",
-      "dtype": "float32",
-      "definition": "TCP CWR flag value"
-    },
-    {
-      "name": "ack_count",
-      "dtype": "float32",
-      "definition": "Count of packets with TCP ACK set"
-    },
-    {
-      "name": "syn_count",
-      "dtype": "float32",
-      "definition": "Count of packets with TCP SYN set"
-    },
-    {
-      "name": "fin_count",
-      "dtype": "float32",
-      "definition": "Count of packets with TCP FIN set"
-    },
-    {
-      "name": "urg_count",
-      "dtype": "float32",
-      "definition": "Count of packets with TCP URG set"
-    },
-    {
-      "name": "rst_count",
-      "dtype": "float32",
-      "definition": "Count of packets with TCP RST set"
-    },
-    {
       "name": "HTTP",
       "dtype": "float32",
       "definition": "Indicator for HTTP"
@@ -161,11 +85,6 @@
       "definition": "Indicator for DNS"
     },
     {
-      "name": "Telnet",
-      "dtype": "float32",
-      "definition": "Indicator for Telnet"
-    },
-    {
       "name": "SMTP",
       "dtype": "float32",
       "definition": "Indicator for SMTP"
@@ -174,11 +93,6 @@
       "name": "SSH",
       "dtype": "float32",
       "definition": "Indicator for SSH"
-    },
-    {
-      "name": "IRC",
-      "dtype": "float32",
-      "definition": "Indicator for IRC"
     },
     {
       "name": "TCP",
@@ -211,11 +125,6 @@
       "definition": "Indicator for IPv"
     },
     {
-      "name": "LLC",
-      "dtype": "float32",
-      "definition": "Indicator for LLC"
-    },
-    {
       "name": "Tot sum",
       "dtype": "float32",
       "definition": "Sum of flow packet lengths"
@@ -244,45 +153,97 @@
       "name": "Tot size",
       "dtype": "float32",
       "definition": "Packet length"
-    },
-    {
-      "name": "IAT",
-      "dtype": "float32",
-      "definition": "Elapsed time since previous packet"
-    },
-    {
-      "name": "Number",
-      "dtype": "float32",
-      "definition": "Flow packet count"
-    },
-    {
-      "name": "Magnitue",
-      "dtype": "float32",
-      "definition": "Square root of summed directional mean packet lengths"
-    },
-    {
-      "name": "Radius",
-      "dtype": "float32",
-      "definition": "Square root of summed directional packet-length variances"
-    },
-    {
-      "name": "Covariance",
-      "dtype": "float32",
-      "definition": "Covariance of directional packet lengths"
-    },
-    {
-      "name": "Variance",
-      "dtype": "float32",
-      "definition": "Ratio of directional packet-length variances"
-    },
-    {
-      "name": "Weight",
-      "dtype": "float32",
-      "definition": "Product of incoming and outgoing packet counts"
     }
   ],
   "definitions_source": "https://doi.org/10.3390/s23135941",
-  "selection": "All 46 approved original CSV numeric features retained as the baseline.",
+  "selection": "25 of the 46 original CSV numeric features. A column is kept only if a window of captured packets can reproduce it; the removed columns are listed with their reasons.",
+  "removed": [
+    {
+      "name": "flow_duration",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "Header_Length",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "Srate",
+      "reason": "repeats Rate"
+    },
+    {
+      "name": "Drate",
+      "reason": "nearly constant in the training data"
+    },
+    {
+      "name": "ece_flag_number",
+      "reason": "nearly constant in the training data"
+    },
+    {
+      "name": "cwr_flag_number",
+      "reason": "nearly constant in the training data"
+    },
+    {
+      "name": "ack_count",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "syn_count",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "fin_count",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "urg_count",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "rst_count",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "Telnet",
+      "reason": "constant in the training data"
+    },
+    {
+      "name": "IRC",
+      "reason": "constant in the training data"
+    },
+    {
+      "name": "LLC",
+      "reason": "repeats IPv"
+    },
+    {
+      "name": "IAT",
+      "reason": "follows the class label instead of the traffic"
+    },
+    {
+      "name": "Number",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "Magnitue",
+      "reason": "function of AVG"
+    },
+    {
+      "name": "Radius",
+      "reason": "function of Std"
+    },
+    {
+      "name": "Covariance",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "Variance",
+      "reason": "not reproducible from a packet window"
+    },
+    {
+      "name": "Weight",
+      "reason": "not reproducible from a packet window"
+    }
+  ],
   "aggregation": "Published CSV averages packet features in 10- or 100-packet windows depending on traffic type. Consume existing CSV aggregates. Extractor units, ordering and live parity are unverified.",
-  "transformation": "Numeric parsing, float32 conversion and training-only StandardScaler."
+  "transform": "signed_log1p_standard",
+  "transformation": "Numeric parsing and float32 conversion, then sign(x) * log(1 + |x|) to compress heavy-tailed features, then a StandardScaler fitted on training rows only."
 }

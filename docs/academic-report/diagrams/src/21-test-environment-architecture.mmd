@@ -1,0 +1,17 @@
+flowchart LR
+  subgraph LO["Simulated devices: threads with loopback addresses"]
+    direction TB
+    S["temperature-sensor 127.0.10.11<br/>one reading per second, TCP 18830"]
+    PLC["plc-controller 127.0.10.12<br/>request and reply twice per second,<br/>TCP 15020"]
+    CAM["camera 127.0.10.13<br/>about ten frames per second,<br/>UDP 15540"]
+    PAN["operator-panel 127.0.10.14<br/>status page every three seconds,<br/>HTTP 18080"]
+    ATK["compromised-device 127.0.10.66<br/>silent until an attack is started"]
+  end
+  GW["gateway<br/>127.0.10.1<br/>answers every<br/>device"]
+  APP["Loopback capture through Npcap,<br/>the same code as for a real adapter;<br/>feature extraction and two-stage<br/>detection; records stored with<br/>origin simulated"]
+  S --> GW
+  PLC --> GW
+  CAM --> GW
+  PAN --> GW
+  ATK -. "port scan,<br/>UDP flood or<br/>connection flood" .-> GW
+  GW -- "all packets" --> APP

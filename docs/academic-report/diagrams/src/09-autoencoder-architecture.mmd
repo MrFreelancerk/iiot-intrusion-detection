@@ -1,0 +1,12 @@
+flowchart TB
+  subgraph NET["Autoencoder bottleneck-8: trained on benign records only, mean squared error loss"]
+    direction LR
+    X["Input<br/>25 scaled features"] --> E1["Dense 32<br/>ReLU"] --> E2["Dense 16<br/>ReLU"] --> Z["Dense 8<br/>ReLU<br/>latent code"] --> D1["Dense 16<br/>ReLU"] --> D2["Dense 32<br/>ReLU"] --> Y["Dense 25<br/>linear<br/>reconstruction"]
+  end
+  subgraph USE["Use at inference"]
+    direction LR
+    ERR["Reconstruction error<br/>mean over the 25 features of<br/>squared difference divided by<br/>the feature's benign error<br/>scale"] --> T{"Above 0.7122?"}
+    T -- yes --> A["ANOMALY<br/>passed to the ANN"]
+    T -- no --> N["NORMAL<br/>reported BENIGN"]
+  end
+  NET --> USE

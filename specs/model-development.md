@@ -51,7 +51,8 @@ Persist intermediates under Drive `processed/`, checkpoints under `checkpoints/`
 
 ### DATA-001: Schema
 
-Expected original 46 candidate numerical features, in order (preserve exact names):
+The 46 numerical columns of the dataset files, in order (preserve exact names). The models read
+25 of them; see the list after this one.
 
 ```text
 flow_duration
@@ -106,6 +107,37 @@ Target: `label`. The project owner confirmed on 2026-12-08 that the contract is 
 numerical features; 71 is not a requirement. Do not invent features. Any future feature subset
 change must be recorded and approved before changing the training or inference contract.
 
+**Model features (approved 2026-12-12, §20).** From run `final-03` the models read these 25
+columns, in dataset order. A dataset file must contain them; its other columns are ignored.
+
+```text
+Protocol Type
+Duration
+Rate
+fin_flag_number
+syn_flag_number
+rst_flag_number
+psh_flag_number
+ack_flag_number
+HTTP
+HTTPS
+DNS
+SMTP
+SSH
+TCP
+UDP
+DHCP
+ARP
+ICMP
+IPv
+Tot sum
+Min
+Max
+AVG
+Std
+Tot size
+```
+
 ### DATA-002: Audit
 
 Discover files, sizes, record counts, schema and types. Report original label counts and percentages, missing/non-numeric/infinite values, constants, descriptive statistics, duplicate feature vectors and conflicting labels. Document any limits on exact duplicate detection. Record data provenance where available and file fingerprints. Preserve raw data unchanged.
@@ -149,6 +181,8 @@ Per-record reconstruction error: `np.mean((original - reconstructed)**2, axis=1)
 Use labelled validation data only to compare candidate thresholds. Include benign error percentiles as a baseline. Report precision, recall, false positive rate and missed attack rate for every candidate; document trade-offs and tie-breaking. Freeze threshold before test evaluation. Error greater than threshold means ANOMALY; error at or below threshold means NORMAL. Validate finite threshold and scores.
 
 One frozen `value` is recorded, and it is the stage-1 decision of the application (§7): `role: "gate"`, `decision_rule: "two_stage"`. Three candidates are measured on the same validation rows and stored beside it under `operating_points`: `balanced` (highest balanced accuracy, with the attack side averaged over the attack categories), `f1_max` (highest anomaly F1, the objective of the runs up to `final-02`) and `target_fpr` (lowest threshold inside a benign false-positive-rate target). `THRESHOLD_OBJECTIVE` selects the one that is frozen; the default is `balanced` (§19). All of it is calibrated on validation rows before any test row is scored.
+
+Live monitoring may judge the batches of a single conversation against a higher limit learned from the monitored network's own normal traffic (§21). The frozen `value` is not changed by that, and it remains the only threshold for CSV uploads, the evaluation and every reported metric.
 
 Export `autoencoder.keras`, `threshold.json` and actual training history. Generate loss curves, benign versus attack error distribution, threshold visualization and binary evaluation.
 
@@ -544,3 +578,124 @@ tests (two-stage rule, threshold objectives, selection, outcome table, re-scorin
 three-epoch synthetic run of every stage, an execution of the notebook's own cells on synthetic
 rows, and a reload of the converted `final-02` bundle by the application code that reproduces its
 31 fixture rows.
+
+## 20. Change record — model features reduced to 25 reproducible columns (2026-12-12)
+
+Requested and approved by the project owner on 2026-12-12 (`specs/architecture.md` §18), on the
+measurements of `docs/live-feature-diagnosis.md`. It is part of the `final-03` run, which had not
+been started; no trained model is affected.
+
+**What changed.** `training/config.py` (mirrored in the notebook's configuration cell):
+
+| Name | Content |
+|---|---|
+| `DATASET_FEATURES` | The 46 columns of DATA-001, unchanged |
+| `REMOVED_FEATURES` | 21 columns, each with its reason |
+| `FEATURES` | The 25 model inputs: `DATASET_FEATURES` without `REMOVED_FEATURES`, in dataset order |
+
+| Removed columns | Reason |
+|---|---|
+| `IAT` | Follows the class label instead of the traffic: in the real rows stored with `final-02` its values sit in three bands by class, and changing only this column changes 9 to 12 of 31 predictions |
+| `flow_duration`, `Header_Length`, `ack_count`, `syn_count`, `fin_count`, `urg_count`, `rst_count`, `Number`, `Covariance`, `Variance`, `Weight` | Computed inside the dataset generator over a flow or capture; a window of captured packets cannot reproduce them |
+| `Srate`, `LLC`, `Magnitue`, `Radius` | Repeat or are a simple function of a kept column (`Rate`, `IPv`, `AVG`, `Std`) |
+| `Drate`, `ece_flag_number`, `cwr_flag_number`, `Telnet`, `IRC` | Constant, or constant in practice, in the training data |
+
+Emptying `REMOVED_FEATURES` trains on all 46 columns again, so the effect can be measured.
+
+**Contract impact.**
+
+- *Audit (DATA-002).* A file must contain the 25 model features and `label`; its other columns
+  are listed as `extra_columns` and not read. Feature statistics cover the model features.
+- *Cleaning (PRE).* Duplicates and conflicts are decided on the 25-column vector. Rows that
+  differ only in a removed column are now one vector, and identical vectors under different
+  original labels are excluded as before. Both counts rise; the audit report now also states
+  the number of rows in conflicting vectors. These rows are absent from training and from
+  every reported metric, which must be said wherever the metrics are quoted.
+- *Artifacts (§9).* Same nine files. `feature_schema.json` lists 25 names and gains `removed`
+  (name and reason of every unused dataset column); `autoencoder.keras` and `ann.keras` take 25
+  inputs; `scaler.joblib` is fitted on 25 columns; `threshold.json → feature_error_scale`, when
+  present, holds 25 numbers.
+- *Inference (§7).* Unchanged code. The predictor takes the names from the bundle, so it
+  requires 25 columns from a `final-03` bundle and 46 from an older one; extra columns in a
+  record are ignored. The live extractor computes all 46 and the schema selects.
+- *Evaluation (§8).* The held-out rows of `final-03` are not exactly those of `final-02`,
+  because de-duplication uses fewer columns. Notebook section 10b still prints both, as an
+  indication and not a like-for-like comparison.
+
+**Expected, not measured.** Lower held-out figures than `final-02`, most for DoS against DDoS
+and for the classes whose `IAT` band separated them from benign rows. `final-02`'s figures
+partly reflected that column, so a fall is the honest result and not a defect of the run.
+
+**Not verified.** No model has been trained on the 25 columns. Verified locally on 2026-12-12:
+the unit tests, including a three-epoch synthetic run of every stage on 25 columns with export
+and reload, the notebook-module sync test, an audit of a synthetic 46-column file, and the
+diagnosis script on synthetic windows for bundles of both widths. Acceptance on real data is the
+Kaggle/Colab run followed by `python -m training.live_feature_diagnosis` with the new bundle
+installed (`docs/live-feature-diagnosis.md` §5).
+
+**Outcome, 2026-12-13.** `final-03` was trained on Kaggle on 2026-12-12 and installed on
+2026-12-13; `python -m training.utils` reproduced its 31 stored rows on the project computer.
+The audit on the 25 columns counted 2,387,484 duplicate rows of 7,845,673 (30.4%) and 18,982
+conflicting vectors holding 126,912 rows (1.6%), all excluded. Held-out results on 815,882 test
+rows, development-grade because the split is row-level:
+
+| Measure | `final-03` | `final-02` (two-stage) |
+|---|---|---|
+| Benign rows called anomalous by the autoencoder | 17.9% | 16.1% |
+| Benign rows reported as attacks | 6.65% | 3.46% |
+| Attacks not reported | 1.75% | 1.17% |
+| Accuracy over the eight classes | 0.857 | 0.981 |
+| Macro-F1 | 0.621 | 0.700 |
+| F1 DOS / DDOS | 0.674 / 0.909 | 0.989 / 0.996 |
+| F1 BENIGN / RECON / MITM | 0.763 / 0.571 / 0.571 | 0.832 / 0.626 / 0.636 |
+| F1 MALWARE / WEB / BRUTEFORCE | 0.996 / 0.183 / 0.305 | 0.996 / 0.230 / 0.297 |
+
+The fall is the expected one: without `IAT` the model can no longer tell DoS from DDoS by the
+column that carried the label. The two runs were not scored on exactly the same rows. The
+autoencoder ran all 150 epochs and had levelled off: its validation loss moved from 0.01593 to
+0.01591 over the last five. The live acceptance check was not passed: none of 108 normal
+simulated windows was called normal (`docs/live-feature-diagnosis.md` §7).
+
+## 21. Change record — a stage-1 threshold per record for live monitoring (2026-12-13)
+
+Built on the project owner's request of 2026-12-13 that the monitoring page show regular
+traffic as normal (`specs/architecture.md` §20). The design was proposed in
+`docs/live-feature-diagnosis.md` §8; the owner's confirmation of it is still open. No model,
+artifact or training step is affected.
+
+**Requirement touched.** AE-002 and §7 say that one frozen threshold, calibrated on the
+dataset's validation rows, is the stage-1 decision of the application. That stays true for
+every path except one: a live batch whose conversation has a limit learned from the monitored
+network's normal traffic is judged against that limit.
+
+**What changed.**
+
+- `Predictor.predict_batch(records, thresholds=None)` in `backend/detection/predictor.py`, and
+  its copy in the notebook. `thresholds` gives one stage-1 threshold per record, in record
+  order. It must hold exactly one finite, nonnegative number per record, otherwise the call is
+  rejected. Without it every record is judged against the frozen threshold, as before.
+- The rule of §7 is the same with either threshold: a record is an ANOMALY when its
+  reconstruction error is strictly above the threshold it is judged against, and only anomalies
+  reach the ANN. The output field `detection_threshold` holds the threshold the record was
+  judged against.
+- The only caller that passes `thresholds` is live monitoring
+  (`backend/detection/live_monitor.py`). The values come from
+  `backend/detection/local_baseline.py`:
+  `max(frozen threshold, 1.5 × 99th percentile of the conversation's errors in the learning period)`,
+  so a learned limit is never below the frozen threshold.
+
+**Contract impact.**
+
+- *Artifacts (§9).* None. `threshold.json` is not read differently and not written.
+- *Evaluation (§8).* None. Held-out metrics, the benchmark figures and CSV uploads use the
+  frozen threshold only.
+- *Reporting.* A statement about live detection must say that live batches are judged against
+  limits calibrated on the monitored network's own normal traffic, that an attack present
+  during that calibration is learned as normal, and that the step was tested on simulated
+  devices and for one minute on one Wi-Fi adapter. The held-out metrics do not describe it.
+
+**Verified locally on 2026-12-13.** `tests/test_local_baseline.py`: a record at or below its
+own threshold is normal and is not passed to the ANN, a record above it is an anomaly, and a
+threshold list of the wrong length or with an invalid number is rejected. The notebook-module
+sync test covers the copy in the notebook. Live measurements: `docs/live-feature-diagnosis.md`
+§9.

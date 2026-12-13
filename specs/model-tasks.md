@@ -4,7 +4,7 @@ Run the tasks in the order below. “Implemented” means code is available. Acc
 
 | Task | Requirements | Dependencies | Acceptance criteria |
 |---|---|---|---|
-| M01 Define the offline dataset contract and audit | DATA-001–003 | Official dataset documentation and the available CSVs | List and fingerprint every file, validate the 46-feature schema, report observed original labels and feature quality, count valid duplicate vectors and conflicting labels, and write the five audit outputs. Report unknown labels and absent categories before preprocessing. |
+| M01 Define the offline dataset contract and audit | DATA-001–003 | Official dataset documentation and the available CSVs | List and fingerprint every file, validate that it holds the 25 model features of DATA-001 (its other dataset columns are recorded and ignored), report observed original labels and feature quality, count valid duplicate vectors and conflicting labels on the model features, and write the five audit outputs. Report unknown labels and absent categories before preprocessing. |
 | M02 Clean, split and scale | PRE-001–005 | M01 audit with supported labels | Exclude invalid rows and all conflicting vectors, retain one representative of each other vector, and persist a seed-42 split targeting 70/15/15 with provenance and all eight classes. Use a group-isolated split if verified capture/session IDs are available. Fit StandardScaler on training only. Persist bounded-load arrays and record counts, weights and data policies. |
 | M03 Train and calibrate the autoencoder | AE, AE-002 | M02 | Train and monitor reconstruction on benign train and validation rows respectively. Save the best checkpoint and history. Select a finite threshold on full labeled validation data, document the selection and freeze the threshold. It is the stage-1 decision the application compares against (two-stage rule, `specs/model-development.md` §19); record the other measured candidates beside it. |
 | M04 Train the ANN | ANN | M02 | Train the specified eight-class ANN, preserve class order, use documented training-only weights and save the best checkpoint and actual history. |
@@ -16,6 +16,6 @@ Run the tasks in the order below. “Implemented” means code is available. Acc
 
 ## Decisions and evidence gates
 
-- Retain all 46 approved features. Validate observed label spellings and class support at runtime. Alternative client display names require approval.
+- Train on the 25 approved model features (`specs/model-development.md` DATA-001 and §20, approved 2026-12-12); the other 21 dataset columns are not read. Validate observed label spellings and class support at runtime. Alternative client display names require approval.
 - Use the merged-CSV fallback for the supplied train, validation and test CSVs, whose headers contain no capture/session IDs. If a verified capture/session column becomes available, use the group-isolated option. Keep the original file and row provenance.
 - Real-data acceptance requires access to the CSVs and Colab. Live verification additionally requires authorized paired PCAP/CSV and extractor evidence. If those inputs reveal an incompatible schema, missing classes or a required feature change, stop the affected stage and seek approval for a revised requirement.

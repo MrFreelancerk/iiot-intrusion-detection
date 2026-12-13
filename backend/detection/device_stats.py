@@ -5,6 +5,10 @@ memory, and cleared when a new capture starts. Nothing is stored in SQLite, so
 restarting the server clears it; the detection records themselves are stored as
 before.
 
+While a capture runs, the time series cover the last five minutes up to now.
+Once it has ended they stay on the capture's own last five minutes, so the
+charts of a stopped capture hold still instead of draining away to nothing.
+
 A "device" is the source address of a packet. Addresses inside the local
 network (private, loopback or link-local ranges) are marked `local`; public
 addresses are internet hosts the local devices talk to.
@@ -45,6 +49,17 @@ class DeviceStats:
             self._devices = {}
             self._device_buckets = defaultdict(lambda: defaultdict(int))
             self._protocol_buckets = defaultdict(lambda: defaultdict(int))
+            self._ended_at = None       # set by end(); None while a capture runs
+
+    def end(self):
+        """Mark the end of the capture; later snapshots show its last five minutes.
+
+        The first call decides the time. A capture can end in two places, the stop
+        request and the capture thread, and the second must not move it.
+        """
+        with self._lock:
+            if self._ended_at is None:
+                self._ended_at = self._clock()
 
     # ----------------------------------------------------------------- recording
     def _device(self, address, now):
@@ -112,16 +127,23 @@ class DeviceStats:
         Series are packets per second for the last five minutes, one value per
         two-second bucket, oldest first. Only the busiest devices get their own
         series; the rest are added together as "Other devices".
+
+        "The last five minutes" end now while the capture runs. After `end()` they
+        end with the last bucket the capture counted in full, and `ended_at` says
+        when it ended. The bucket in which it ended is left out: it holds less
+        than two seconds of packets, so it would draw a drop that never happened.
         """
-        now = self._clock()
-        current = int(now // BUCKET_SECONDS)
-        count = HISTORY_SECONDS // BUCKET_SECONDS
-        buckets = range(current - count + 1, current + 1)
         with self._lock:
+            ended_at = self._ended_at
+            now = self._clock() if ended_at is None else ended_at
+            current = int(now // BUCKET_SECONDS) - (0 if ended_at is None else 1)
+            count = HISTORY_SECONDS // BUCKET_SECONDS
+            buckets = range(current - count + 1, current + 1)
             devices = [
                 {**{key: value for key, value in device.items() if key != "attack_types"},
                  "attack_types": dict(device["attack_types"]),
-                 "active": now - device["last_seen"] <= ACTIVE_SECONDS}
+                 # Nothing is observed after the capture ended, so no device is active.
+                 "active": ended_at is None and now - device["last_seen"] <= ACTIVE_SECONDS}
                 for device in self._devices.values()
             ]
             window_totals = defaultdict(int)
@@ -160,6 +182,8 @@ class DeviceStats:
         return {
             "bucket_seconds": BUCKET_SECONDS,
             "history_seconds": HISTORY_SECONDS,
+            # Unix seconds at which the capture ended, or None while it runs.
+            "ended_at": ended_at,
             # Start time of every bucket, as Unix seconds, oldest first.
             "bucket_starts": [bucket * BUCKET_SECONDS for bucket in buckets],
             "devices": devices,

@@ -1,13 +1,15 @@
 {
   "dataset_source": "https://www.unb.ca/cic/datasets/iotdataset-2023.html",
   "dataset_release": "CICIoT2023 (user-supplied CSV subset)",
-  "input_directory": "/kaggle/input/ciciot2023",
+  "input_directory": "/kaggle/input/datasets/himadri07/ciciot2023",
+  "supplements": [],
   "files": [
     {
       "file": "CICIOT23/test/test.csv",
       "bytes": 347958926,
       "sha256": "15aeb1f47a7bd3e3fc394d18d7b196b3640329abaae65d5220df4def6119bfc6",
       "rows": 1176851,
+      "rows_scanned": 1176851,
       "columns": [
         "flow_duration",
         "Header_Length",
@@ -57,7 +59,29 @@
         "Weight",
         "label"
       ],
-      "extra_columns": [],
+      "extra_columns": [
+        "flow_duration",
+        "Header_Length",
+        "Srate",
+        "Drate",
+        "ece_flag_number",
+        "cwr_flag_number",
+        "ack_count",
+        "syn_count",
+        "fin_count",
+        "urg_count",
+        "rst_count",
+        "Telnet",
+        "IRC",
+        "LLC",
+        "IAT",
+        "Number",
+        "Magnitue",
+        "Radius",
+        "Covariance",
+        "Variance",
+        "Weight"
+      ],
       "parsed_types": {
         "features": "float32 numeric or invalid",
         "label": "original CSV string"
@@ -68,6 +92,7 @@
       "bytes": 1623446296,
       "sha256": "ede08dc57e57369fcf35a2b1ea81b81bad0a9a2ad91bc08eceb646bd89117b04",
       "rows": 5491971,
+      "rows_scanned": 5491971,
       "columns": [
         "flow_duration",
         "Header_Length",
@@ -117,7 +142,29 @@
         "Weight",
         "label"
       ],
-      "extra_columns": [],
+      "extra_columns": [
+        "flow_duration",
+        "Header_Length",
+        "Srate",
+        "Drate",
+        "ece_flag_number",
+        "cwr_flag_number",
+        "ack_count",
+        "syn_count",
+        "fin_count",
+        "urg_count",
+        "rst_count",
+        "Telnet",
+        "IRC",
+        "LLC",
+        "IAT",
+        "Number",
+        "Magnitue",
+        "Radius",
+        "Covariance",
+        "Variance",
+        "Weight"
+      ],
       "parsed_types": {
         "features": "float32 numeric or invalid",
         "label": "original CSV string"
@@ -128,6 +175,7 @@
       "bytes": 347921865,
       "sha256": "b13775e87ef64c8dd66c910d4585323f99b1209f2508c75a0a0a8d584caf20d8",
       "rows": 1176851,
+      "rows_scanned": 1176851,
       "columns": [
         "flow_duration",
         "Header_Length",
@@ -177,7 +225,29 @@
         "Weight",
         "label"
       ],
-      "extra_columns": [],
+      "extra_columns": [
+        "flow_duration",
+        "Header_Length",
+        "Srate",
+        "Drate",
+        "ece_flag_number",
+        "cwr_flag_number",
+        "ack_count",
+        "syn_count",
+        "fin_count",
+        "urg_count",
+        "rst_count",
+        "Telnet",
+        "IRC",
+        "LLC",
+        "IAT",
+        "Number",
+        "Magnitue",
+        "Radius",
+        "Covariance",
+        "Variance",
+        "Weight"
+      ],
       "parsed_types": {
         "features": "float32 numeric or invalid",
         "label": "original CSV string"
@@ -231,13 +301,13 @@
   },
   "unknown_labels": [],
   "missing_categories": [],
-  "valid_unique_vectors": 5572555,
-  "duplicate_rows_after_first": 2273118,
-  "duplicate_vector_groups": 872735,
-  "conflicting_vectors": 0,
-  "rows_in_conflicting_vectors": 0,
+  "valid_unique_vectors": 5458189,
+  "duplicate_rows_after_first": 2387484,
+  "duplicate_vector_groups": 869457,
+  "conflicting_vectors": 18982,
+  "rows_in_conflicting_vectors": 126912,
   "group_column": null,
-  "duplicate_scope": "Exact equality on finite parsed float32 vectors after signed zero normalization. Includes cross-file matches. Excludes invalid rows and near matches. Conflicts use original labels, even within one canonical category.",
-  "run_id": "final-02",
+  "duplicate_scope": "Exact equality on the finite parsed float32 vectors of the 25 model features after signed zero normalization; other CSV columns are not compared. Includes cross-file matches. Excludes invalid rows and near matches. Conflicts use original labels, even within one canonical category.",
+  "run_id": "final-03",
   "development": false
 }
