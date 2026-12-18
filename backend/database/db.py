@@ -30,7 +30,10 @@ CREATE TABLE IF NOT EXISTS batches (
     created_at TEXT NOT NULL,
     -- Where a live batch came from: 'network' for a real interface, 'simulated'
     -- for the loopback test environment. NULL for CSV uploads and older rows.
-    origin TEXT
+    origin TEXT,
+    -- Judged while normal traffic was being learned (no verdict): 0 no, 1 recorded
+    -- when the batch was analysed, 2 inferred afterwards (mark_learning_periods).
+    learning INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS detections (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,6 +91,14 @@ SOURCE_BATCHES = {
 # so a full minute without such a record means that burst has ended.
 ATTACK_EVENT_GAP_SECONDS = 60
 
+# Batches judged while the live monitor learned normal traffic. They were compared with
+# the strict default threshold only, so they carry no verdict and the dashboard leaves
+# them out of every figure.
+LEARNING_BATCHES = "SELECT id FROM batches WHERE learning > 0"
+# The batches of one account (one parameter: the account id). Each account sees only
+# the records it uploaded or captured.
+ACCOUNT_BATCHES = "SELECT id FROM batches WHERE user_id = ?"
+
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -98,12 +109,23 @@ def _stored_time(moment):
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def _scope(source="all", since=None):
+def _scope(source="all", since=None, learning="exclude", user_id=None):
     """Conditions (each starting with AND) that limit detections `d` to a dashboard scope.
 
     `source` is a key of SOURCE_BATCHES; `since` is an aware datetime or None for all time.
+    `learning` is "exclude" (records with a verdict, the default), "only" (records judged
+    while normal traffic was being learned) or "include". `user_id` keeps the records of
+    one account's workspace: the batches it uploaded or captured (None: every account).
     """
     condition, params = "", []
+    if user_id is not None:
+        condition += f" AND d.batch_id IN ({ACCOUNT_BATCHES})"
+        params.append(user_id)
+    if learning == "exclude":
+        # One list of learning batches per query; batch_id is in the covering index.
+        condition += f" AND d.batch_id NOT IN ({LEARNING_BATCHES})"
+    elif learning == "only":
+        condition += f" AND d.batch_id IN ({LEARNING_BATCHES})"
     if source != "all":
         # A primary-key probe per visited row; an IN list would be rebuilt for every
         # query from all batches of the source (one batch per captured window).
@@ -144,15 +166,27 @@ def init_db(path):
         columns = {row["name"] for row in con.execute("PRAGMA table_info(batches)")}
         if "origin" not in columns:
             con.execute("ALTER TABLE batches ADD COLUMN origin TEXT")
+        if "learning" not in columns:
+            con.execute("ALTER TABLE batches ADD COLUMN learning INTEGER NOT NULL DEFAULT 0")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_batches_learning ON batches(id) WHERE learning > 0")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_batches_user ON batches(user_id)")
         # Detections stored before the class list named these two categories MITM and
         # MALWARE are renamed once, so history, filters and exports use one set of names.
-        if con.execute("PRAGMA user_version").fetchone()[0] < 1:
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        if version < 1:
             for old, new in RENAMED_CATEGORIES.items():
                 con.execute("UPDATE detections SET predicted_category = ? WHERE predicted_category = ?",
                             (new, old))
                 con.execute("UPDATE detections SET detail_json = REPLACE(detail_json, ?, ?)"
                             " WHERE instr(detail_json, ?) > 0", (f'"{old}"', f'"{new}"', f'"{old}"'))
             con.execute("PRAGMA user_version = 1")
+        if version < 2:
+            # Batches stored with the per-record mark before the column existed.
+            con.execute(
+                "UPDATE batches SET learning = 1 WHERE learning = 0 AND id IN ("
+                " SELECT batch_id FROM detections"
+                " WHERE instr(detail_json, '\"judged_while_learning\"') > 0)")
+            con.execute("PRAGMA user_version = 2")
 
 
 def create_user(path, username, password_hash):
@@ -173,12 +207,13 @@ def find_user(path, username):
     return dict(row) if row else None
 
 
-def create_batch(path, user_id, mode, filename=None, rows=0, duration_ms=None, origin=None):
+def create_batch(path, user_id, mode, filename=None, rows=0, duration_ms=None, origin=None,
+                 learning=False):
     with connection(path) as con:
         cursor = con.execute(
-            "INSERT INTO batches (user_id, mode, filename, rows, duration_ms, created_at, origin)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (user_id, mode, filename, rows, duration_ms, utc_now(), origin),
+            "INSERT INTO batches (user_id, mode, filename, rows, duration_ms, created_at, origin, learning)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, mode, filename, rows, duration_ms, utc_now(), origin, 1 if learning else 0),
         )
         return cursor.lastrowid
 
@@ -217,12 +252,14 @@ def data_fingerprint(path):
     """Cheap marker that changes whenever detections or batches are added or removed.
 
     Ids are AUTOINCREMENT (never reused) and detections are append-only apart
-    from whole-batch deletion, which changes the batch count.
+    from whole-batch deletion, which changes the batch count. Marking batches as
+    judged while learning (or removing the marks) changes the count of marked ones.
     """
     with connection(path) as con:
         return tuple(con.execute(
             "SELECT (SELECT MAX(id) FROM detections), (SELECT MAX(id) FROM batches),"
-            " (SELECT COUNT(*) FROM batches)"
+            " (SELECT COUNT(*) FROM batches),"
+            f" (SELECT COUNT(*) FROM ({LEARNING_BATCHES}))"
         ).fetchone())
 
 
@@ -252,7 +289,7 @@ def update_batch(path, batch_id, rows, duration_ms):
                     (rows, duration_ms, batch_id))
 
 
-def summary(path, source="all", since=None):
+def summary(path, source="all", since=None, user_id=None):
     """Dashboard counters for one source and time range, one meaning per number.
 
     * attacks: the classifier assigned an attack category.
@@ -260,8 +297,11 @@ def summary(path, source="all", since=None):
       whatever the classifier said.
     * unclassified: flagged by the autoencoder while the classifier said BENIGN.
     * anomalous: attacks + unclassified (every record that is not NORMAL).
+    * judged_while_learning: records of the scope left out of every figure because they
+      were judged while the live monitor learned normal traffic (no verdict).
     """
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
+    learning_scope, learning_params = _scope(source, since, learning="only", user_id=user_id)
     batch_params = [] if since is None else [_stored_time(since)]
     with connection(path) as con:
         row = con.execute(f"""
@@ -277,20 +317,26 @@ def summary(path, source="all", since=None):
             FROM detections AS d INDEXED BY idx_detections_scope
             WHERE 1 = 1{scope}
         """, params).fetchone()
+        account = "" if user_id is None else " AND user_id = ?"
         batches = con.execute(
-            f"SELECT COUNT(*) FROM batches WHERE {SOURCE_BATCHES[source]}"
-            f"{' AND created_at >= ?' if batch_params else ''}", batch_params).fetchone()[0]
+            f"SELECT COUNT(*) FROM batches WHERE learning = 0 AND {SOURCE_BATCHES[source]}{account}"
+            f"{' AND created_at >= ?' if batch_params else ''}",
+            ([] if user_id is None else [user_id]) + batch_params).fetchone()[0]
+        judged_while_learning = con.execute(
+            f"SELECT COUNT(*) FROM detections AS d INDEXED BY idx_detections_scope"
+            f" WHERE 1 = 1{learning_scope}", learning_params).fetchone()[0]
     result = dict(row)
     total = result["total"]
     result["batches"] = batches
+    result["judged_while_learning"] = judged_while_learning
     result["anomaly_rate"] = result["anomalous"] / total if total else None
     result["attack_rate"] = result["attacks"] / total if total else None
     result["autoencoder_rate"] = result["autoencoder_flagged"] / total if total else None
     return result
 
 
-def category_distribution(path, *, attacks_only=False, source="all", since=None):
-    scope, params = _scope(source, since)
+def category_distribution(path, *, attacks_only=False, source="all", since=None, user_id=None):
+    scope, params = _scope(source, since, user_id=user_id)
     attacks = " AND d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'" if attacks_only else ""
     with connection(path) as con:
         rows = con.execute(f"""
@@ -332,7 +378,7 @@ def _stored_moment(text):
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
-def processing_activity(path, source="all", since=None, bucket_seconds=None):
+def processing_activity(path, source="all", since=None, user_id=None, bucket_seconds=None):
     """Count records per IST-aligned time bucket covering the selected scope.
 
     Returns {"bucket_seconds": width, "buckets": rows}. Each row is one bucket:
@@ -351,7 +397,7 @@ def processing_activity(path, source="all", since=None, bucket_seconds=None):
     category) index, which is several times faster than grouping by a text
     expression once the table holds hundreds of thousands of rows.
     """
-    scope, _ = _scope(source)
+    scope, scope_params = _scope(source, user_id=user_id)
     with connection(path) as con:
         if since is not None:
             first_moment, last_moment = since, datetime.now(timezone.utc)
@@ -359,7 +405,7 @@ def processing_activity(path, source="all", since=None, bucket_seconds=None):
             earliest, latest = con.execute(
                 f"SELECT MIN(d.detected_at), MAX(d.detected_at)"
                 f" FROM detections AS d INDEXED BY idx_detections_scope"
-                f" WHERE 1 = 1{scope}"
+                f" WHERE 1 = 1{scope}", scope_params
             ).fetchone()
             if earliest is None:
                 return {"bucket_seconds": ACTIVITY_BUCKET_SECONDS[-1], "buckets": []}
@@ -387,10 +433,18 @@ def processing_activity(path, source="all", since=None, bucket_seconds=None):
                        COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'), 0)
                 FROM detections AS d INDEXED BY idx_detections_scope
                 WHERE d.detected_at >= ? AND d.detected_at < ?{scope}
-            """, (start.strftime("%Y-%m-%dT%H:%M:%S"), end.strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
+            """, (start.strftime("%Y-%m-%dT%H:%M:%S"), end.strftime("%Y-%m-%dT%H:%M:%S"),
+                  *scope_params)).fetchone()
             buckets.append({"start": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "normal": normal,
                             "unclassified": unclassified, "attacks": attacks})
     return {"bucket_seconds": bucket_seconds, "buckets": buckets}
+
+
+def batch_owner(path, batch_id):
+    """The account that uploaded or captured a batch, or None when it does not exist."""
+    with connection(path) as con:
+        row = con.execute("SELECT user_id FROM batches WHERE id = ?", (batch_id,)).fetchone()
+    return None if row is None else row["user_id"]
 
 
 def batch_detections(path, batch_id):
@@ -401,21 +455,24 @@ def batch_detections(path, batch_id):
     return [dict(row) for row in rows]
 
 
-def recent(path, limit=20):
+def recent(path, limit=20, user_id=None):
+    """The newest records with a verdict (for the new-anomaly alert), of one account if given."""
+    account, params = ("", []) if user_id is None else (f" AND batch_id IN ({ACCOUNT_BATCHES})", [user_id])
     with connection(path) as con:
         rows = con.execute(
-            "SELECT * FROM detections ORDER BY id DESC LIMIT ?", (limit,)
+            f"SELECT * FROM detections WHERE batch_id NOT IN ({LEARNING_BATCHES}){account}"
+            " ORDER BY id DESC LIMIT ?", (*params, limit)
         ).fetchall()
     return [dict(row) for row in rows]
 
 
-def recent_suspicious(path, limit=10, source="all", since=None):
+def recent_suspicious(path, limit=10, source="all", since=None, user_id=None):
     """Get recent AE-flagged records of a scope with their recorded ingestion source.
 
     `source_mode` is 'csv', 'live' or 'simulated' (a live capture of the loopback
     test environment), so simulated traffic is never listed as a real capture.
     """
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
             SELECT d.id, d.batch_id,
@@ -432,9 +489,9 @@ def recent_suspicious(path, limit=10, source="all", since=None):
     return [dict(row) for row in rows]
 
 
-def records_by_source(path, since=None):
+def records_by_source(path, since=None, user_id=None):
     """Stored records per ingestion source ('csv', 'live', 'simulated') in a time range."""
-    scope, params = _scope("all", since)
+    scope, params = _scope("all", since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
             SELECT CASE WHEN b.origin = 'simulated' THEN 'simulated' ELSE b.mode END AS source,
@@ -449,13 +506,13 @@ def records_by_source(path, since=None):
     return counts
 
 
-def device_addresses(path, source="all", since=None):
+def device_addresses(path, source="all", since=None, user_id=None):
     """Every address in a scope, and whether it sent a record classified as an attack.
 
     Addresses come from the records themselves (captures and CSV files that carry
     them); the caller decides which of them are devices on the monitored network.
     """
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         pairs = con.execute(f"""
             SELECT d.source_ip, d.destination_ip,
@@ -474,7 +531,7 @@ def device_addresses(path, source="all", since=None):
             for address, flagged in sorted(attack_source.items())]
 
 
-def flagged_records_by_address(path, source="all", since=None):
+def flagged_records_by_address(path, source="all", since=None, user_id=None):
     """Flagged records per address in a scope, most associated first.
 
     A flagged record is any anomaly: classified as an attack or left
@@ -484,7 +541,7 @@ def flagged_records_by_address(path, source="all", since=None):
     network, so the association means appearance in flagged traffic, never a
     confirmed role.
     """
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         pairs = con.execute(f"""
             SELECT d.source_ip, d.destination_ip, COUNT(*) AS count
@@ -502,7 +559,7 @@ def flagged_records_by_address(path, source="all", since=None):
             for address, flagged in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
 
 
-def attack_events(path, source="all", since=None, gap_seconds=ATTACK_EVENT_GAP_SECONDS):
+def attack_events(path, source="all", since=None, user_id=None, gap_seconds=ATTACK_EVENT_GAP_SECONDS):
     """Count attack events per attack type in a scope, most frequent type first.
 
     Many records can belong to one attack, so records are grouped: an event is a run
@@ -511,7 +568,7 @@ def attack_events(path, source="all", since=None, gap_seconds=ATTACK_EVENT_GAP_S
     address, or the batch for records without one (CSV rows), so one upload gives at
     most one event per attack type.
     """
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         # Oldest first, in the order of the index, so one pass can compare each record
         # with the previous record of the same origin and attack type.
@@ -532,9 +589,9 @@ def attack_events(path, source="all", since=None, gap_seconds=ATTACK_EVENT_GAP_S
             for category, count in sorted(events.items(), key=lambda item: (-item[1], item[0]))]
 
 
-def outcomes_by_source(path, source="all", since=None):
+def outcomes_by_source(path, source="all", since=None, user_id=None):
     """Outcome split ('normal', 'unclassified', 'attacks') per ingestion source."""
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
             SELECT CASE WHEN b.origin = 'simulated' THEN 'simulated' ELSE b.mode END AS source,
@@ -551,9 +608,9 @@ def outcomes_by_source(path, source="all", since=None):
     return sorted(items, key=lambda item: order.get(item["source"], 99))
 
 
-def protocol_outcomes(path, source="all", since=None, limit=6):
+def protocol_outcomes(path, source="all", since=None, user_id=None, limit=6):
     """Protocol distribution split by detection outcome, busiest protocol first."""
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
             SELECT COALESCE(NULLIF(UPPER(TRIM(d.protocol)), ''), 'OTHER') AS protocol,
@@ -582,9 +639,9 @@ def protocol_outcomes(path, source="all", since=None, limit=6):
     return head
 
 
-def attack_confidence_tiers(path, source="all", since=None):
+def attack_confidence_tiers(path, source="all", since=None, user_id=None):
     """Classified attacks grouped by category and ANN confidence tier."""
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
             SELECT d.predicted_category AS category,
@@ -601,9 +658,9 @@ def attack_confidence_tiers(path, source="all", since=None):
     )
 
 
-def device_outcomes(path, source="all", since=None):
+def device_outcomes(path, source="all", since=None, user_id=None):
     """Traffic outcome breakdown per IP address (deduplicated per record)."""
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         pairs = con.execute(f"""
             SELECT d.source_ip, d.destination_ip,
@@ -629,9 +686,9 @@ def device_outcomes(path, source="all", since=None):
     )
 
 
-def attack_protocol_matrix(path, source="all", since=None, max_protocols=6):
+def attack_protocol_matrix(path, source="all", since=None, user_id=None, max_protocols=6):
     """Classified attack counts cross-tabulated by attack category and protocol."""
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
             SELECT d.predicted_category AS category,
@@ -669,9 +726,9 @@ def attack_protocol_matrix(path, source="all", since=None, max_protocols=6):
     return {"categories": categories, "protocols": protocols, "rows": matrix_rows}
 
 
-def attack_category_breakdown(path, source="all", since=None):
+def attack_category_breakdown(path, source="all", since=None, user_id=None):
     """Classified attack categories with record counts and mean ANN confidence."""
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
             SELECT d.predicted_category AS category,
@@ -689,7 +746,7 @@ def attack_category_breakdown(path, source="all", since=None):
     )
 
 
-def error_ratio_buckets(path, source="all", since=None):
+def error_ratio_buckets(path, source="all", since=None, user_id=None):
     """Distribution of Stage 1 reconstruction_error / threshold across 5 bands."""
     bands = [
         ("<=0.5x", "≤ 0.5×", "d.reconstruction_error <= 0.5 * d.threshold"),
@@ -698,7 +755,7 @@ def error_ratio_buckets(path, source="all", since=None):
         ("2-10x", "2–10×", "d.reconstruction_error > 2.0 * d.threshold AND d.reconstruction_error <= 10.0 * d.threshold"),
         (">10x", "> 10×", "d.reconstruction_error > 10.0 * d.threshold"),
     ]
-    scope, params = _scope(source, since)
+    scope, params = _scope(source, since, user_id=user_id)
     select_parts = []
     for index, (_, _, cond) in enumerate(bands):
         select_parts.append(f"COALESCE(SUM(CASE WHEN {cond} AND d.traffic_status = 'NORMAL' THEN 1 ELSE 0 END), 0) AS n{index}")
@@ -717,8 +774,128 @@ def error_ratio_buckets(path, source="all", since=None):
     ]
 
 
-def query(path, category=None, status=None, limit=100, offset=0):
+
+# ------------------------------------------------- learning periods of earlier captures
+# Until 2026-12-18 the page learned normal traffic for this long at every capture start,
+# and batches judged meanwhile were stored without a mark.
+LEGACY_LEARNING_SECONDS = 180
+
+
+def find_learning_periods(path, seconds=LEGACY_LEARNING_SECONDS, gap_seconds=60, start_tolerance=30):
+    """Learning periods of earlier live captures, found from the limits they produced.
+
+    When a learning period ended, a new set of learned limits came into use: records
+    started to carry a `threshold_source` with a limit no earlier record had used. In
+    one capture (live records of one origin without a pause longer than `gap_seconds`)
+    the first such record marks the end of a period that lasted `seconds`. A period is
+    accepted only when it began within `start_tolerance` seconds of the capture's first
+    record, because the page started learning when a capture started; any other is
+    returned under "skipped" and left alone. Returns {"periods": [...], "skipped": [...]}
+    with the batches each period covers. Nothing is changed.
+    """
+    with connection(path) as con:
+        rows = con.execute(
+            "SELECT d.batch_id, d.detected_at, d.threshold, d.traffic_status, d.predicted_category,"
+            " b.origin, b.learning,"
+            " json_extract(d.detail_json, '$.threshold_source') IS NOT NULL AS learned"
+            " FROM detections AS d JOIN batches AS b ON b.id = d.batch_id"
+            " WHERE b.mode = 'live' ORDER BY d.detected_at, d.id"
+        ).fetchall()
+        records_per_batch = dict(con.execute(
+            "SELECT batch_id, COUNT(*) FROM detections GROUP BY batch_id").fetchall())
+
+    captures, current = [], None
+    for row in rows:
+        moment = _stored_moment(row["detected_at"])
+        if (current is None or row["origin"] != current["origin"]
+                or (moment - current["end"]).total_seconds() > gap_seconds):
+            current = {"origin": row["origin"], "start": moment, "end": moment, "rows": []}
+            captures.append(current)
+        current["end"] = moment
+        current["rows"].append((moment, row))
+
+    periods, skipped, seen = [], [], set()
+    for capture in captures:
+        ends = []
+        for moment, row in capture["rows"]:
+            if not row["learned"]:
+                continue
+            value = round(row["threshold"], 9)
+            if value not in seen and (not ends or (moment - ends[-1]).total_seconds() > seconds):
+                ends.append(moment)
+            seen.add(value)
+        for end in ends:
+            start = end - timedelta(seconds=seconds)
+            entry = {"origin": capture["origin"], "capture_start": capture["start"].isoformat(),
+                     "start": start.isoformat(), "end": end.isoformat()}
+            if abs((start - capture["start"]).total_seconds()) > start_tolerance:
+                skipped.append({**entry, "reason": "did not begin when the capture began"})
+                continue
+            inside = [row for moment, row in capture["rows"] if start <= moment < end]
+            counted = {}
+            for row in inside:
+                counted[row["batch_id"]] = counted.get(row["batch_id"], 0) + 1
+            # A batch is marked only when every record of it lies inside the period.
+            batch_ids = sorted(batch for batch, count in counted.items()
+                               if count == records_per_batch.get(batch))
+            unmarked = {batch for batch in batch_ids
+                        if any(row["batch_id"] == batch and row["learning"] == 0 for row in inside)}
+            periods.append({
+                **entry,
+                "records": len(inside),
+                "anomalous": sum(row["traffic_status"] == "ANOMALY" for row in inside),
+                "attacks": sum(row["traffic_status"] == "ANOMALY" and row["predicted_category"] != "BENIGN"
+                               for row in inside),
+                "batch_ids": batch_ids,
+                "unmarked_batches": len(unmarked),
+            })
+    return {"periods": periods, "skipped": skipped}
+
+
+def mark_learning_periods(path, periods):
+    """Mark the batches of the given periods as judged while learning (inferred, value 2)."""
+    batch_ids = sorted({batch for period in periods for batch in period["batch_ids"]})
+    marked = 0
+    with connection(path) as con:
+        for start in range(0, len(batch_ids), 500):
+            chunk = batch_ids[start:start + 500]
+            cursor = con.execute(
+                f"UPDATE batches SET learning = 2 WHERE learning = 0"
+                f" AND id IN ({', '.join('?' * len(chunk))})", chunk)
+            marked += cursor.rowcount
+    return marked
+
+
+def unmark_inferred_learning(path):
+    """Undo mark_learning_periods: inferred batches count as ordinary records again."""
+    with connection(path) as con:
+        return con.execute("UPDATE batches SET learning = 0 WHERE learning = 2").rowcount
+
+
+def backup_database(path, target):
+    """A consistent copy of the database (SQLite's online backup), safe while it is in use."""
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source = sqlite3.connect(Path(path), timeout=BUSY_TIMEOUT_SECONDS)
+    copy = sqlite3.connect(target)
+    try:
+        source.backup(copy)
+    finally:
+        copy.close()
+        source.close()
+    return target
+
+# The history lists every stored record; a record judged while normal traffic was being
+# learned is kept and marked, so the page can say it has no verdict.
+WHILE_LEARNING_COLUMN = (f"CASE WHEN batch_id IN ({LEARNING_BATCHES}) THEN 1 ELSE 0 END"
+                         " AS judged_while_learning")
+
+
+def query(path, category=None, status=None, limit=100, offset=0, user_id=None):
     clauses, params = [], []
+    if user_id is not None:
+        clauses.append(f"batch_id IN ({ACCOUNT_BATCHES})")
+        params.append(user_id)
     if category:
         clauses.append("predicted_category = ?")
         params.append(category)
@@ -729,14 +906,17 @@ def query(path, category=None, status=None, limit=100, offset=0):
     with connection(path) as con:
         total = con.execute(f"SELECT COUNT(*) FROM detections{where}", params).fetchone()[0]
         rows = con.execute(
-            f"SELECT * FROM detections{where} ORDER BY id DESC LIMIT ? OFFSET ?",
+            f"SELECT *, {WHILE_LEARNING_COLUMN} FROM detections{where} ORDER BY id DESC LIMIT ? OFFSET ?",
             [*params, limit, offset],
         ).fetchall()
     return {"total": total, "items": [dict(row) for row in rows]}
 
 
-def all_matching(path, category=None, status=None):
+def all_matching(path, category=None, status=None, user_id=None):
     clauses, params = [], []
+    if user_id is not None:
+        clauses.append(f"batch_id IN ({ACCOUNT_BATCHES})")
+        params.append(user_id)
     if category:
         clauses.append("predicted_category = ?")
         params.append(category)
@@ -745,34 +925,107 @@ def all_matching(path, category=None, status=None):
         params.append(status)
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     with connection(path) as con:
-        rows = con.execute(f"SELECT * FROM detections{where} ORDER BY id", params).fetchall()
+        rows = con.execute(f"SELECT *, {WHILE_LEARNING_COLUMN} FROM detections{where} ORDER BY id",
+                           params).fetchall()
     return [dict(row) for row in rows]
 
 
-def live_timeline(path, limit=60):
+def live_timeline(path, limit=60, user_id=None):
     """Most recent captured windows, oldest first, for the monitoring charts.
 
     Only rows whose batch was recorded in `live` mode are returned: uploaded CSV
     batches are offline predictions and must never be shown as captured traffic.
+    `threshold_basis` says which learned limit judged a window ("conversation" or
+    "device"); it is None for the model's own threshold. Windows stored before
+    device profiles existed say "conversation" through their `threshold_source`.
+    `while_learning` is 1 for a window judged while normal traffic was being learned:
+    it was compared with the strict default threshold and is no verdict.
     """
     with connection(path) as con:
         rows = con.execute(
             "SELECT d.id, d.traffic_status, d.predicted_category, d.reconstruction_error,"
             " d.threshold, d.confidence, d.detected_at, d.source_ip, d.destination_ip,"
-            " d.protocol, d.inference_ms, b.origin FROM detections AS d"
+            " d.protocol, d.inference_ms, b.origin,"
+            " COALESCE(json_extract(d.detail_json, '$.threshold_basis'),"
+            "   CASE WHEN json_extract(d.detail_json, '$.threshold_source') IS NOT NULL"
+            "   THEN 'conversation' END) AS threshold_basis,"
+            " (b.learning > 0) AS while_learning"
+            " FROM detections AS d"
             " JOIN batches AS b ON b.id = d.batch_id"
-            " WHERE b.mode = 'live' ORDER BY d.id DESC LIMIT ?", (limit,)
+            f" WHERE b.mode = 'live'{'' if user_id is None else ' AND b.user_id = ?'}"
+            " ORDER BY d.id DESC LIMIT ?", (*([] if user_id is None else [user_id]), limit)
         ).fetchall()
     return [dict(row) for row in reversed(rows)]
 
 
-def live_monitor_stats(path, window=60):
+def bucket_start(moment, width_seconds):
+    """The start of the IST-aligned bucket of `width_seconds` containing `moment` (public)."""
+    return _bucket_start(moment, width_seconds)
+
+
+def live_activity(path, since, bucket_seconds, user_id=None, until=None):
+    """Captured batches per time bucket and verdict from `since` on, for the monitoring page.
+
+    Every bucket from `since` to `until` (now) is returned, empty ones included, with its
+    `normal`, `unclassified` and `attacks` batches and the batches judged while normal
+    traffic was learned (`learning`, no verdict). `categories` counts the suspected attacks
+    per type, `totals` adds the buckets up. Only live captures are counted, of one account
+    when `user_id` is given. The grouping runs in SQLite, so a month costs one pass over
+    the time index rather than one row per batch in Python.
+    """
+    until = until or datetime.now(timezone.utc)
+    count = max(1, int((until - since).total_seconds() // bucket_seconds) + 1)
+    start_text = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    end_text = (since + timedelta(seconds=bucket_seconds * count)).astimezone(timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%S")
+    account = "" if user_id is None else " AND b.user_id = ?"
+    account_params = [] if user_id is None else [user_id]
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT CAST((julianday(d.detected_at) - julianday(?)) * 86400.0 / ? AS INTEGER) AS bucket,
+                   COALESCE(SUM(b.learning = 0 AND d.traffic_status = 'NORMAL'), 0) AS normal,
+                   COALESCE(SUM(b.learning = 0 AND d.traffic_status = 'ANOMALY'
+                                AND d.predicted_category = 'BENIGN'), 0) AS unclassified,
+                   COALESCE(SUM(b.learning = 0 AND d.traffic_status = 'ANOMALY'
+                                AND d.predicted_category <> 'BENIGN'), 0) AS attacks,
+                   COALESCE(SUM(b.learning > 0), 0) AS learning
+            FROM detections AS d INDEXED BY idx_detections_scope
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE d.detected_at >= ? AND d.detected_at < ? AND b.mode = 'live'{account}
+            GROUP BY bucket
+        """, (start_text, bucket_seconds, start_text, end_text, *account_params)).fetchall()
+        categories = con.execute(f"""
+            SELECT d.predicted_category AS category, COUNT(*) AS count
+            FROM detections AS d INDEXED BY idx_detections_scope
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE d.detected_at >= ? AND d.detected_at < ? AND b.mode = 'live' AND b.learning = 0{account}
+              AND d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'
+            GROUP BY d.predicted_category ORDER BY count DESC, category
+        """, (start_text, end_text, *account_params)).fetchall()
+    counted = {row["bucket"]: dict(row) for row in rows}
+    keys = ("normal", "unclassified", "attacks", "learning")
+    buckets = []
+    for index in range(count):
+        entry = counted.get(index, {})
+        start = since + timedelta(seconds=bucket_seconds * index)
+        buckets.append({"start": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        **{key: entry.get(key, 0) for key in keys}})
+    return {
+        "since": since.astimezone(timezone.utc).isoformat(),
+        "bucket_seconds": bucket_seconds,
+        "buckets": buckets,
+        "categories": [dict(row) for row in categories],
+        "totals": {key: sum(bucket[key] for bucket in buckets) for key in keys},
+    }
+
+def live_monitor_stats(path, window=60, user_id=None):
     """Counts over the most recent captured windows, used for the monitoring header."""
     with connection(path) as con:
         rows = con.execute(
             "SELECT d.traffic_status, d.predicted_category FROM detections AS d"
             " JOIN batches AS b ON b.id = d.batch_id"
-            " WHERE b.mode = 'live' ORDER BY d.id DESC LIMIT ?", (window,),
+            f" WHERE b.mode = 'live'{'' if user_id is None else ' AND b.user_id = ?'}"
+            " ORDER BY d.id DESC LIMIT ?", (*([] if user_id is None else [user_id]), window),
         ).fetchall()
     anomalies = sum(row["traffic_status"] == "ANOMALY" for row in rows)
     attacks = sum(row["traffic_status"] == "ANOMALY" and row["predicted_category"] != "BENIGN"

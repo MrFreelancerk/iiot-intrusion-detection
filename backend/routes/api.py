@@ -11,8 +11,9 @@ from flask import Blueprint, Response, current_app, jsonify, request, send_from_
 
 from backend.config import DISPLAY_TIMEZONE
 from backend.database import db
+from backend.detection.addresses import local_broadcasts
 from backend.detection.device_stats import is_local_address
-from backend.detection.live_monitor import list_interfaces
+from backend.detection.live_monitor import list_interfaces, selectable_interfaces
 from backend.detection.service import DetectionUnavailable
 from backend.routes.auth import login_required
 
@@ -21,10 +22,20 @@ audit_log = logging.getLogger("iiot.audit")
 
 PREVIEW_ROWS = 100
 # Time ranges offered by the dashboard's period selector (None is all time).
-DASHBOARD_RANGES = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "all": None}
+DASHBOARD_RANGES = {"1h": timedelta(hours=1), "24h": timedelta(hours=24), "7d": timedelta(days=7),
+                    "30d": timedelta(days=30), "all": None}
 # Bucket width of the activity chart for each period. All time chooses one
 # from the span of the stored records (db.ACTIVITY_BUCKET_SECONDS).
-ACTIVITY_BUCKET_SECONDS = {"1h": 300, "24h": 3600}
+ACTIVITY_BUCKET_SECONDS = {"1h": 300, "24h": 3600, "7d": 21600, "30d": 86400}
+# Time ranges of the monitoring page: (length, bucket width in seconds). Each range has
+# about 30 bars; the counts, the verdict donut and the KPIs cover the same range.
+MONITORING_RANGES = {
+    "15m": (timedelta(minutes=15), 30),
+    "1h": (timedelta(hours=1), 120),
+    "24h": (timedelta(hours=24), 3600),
+    "7d": (timedelta(days=7), 21600),
+    "30d": (timedelta(days=30), 86400),
+}
 
 
 def _parts():
@@ -92,21 +103,24 @@ def model_reload():
     return jsonify(status)
 
 
-def _dashboard_data(path, source="all", period="all", since=None):
+def _dashboard_data(path, source="all", period="all", since=None, user_id=None):
     """Everything on the dashboard that depends only on stored detections.
 
     `source` and `since` are the dashboard's scope: every figure below covers the
-    same records. `recent` stays unscoped because it feeds the new-anomaly alert.
+    same records. `recent` ignores them because it feeds the new-anomaly alert.
+    `user_id` is the signed-in account: every figure covers its own records only.
     """
-    scope = {"source": source, "since": since}
+    scope = {"source": source, "since": since, "user_id": user_id}
     # There is no device registry: a device is a local-network address that sent or
     # received analyzed traffic. Internet hosts and broadcast addresses are not devices.
-    devices = [row for row in db.device_addresses(path, **scope) if is_local_address(row["address"])]
+    broadcasts = local_broadcasts()
+    devices = [row for row in db.device_addresses(path, **scope)
+               if is_local_address(row["address"], broadcasts)]
     # Addresses seen in flagged records (attacks and unclassified anomalies).
     affected = [row for row in db.flagged_records_by_address(path, **scope)
-                if is_local_address(row["address"])]
+                if is_local_address(row["address"], broadcasts)]
     device_rows = [row for row in db.device_outcomes(path, **scope)
-                   if is_local_address(row["address"])]
+                   if is_local_address(row["address"], broadcasts)]
     events = db.attack_events(path, **scope)
     return {
         "summary": db.summary(path, **scope),
@@ -118,9 +132,9 @@ def _dashboard_data(path, source="all", period="all", since=None):
         "attack_protocol_matrix": db.attack_protocol_matrix(path, **scope),
         "attack_category_breakdown": db.attack_category_breakdown(path, **scope),
         "error_ratio_buckets": db.error_ratio_buckets(path, **scope),
-        "recent": db.recent(path, 10),
+        "recent": db.recent(path, 10, user_id=user_id),
         "recent_suspicious": db.recent_suspicious(path, **scope),
-        "activity": db.processing_activity(path, source=source, since=since,
+        "activity": db.processing_activity(path, source=source, since=since, user_id=user_id,
                                            bucket_seconds=ACTIVITY_BUCKET_SECONDS.get(period)),
         "kpis": {
             "devices": len(devices),
@@ -130,7 +144,7 @@ def _dashboard_data(path, source="all", period="all", since=None):
             # covers every affected device, not only these.
             "affected_devices": affected[:10],
             "device_outcomes": device_rows[:10],
-            "records_by_source": db.records_by_source(path, since=since),
+            "records_by_source": db.records_by_source(path, since=since, user_id=user_id),
             "attack_events": sum(row["count"] for row in events),
             "attack_events_by_type": events,
             "attack_event_gap_seconds": db.ATTACK_EVENT_GAP_SECONDS,
@@ -151,12 +165,13 @@ def dashboard():
     since = None
     if DASHBOARD_RANGES[period]:
         since = datetime.now(timezone.utc).replace(second=0, microsecond=0) - DASHBOARD_RANGES[period]
-    stored = service.cached(("dashboard", source, since),
-                            lambda: _dashboard_data(settings.database_path, source, period, since))
+    user_id = session["user_id"]
+    stored = service.cached(("dashboard", user_id, source, since),
+                            lambda: _dashboard_data(settings.database_path, source, period, since, user_id))
     return jsonify({
         **stored,
         "scope": {"source": source, "range": period, "since": since.isoformat() if since else None},
-        "monitor": monitor.status(),
+        "monitor": monitor.view(user_id),
         "model": service.status(),
     })
 
@@ -216,6 +231,9 @@ def _read_csv(uploaded, settings):
 @login_required
 def batch_predictions(batch_id):
     settings, _, _ = _parts()
+    # Another account's batch answers exactly like a batch that does not exist.
+    if db.batch_owner(settings.database_path, batch_id) != session["user_id"]:
+        return jsonify({"error": "No stored predictions for that batch."}), 404
     rows = db.batch_detections(settings.database_path, batch_id)
     if not rows:
         return jsonify({"error": "No stored predictions for that batch."}), 404
@@ -240,7 +258,7 @@ def detections():
     if category and len(category) > 64:
         return jsonify({"error": "Unknown category filter."}), 400
     result = db.query(settings.database_path, category=category, status=status,
-                      limit=limit, offset=offset)
+                      limit=limit, offset=offset, user_id=session["user_id"])
     for item in result["items"]:
         item["detail"] = json.loads(item.pop("detail_json"))
     return jsonify(result)
@@ -252,27 +270,38 @@ def detections_export():
     settings, _, _ = _parts()
     rows = db.all_matching(settings.database_path,
                            category=request.args.get("category") or None,
-                           status=request.args.get("status") or None)
+                           status=request.args.get("status") or None,
+                           user_id=session["user_id"])
     return _csv_response("attack_history.csv", rows,
                          ["id", "detected_at", "traffic_status", "predicted_category",
                           "detection_status", "reconstruction_error", "threshold",
                           "confidence", "source_ip", "destination_ip", "protocol",
-                          "inference_ms"])
+                          "inference_ms", "judged_while_learning"])
 
 
 @api_bp.get("/monitoring/status")
 @login_required
 def monitoring_status():
     settings, service, monitor = _parts()
-    status = monitor.status()
-    status.update(service.cached("live", lambda: {
-        "recent": db.live_timeline(settings.database_path, 60),
-        "stats": db.live_monitor_stats(settings.database_path),
+    user_id = session["user_id"]
+    period = request.args.get("range", "15m")
+    if period not in MONITORING_RANGES:
+        return jsonify({"error": "Unknown monitoring time range."}), 400
+    length, bucket_seconds = MONITORING_RANGES[period]
+    # The first bucket starts on the IST clock, so a poll within the same bucket reuses the result.
+    since = db.bucket_start(datetime.now(timezone.utc) - length, bucket_seconds)
+    # The capture as this account may see it: another account's capture is only "in use".
+    status = monitor.view(user_id)
+    status.update(service.cached(("live", user_id, period, since), lambda: {
+        "recent": db.live_timeline(settings.database_path, 60, user_id=user_id),
+        "stats": db.live_monitor_stats(settings.database_path, user_id=user_id),
+        "activity": {"range": period,
+                     **db.live_activity(settings.database_path, since, bucket_seconds, user_id=user_id)},
     }))
     # Per-device and per-protocol counters of the current (or last) capture.
-    status["traffic"] = monitor.traffic()
-    # Learning of the network's normal traffic and the limits learned from it.
-    status["baseline"] = monitor.baseline_status()
+    status["traffic"] = monitor.traffic_for(user_id)
+    # Learning of the network's normal traffic and the limits this account learned.
+    status["baseline"] = monitor.baseline_status(user_id)
     simulator = _simulator()
     status["simulator"] = ({"enabled": True, **simulator.status()} if simulator is not None
                            else {"enabled": False})
@@ -282,13 +311,31 @@ def monitoring_status():
 @api_bp.get("/monitoring/interfaces")
 @login_required
 def monitoring_interfaces():
-    """Network interfaces the server can capture on, for the interface picker."""
+    """Network interfaces the server can capture on, for the interface picker.
+
+    Only adapters attached to a network and loopback are listed; `hidden` counts
+    the virtual or disconnected adapters that were left out.
+    """
     settings, _, _ = _parts()
     try:
         interfaces = list_interfaces()
     except RuntimeError as error:
         return jsonify({"error": str(error), "interfaces": []}), 503
-    return jsonify({"interfaces": interfaces, "configured": settings.capture_interface or None})
+    shown = selectable_interfaces(interfaces, settings.capture_interface)
+    return jsonify({"interfaces": shown, "hidden": len(interfaces) - len(shown),
+                    "configured": settings.capture_interface or None})
+
+
+OTHER_ACCOUNT_CAPTURE = ("A capture started by another account is running on this server. "
+                         "Only that account can control it; it stops when that account stops it "
+                         "or the server is restarted.")
+
+
+def _refuse_other_accounts_capture(monitor):
+    """A 403 answer while another account's capture runs; None when this account may act."""
+    if monitor.status()["running"] and not monitor.owned_by(session["user_id"]):
+        return jsonify({"error": OTHER_ACCOUNT_CAPTURE}), 403
+    return None
 
 
 @api_bp.post("/monitoring/start")
@@ -296,6 +343,9 @@ def monitoring_interfaces():
 def monitoring_start():
     _, _, monitor = _parts()
     payload = request.get_json(silent=True) or {}
+    refused = _refuse_other_accounts_capture(monitor)
+    if refused:
+        return refused
     try:
         status = monitor.start(interface=payload.get("interface"),
                                operator_id=session["user_id"])
@@ -314,23 +364,37 @@ def monitoring_start():
 @login_required
 def monitoring_stop():
     _, _, monitor = _parts()
-    status = monitor.stop()
+    refused = _refuse_other_accounts_capture(monitor)
+    if refused:
+        return refused
+    monitor.stop()
     audit_log.info("Live monitoring stopped by %r", session.get("username"))
-    return jsonify(status)
+    return jsonify(monitor.view(session["user_id"]))
 
 
 @api_bp.post("/monitoring/baseline/learn")
 @login_required
 def monitoring_baseline_learn():
-    """Start learning the normal traffic of the running capture."""
+    """Start learning the normal traffic of the running capture.
+
+    `seconds` sets the length; `only_if_missing` keeps limits already learned with
+    this model on this interface (the page sends it when a capture starts).
+    """
     _, _, monitor = _parts()
     payload = request.get_json(silent=True) or {}
+    refused = _refuse_other_accounts_capture(monitor)
+    if refused:
+        return refused
     try:
-        status = monitor.learn_baseline(payload.get("seconds"))
+        status = monitor.learn_baseline(payload.get("seconds"),
+                                        only_if_missing=bool(payload.get("only_if_missing")))
     except DetectionUnavailable as error:
         return jsonify({"error": str(error)}), 503
     except (ValueError, RuntimeError) as error:
         return jsonify({"error": str(error)}), 400
+    if status.get("reused"):
+        audit_log.info("Earlier limits of normal traffic kept by %r", session.get("username"))
+        return jsonify(status), 200
     audit_log.info("Learning of normal traffic started by %r for %s seconds",
                    session.get("username"), status["learning"]["seconds"])
     return jsonify(status), 202
@@ -340,7 +404,7 @@ def monitoring_baseline_learn():
 @login_required
 def monitoring_baseline_cancel():
     _, _, monitor = _parts()
-    status = monitor.cancel_baseline()
+    status = monitor.cancel_baseline(session["user_id"])
     audit_log.info("Learning of normal traffic cancelled by %r", session.get("username"))
     return jsonify(status)
 
@@ -350,7 +414,7 @@ def monitoring_baseline_cancel():
 def monitoring_baseline_forget():
     """Drop the learned limits; every batch is judged by the bundle threshold again."""
     _, _, monitor = _parts()
-    status = monitor.forget_baseline()
+    status = monitor.forget_baseline(session["user_id"])
     audit_log.info("Learned limits of normal traffic forgotten by %r", session.get("username"))
     return jsonify(status)
 
@@ -365,6 +429,10 @@ def _simulator_action(action, description):
     if simulator is None:
         return jsonify({"error": "The device simulator is disabled on this server "
                                  "(IIOT_SIMULATOR_ENABLED)."}), 403
+    # The simulated devices feed the running capture; another account's test is theirs.
+    refused = _refuse_other_accounts_capture(_parts()[2])
+    if refused:
+        return refused
     try:
         status = action(simulator)
     except (ValueError, RuntimeError) as error:

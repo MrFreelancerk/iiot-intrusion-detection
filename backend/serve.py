@@ -7,7 +7,7 @@ Windows and Linux, so the demonstration laptop and a lab server use one command.
 Flask's built-in server (`python -m backend.app`) stays available for
 development only.
 
-Settings come from environment variables (see docs/deployment.md):
+Settings come from environment variables (see README.md, "Settings"):
 IIOT_HOST, IIOT_PORT, IIOT_THREADS, IIOT_SECURE_COOKIES, IIOT_TRUSTED_PROXIES,
 IIOT_ALLOW_REGISTRATION, IIOT_LOG_LEVEL, IIOT_LOG_FILE and the existing IIOT_* options.
 """

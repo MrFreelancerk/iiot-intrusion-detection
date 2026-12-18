@@ -2,7 +2,7 @@
 
 Which columns a model reads is decided by the feature schema saved with its
 bundle (`to_schema`). From run `final-03` the models read 25 of them
-(`FEATURES` in `training/config.py`): the columns listed at the end of this
+(the `FEATURES` list of the training code): the columns listed at the end of this
 text as not reproducible are no longer model inputs. All 46 are still computed,
 so a bundle trained on every column (the runs up to `final-02`) keeps loading
 and the parity script can compare every column.
@@ -14,7 +14,7 @@ captured packets. It has NOT been proven equivalent to the extractor that
 produced the training CSVs. That parity experiment (official PCAP -> official
 extractor -> CSV, compared row by row with this module) is still open, so live
 results are displayed as an experimental representation, never as verified
-training-format input. See `docs/live-monitoring.md`.
+training-format input.
 
 The official extractor aggregates a fixed number of consecutive IPv4/ARP
 packets (10 by default) per row, which is what we do here. Direction is defined
@@ -23,8 +23,7 @@ outbound, the rest inbound.
 
 Corrections of 2026-12-11. Six features are computed the way the *training
 data* represents them, established on the real dataset rows stored with the
-model bundle and on the training scaler's statistics
-(`docs/live-feature-diagnosis.md`):
+model bundle and on the training scaler's statistics:
 
 * `LLC` equals `IPv` (identical in every real row).
 * `Srate` equals `Rate` and `Drate` is 0 (so in every real row; the training

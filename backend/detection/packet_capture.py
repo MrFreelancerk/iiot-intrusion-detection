@@ -11,7 +11,7 @@ formed, and each window is attributed to the device that started the
 conversation. A capture that contains a single conversation produces exactly
 the windows it produced before. The official CICIoT2023 extractor windows
 consecutive packets of one capture file; `grouping="interface"` keeps that
-behaviour for parity experiments (see docs/live-monitoring.md).
+behaviour for parity experiments.
 """
 
 import threading

@@ -20,17 +20,20 @@ const OUTCOMES = {
   normal: { status: 'Normal', name: 'Normal', badge: 'ok' },
   attack: { status: 'Anomaly', name: 'Attack', badge: 'alarm' },
   review: { status: 'Anomaly', name: 'Unclassified anomaly', badge: 'warn' },
+  learning: { status: 'While learning', name: 'Checked while learning', badge: 'muted' },
 };
 const OUTCOME_REASONS = {
   normal: 'The reconstruction error is at or below the detection threshold, so the autoencoder treats the record as normal traffic. It is reported as BENIGN and the ANN classifier is not run.',
   attack: 'The reconstruction error is above the detection threshold, so the record is an anomaly. The ANN classifier assigned it this attack category.',
   review: 'The reconstruction error is above the detection threshold, so the record is an anomaly. The ANN classifier found no known attack category, so a person should review it.',
+  learning: 'This batch was checked while the live monitor was learning the normal traffic of the network. It was compared with the model\'s strict default threshold only, so it carries no verdict and the dashboard does not count it.',
 };
 // Records stored while the classifier still ran on every record can be attacks below the threshold.
 const EARLIER_RULE_REASON = 'This record was stored under the earlier decision rule, in which the ANN classifier ran on every record: it was reported although its reconstruction error is at or below the detection threshold.';
 
 /* The autoencoder decides normal or anomaly; the ANN classifier names the anomalies. */
 function outcomeOf(row) {
+  if (row.judged_while_learning) return 'learning';
   if (row.traffic_status !== 'ANOMALY') return 'normal';
   return row.predicted_category === 'BENIGN' ? 'review' : 'attack';
 }
@@ -41,6 +44,7 @@ function outcomeBadge(row) {
 }
 
 function categoryCell(row) {
+  if (outcomeOf(row) === 'learning') return '<span class="hint">no verdict</span>';
   const note = outcomeOf(row) === 'review' ? ' <span class="hint">unclassified</span>' : '';
   return `${categoryBadge(row.predicted_category)}${note}`;
 }
@@ -97,7 +101,8 @@ function renderDetail(item) {
   const ratio = Number.isFinite(error) && Number.isFinite(cutoff) && cutoff > 0 ? error / cutoff : null;
   const comparison = ratio === null ? 'not available'
     : `${ratio >= 100000 ? ratio.toExponential(1) : Number(ratio.toPrecision(3))}× the threshold · ${ratio > 1 ? 'above' : 'at or below'}`;
-  const reason = outcome !== 'normal' && ratio !== null && ratio <= 1 ? EARLIER_RULE_REASON : OUTCOME_REASONS[outcome];
+  const reason = !['normal', 'learning'].includes(outcome) && ratio !== null && ratio <= 1
+    ? EARLIER_RULE_REASON : OUTCOME_REASONS[outcome];
   const probabilities = Object.entries((item.detail && item.detail.class_probabilities) || {})
     .sort((left, right) => right[1] - left[1]);
   // Live batches can be judged against a limit learned from the network's own normal traffic.
@@ -291,7 +296,8 @@ function drawErrorChart() {
   chartRows = rows;
 
   const palette = chartPalette();
-  const outcomeColors = { normal: palette.normal, review: palette.threshold, attack: palette.anomaly };
+  const outcomeColors = { normal: palette.normal, review: palette.threshold, attack: palette.anomaly,
+                          learning: palette.fallback };
   const errors = rows.map((row) => Number(row.reconstruction_error));
   const cutoffs = rows.map((row) =>
     (row.threshold === null || row.threshold === undefined ? null : Number(row.threshold)));

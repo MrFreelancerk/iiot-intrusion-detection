@@ -11,13 +11,15 @@ charts of a stopped capture hold still instead of draining away to nothing.
 
 A "device" is the source address of a packet. Addresses inside the local
 network (private, loopback or link-local ranges) are marked `local`; public
-addresses are internet hosts the local devices talk to.
+addresses are internet hosts the local devices talk to. Broadcast and multicast
+addresses are never devices (`backend/detection/addresses.py`).
 """
 
-import ipaddress
 import threading
 import time
 from collections import defaultdict
+
+from backend.detection.addresses import is_device_address, peer_kind
 
 BUCKET_SECONDS = 2          # width of one point in the time series
 HISTORY_SECONDS = 300       # the charts show the last five minutes
@@ -27,25 +29,30 @@ TREND_DEVICES = 24          # device cards drawn at most; keeps the payload smal
 PROTOCOLS = ("TCP", "UDP", "ICMP", "ARP")   # everything else is counted as "Other"
 
 
-def is_local_address(address):
-    """True for addresses that can belong to a device on the monitored network."""
-    try:
-        parsed = ipaddress.ip_address(str(address))
-    except ValueError:
-        return False
-    if parsed.is_multicast or parsed.is_unspecified or str(parsed) == "255.255.255.255":
-        return False
-    return parsed.is_private or parsed.is_loopback or parsed.is_link_local
+def is_local_address(address, broadcasts=frozenset()):
+    """True for addresses that can belong to a device on the monitored network.
+
+    `broadcasts` are the directed broadcast addresses of the monitored networks
+    (192.168.1.255 on a /24, for example); they reach every device and are no device.
+    """
+    return is_device_address(address, broadcasts)
 
 
 class DeviceStats:
     def __init__(self, clock=time.time):
         self._clock = clock
         self._lock = threading.Lock()
+        self._broadcasts = frozenset()
         self.reset()
 
-    def reset(self):
+    def reset(self, broadcasts=None):
+        """Clear the counters for a new capture.
+
+        `broadcasts` are the directed broadcast addresses of the captured networks.
+        """
         with self._lock:
+            if broadcasts is not None:
+                self._broadcasts = frozenset(broadcasts)
             self._devices = {}
             self._device_buckets = defaultdict(lambda: defaultdict(int))
             self._protocol_buckets = defaultdict(lambda: defaultdict(int))
@@ -61,14 +68,19 @@ class DeviceStats:
             if self._ended_at is None:
                 self._ended_at = self._clock()
 
+    def empty_snapshot(self):
+        """A snapshot of no capture at all: what an account sees of another account's capture."""
+        return DeviceStats(clock=self._clock).snapshot()
+
     # ----------------------------------------------------------------- recording
     def _device(self, address, now):
         device = self._devices.get(address)
         if device is None:
             device = {
-                "address": address, "local": is_local_address(address),
+                "address": address, "local": is_local_address(address, self._broadcasts),
                 "first_seen": now, "last_seen": now, "packets": 0, "bytes": 0,
                 "batches": 0, "suspected_attacks": 0, "needs_review": 0, "targeted": 0,
+                "batches_while_learning": 0,
                 "attack_types": defaultdict(int), "last_result": None, "last_attack_type": None,
             }
             self._devices[address] = device
@@ -82,22 +94,37 @@ class DeviceStats:
         protocol = protocol if protocol in PROTOCOLS else "Other"
         bucket = int(now // BUCKET_SECONDS)
         with self._lock:
-            device = self._device(address, now)
-            device["packets"] += 1
-            device["bytes"] += int(record.get("length") or 0)
-            device["last_seen"] = now
-            self._device_buckets[bucket][address] += 1
+            # A packet from 0.0.0.0 (a DHCP request) has no sender yet: it counts for the
+            # protocol mix only. Group addresses never send.
+            if peer_kind(address, self._broadcasts) in ("local", "internet"):
+                device = self._device(address, now)
+                device["packets"] += 1
+                device["bytes"] += int(record.get("length") or 0)
+                device["last_seen"] = now
+                self._device_buckets[bucket][address] += 1
             self._protocol_buckets[bucket][protocol] += 1
             self._forget_old_buckets(bucket)
 
-    def record_result(self, source_ip, destination_ip, result):
-        """Count one checked batch (window) for the device it was attributed to."""
+    def record_result(self, source_ip, destination_ip, result, while_learning=False):
+        """Count one checked batch (window) for the device it was attributed to.
+
+        A batch judged while normal traffic is learned has no verdict yet: it was
+        compared with the model's strict default threshold, which flags most real
+        traffic. It is counted apart and never as an attack or a target.
+        """
         now = self._clock()
         category = result.get("predicted_category")
         flagged = result.get("traffic_status") == "ANOMALY"
         attack = flagged and category != "BENIGN"
         with self._lock:
+            # A DHCP request from 0.0.0.0 has no sending device to count it for.
+            if peer_kind(str(source_ip), self._broadcasts) not in ("local", "internet"):
+                return
             device = self._device(str(source_ip), now)
+            if while_learning:
+                device["batches_while_learning"] += 1
+                device["last_result"] = "learning"
+                return
             device["batches"] += 1
             if attack:
                 device["suspected_attacks"] += 1
@@ -106,7 +133,7 @@ class DeviceStats:
                 device["last_result"] = "attack"
                 # The address on the receiving end, when it is a known local device.
                 target = str(destination_ip)
-                if target != str(source_ip) and is_local_address(target):
+                if target != str(source_ip) and is_local_address(target, self._broadcasts):
                     self._device(target, now)["targeted"] += 1
             elif flagged:
                 device["needs_review"] += 1

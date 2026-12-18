@@ -4,10 +4,16 @@
 #
 #   ./run.sh                       # http://127.0.0.1:5001
 #   IIOT_HOST=0.0.0.0 ./run.sh     # reachable from other computers on the LAN
+#   IIOT_BUNDLE=~/ciciot2023_artifacts_final-03.zip ./run.sh
 #
 # Everything is overridable with the usual IIOT_* environment variables (see
-# docs/deployment.md); this script only fills in the capture and simulator
+# README.md); this script only fills in the capture and simulator
 # values when they are not already set.
+#
+# The trained model is delivered separately as a bundle named like
+# ciciot2023_artifacts_final-03.zip. Put it in this folder (or set IIOT_BUNDLE):
+# the newest one is installed before the server starts, unless exactly that model
+# is installed already, and the script stops with instructions when there is none.
 #
 # Live capture needs root or CAP_NET_RAW. Without it the app still starts, and
 # starting capture reports "PermissionError: [Errno 1] Operation not permitted".
@@ -24,6 +30,13 @@ if [ ! -x "$PYTHON" ]; then
     python3 -m venv "$VENV"
     "$VENV/bin/python" -m pip install --quiet --upgrade pip
     "$VENV/bin/python" -m pip install -r backend/requirements.txt
+fi
+
+# The trained model: install the bundle placed in this folder (or IIOT_BUNDLE) when it is new.
+if [ -n "${IIOT_BUNDLE:-}" ]; then
+    "$PYTHON" -m backend.artifacts --setup --folder "$PWD" --bundle "$IIOT_BUNDLE"
+else
+    "$PYTHON" -m backend.artifacts --setup --folder "$PWD"
 fi
 
 # Authorized capture and the loopback device simulator. Both are safe defaults
@@ -59,10 +72,12 @@ then
     exit 1
 fi
 
-if [ "$(id -u)" -ne 0 ]; then
-    if grep -qs '^CapEff:[[:space:]]*0*$' /proc/self/status; then
-        echo "Note: this shell has no CAP_NET_RAW, so live capture will fail until it is run as root."
-    fi
+# Live capture needs a raw socket. Ask the Python that will run the server, because it is
+# Python, not this shell, that may hold CAP_NET_RAW (root, or setcap on the interpreter).
+if [ "$(uname -s)" = "Linux" ] && ! "$PYTHON" -c \
+        'import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW).close()' 2>/dev/null; then
+    echo "Note: this user may not capture packets, so live capture will fail (CSV upload still works)."
+    echo "      Run as root, or allow it once: sudo setcap cap_net_raw,cap_net_admin=eip \"$(readlink -f "$PYTHON")\""
 fi
 
 exec "$PYTHON" -m backend.serve

@@ -18,7 +18,8 @@ const scope = { source: 'all', range: 'all' };
 const scopeControls = document.getElementById('scope-controls');
 const kpiGrid = document.getElementById('kpi-grid');
 const SOURCE_NAMES = { all: 'all sources', csv: 'CSV uploads', live: 'live capture', simulated: 'simulated devices (test)' };
-const RANGE_NAMES = { '1h': 'last hour', '24h': 'last 24 hours', all: 'all time' };
+const RANGE_NAMES = { '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days',
+                      '30d': 'last 30 days', all: 'all time' };
 let scopeVersion = 0;   // increases with every change of the selector
 let requestsInFlight = 0;
 const attackExplanations = {
@@ -31,7 +32,7 @@ const attackExplanations = {
   BRUTEFORCE: 'Traffic pattern matches repeated automated login or credential guesses.',
 };
 /* Label of one activity bucket width, used in the chart note. */
-const BUCKET_NAMES = { 300: '5 minutes', 3600: 'hour', 86400: 'day', 604800: 'week' };
+const BUCKET_NAMES = { 300: '5 minutes', 3600: 'hour', 21600: '6 hours', 86400: 'day', 604800: 'week' };
 
 function setText(id, text) {
   document.getElementById(id).textContent = text;
@@ -156,9 +157,13 @@ function renderKpis(summary, kpis, applied) {
   }
   const sourceGroup = scopeControls.querySelector('[data-scope="source"]')?.parentElement;
   if (typeof syncSegmented === 'function' && sourceGroup) syncSegmented(sourceGroup, true);
+  // Records judged while the live monitor learned normal traffic have no verdict and are
+  // left out of every figure; the scope line says how many, so the totals stay explainable.
+  const learning = summary.judged_while_learning || 0;
   setText('scope-summary', `Showing ${SOURCE_NAMES[applied.source]} · ${RANGE_NAMES[applied.range]}`
     + (applied.since ? ` (since ${formatTime(applied.since)})` : '')
-    + (applied.source === 'all' && bySource.simulated ? ' · includes simulated test traffic' : ''));
+    + (applied.source === 'all' && bySource.simulated ? ' · includes simulated test traffic' : '')
+    + (learning ? ` · ${formatNumber(learning)} ${learning === 1 ? 'record' : 'records'} checked while learning normal traffic not counted` : ''));
 }
 
 function handleKpiAction(action) {
@@ -1010,7 +1015,10 @@ function renderStatus(data) {
   }
 
   const monitorStatus = document.getElementById('monitor-status');
-  if (monitor.running) {
+  if (monitor.in_use_by_other) {
+    // The server runs one capture at a time; another account's is not this account's data.
+    monitorStatus.innerHTML = '<span class="badge muted" title="Another account is capturing on this server">In use by another account</span>';
+  } else if (monitor.running) {
     const simulated = monitor.origin === 'simulated' ? ' · simulated (test)' : '';
     monitorStatus.innerHTML = `<span class="badge ok"><span class="dot live"></span>Capturing on ${escapeHtml(monitor.interface || '')}${simulated}</span>`;
   } else if (monitor.last_error) {

@@ -8,8 +8,17 @@
   already set, creates the virtual environment on first run, then starts the
   Waitress server (`python -m backend.serve`).
 
-  Loopback capture on Windows needs Npcap installed (https://npcap.com). Run
-  PowerShell as Administrator if the adapter is not visible without it.
+  The trained model is delivered separately as a bundle named like
+  ciciot2023_artifacts_final-03.zip. Put it in this folder (or pass -Bundle):
+  the script installs the newest one before starting, unless exactly that
+  model is installed already, and stops with instructions when there is no
+  model at all.
+
+  Live capture on Windows needs the Npcap driver (https://npcap.com), installed
+  with "Support loopback traffic" for the test environment. Administrator rights
+  are needed only when Npcap was installed with "Restrict Npcap driver's access
+  to Administrators only". The script checks all three and prints a note only
+  when something stands in the way of capture.
 
 .EXAMPLE
   .\run.ps1
@@ -19,6 +28,9 @@
 
 .EXAMPLE
   .\run.ps1 -InterfaceName "\Device\NPF_Loopback"
+
+.EXAMPLE
+  .\run.ps1 -Bundle "$HOME\Downloads\ciciot2023_artifacts_final-03.zip"
 
   "powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1"
 #>
@@ -32,7 +44,9 @@ param(
     [int]$PortNumber = 0,
     # Optional capture interface. Empty lets the monitoring page choose the
     # loopback adapter for you.
-    [string]$InterfaceName = ""
+    [string]$InterfaceName = "",
+    # Model bundle (.zip) to install. Empty looks for ciciot*.zip in this folder.
+    [string]$Bundle = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -57,6 +71,12 @@ if (-not (Test-Path -LiteralPath $pythonPath)) {
     if ($LASTEXITCODE -ne 0) { throw "Installing backend\requirements.txt failed." }
 }
 
+# The trained model: install the bundle placed in this folder (or -Bundle) when it is new.
+$setupArguments = @("-m", "backend.artifacts", "--setup", "--folder", $PSScriptRoot)
+if ($Bundle) { $setupArguments += @("--bundle", $Bundle) }
+& $pythonPath @setupArguments
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 if (-not $BindAddress) {
     $BindAddress = if ($env:IIOT_HOST) { $env:IIOT_HOST } else { "127.0.0.1" }
 }
@@ -80,11 +100,29 @@ if ($BindAddress -ne "127.0.0.1" -and $BindAddress -ne "localhost") {
     Write-Host "Note: the app is reachable from the network. Use a test network only."
 }
 
-$principal = [Security.Principal.WindowsPrincipal]::new(
-    [Security.Principal.WindowsIdentity]::GetCurrent())
-$isAdministrator = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdministrator) {
-    Write-Host "Note: not running as Administrator. Loopback capture needs Npcap installed."
+# Live capture: what Npcap allows on this computer. Silent when capture will work.
+$npcapService = Get-Service -Name npcap -ErrorAction SilentlyContinue
+if (-not $npcapService) {
+    Write-Host "Note: Npcap is not installed, so live capture is unavailable (CSV upload still works)."
+    Write-Host "      Install it from https://npcap.com with 'Support loopback traffic' ticked."
+}
+else {
+    if ($npcapService.Status -ne "Running") {
+        Write-Host "Note: the Npcap driver is installed but not running, so live capture will fail."
+        Write-Host "      Restart the computer or run 'sc.exe start npcap' as Administrator."
+    }
+    $npcapSettings = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\npcap\Parameters" `
+        -ErrorAction SilentlyContinue
+    $principal = [Security.Principal.WindowsPrincipal]::new(
+        [Security.Principal.WindowsIdentity]::GetCurrent())
+    $isAdministrator = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if ($npcapSettings -and $npcapSettings.AdminOnly -eq 1 -and -not $isAdministrator) {
+        Write-Host "Note: Npcap allows capture by administrators only. Run PowerShell as Administrator to capture."
+    }
+    if ($npcapSettings -and $npcapSettings.LoopbackSupport -eq 0) {
+        Write-Host "Note: Npcap was installed without loopback support, so the test environment cannot capture"
+        Write-Host "      its simulated devices. Reinstall Npcap with 'Support loopback traffic' ticked."
+    }
 }
 
 & $pythonPath -m backend.serve

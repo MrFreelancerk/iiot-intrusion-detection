@@ -9,6 +9,12 @@ refuses development runs unless explicitly allowed, and never copies the audit
 database cache that makes an exported zip large.
 
     python -m backend.artifacts --bundle ~/Downloads/ciciot2023_artifacts_final-01.zip
+
+The start scripts use `--setup`: it installs the newest `ciciot*.zip` placed in the
+application folder unless exactly that model is already installed, so a client receives
+the application and the trained model separately and only has to drop the zip in:
+
+    python -m backend.artifacts --setup
 """
 
 import argparse
@@ -25,6 +31,10 @@ from backend.detection.predictor import ARTIFACT_FILES, verify_bundle
 MANIFEST = "manifest.json"
 BUNDLE_FILES = (*ARTIFACT_FILES, MANIFEST)
 RESULT_FOLDERS = ("metrics", "graphs", "dataset", "predictions", "training_history")
+# What the application itself reads (the Model Evaluation page). The predictions of the test
+# split are several hundred megabytes and only serve the report, so --setup leaves them out.
+APP_RESULT_FOLDERS = ("metrics", "graphs", "dataset")
+BUNDLE_PATTERN = "ciciot*.zip"
 
 
 def _manifest_under(root, depth=3):
@@ -55,7 +65,7 @@ def _from_directory(source):
     return candidates[0]
 
 
-def _from_archive(source, directory):
+def _from_archive(source, directory, result_folders=RESULT_FOLDERS):
     """Extract only the model bundle and that run's results, never the audit cache."""
     with zipfile.ZipFile(source) as archive:
         manifests = [name for name in archive.namelist() if name.endswith(MANIFEST)]
@@ -66,7 +76,7 @@ def _from_archive(source, directory):
         prefix = member[: -len(MANIFEST)]
         wanted = [name for name in archive.namelist()
                   if name.startswith(prefix) or f"/models/{run_id}/" in f"/{name}"
-                  or f"/results/{run_id}/" in f"/{name}"]
+                  or any(f"/results/{run_id}/{folder}/" in f"/{name}" for folder in result_folders)]
         for name in wanted:
             archive.extract(name, directory)
     return _from_directory(directory)
@@ -92,8 +102,12 @@ def _copy(source, target):
 
 
 def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=RESULTS_DIR,
-                   allow_development=False):
-    """Install one exported run and return a summary of what was written."""
+                   allow_development=False, result_folders=RESULT_FOLDERS, replace_results=False):
+    """Install one exported run and return a summary of what was written.
+
+    `result_folders` limits which result folders are installed. With `replace_results`
+    each of them is emptied first, so graphs of an earlier run never mix with this one.
+    """
     source = Path(source).expanduser()
     if not source.exists():
         raise FileNotFoundError(f"Nothing to install at {source}")
@@ -101,7 +115,7 @@ def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=
         if source.is_dir():
             bundle_directory = _from_directory(source)
         elif source.suffix.lower() == ".zip":
-            bundle_directory = _from_archive(source, Path(directory))
+            bundle_directory = _from_archive(source, Path(directory), result_folders)
         else:
             raise ValueError("Pass the exported .zip or the folder that contains models/<run-id>.")
 
@@ -121,10 +135,12 @@ def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=
         copied = {}
         if run_root is not None:
             run_id = manifest["run_id"]
-            for folder in RESULT_FOLDERS:
+            for folder in result_folders:
                 origin = run_root / "results" / run_id / folder
                 if not origin.is_dir():
                     continue
+                if replace_results and (results_directory / folder).is_dir():
+                    shutil.rmtree(results_directory / folder)
                 for path in sorted(item for item in origin.rglob("*") if item.is_file()):
                     _copy(path, results_directory / folder / path.relative_to(origin))
                     copied[folder] = copied.get(folder, 0) + 1
@@ -137,15 +153,92 @@ def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=
                 "result_files": copied, "results_found": bool(copied)}
 
 
+def bundle_manifest(source):
+    """The manifest inside a bundle .zip, read without extracting anything else."""
+    with zipfile.ZipFile(source) as archive:
+        manifests = [name for name in archive.namelist() if name.endswith(MANIFEST)]
+        if len(manifests) != 1:
+            raise ValueError(f"it holds {len(manifests)} {MANIFEST} files instead of one, "
+                             "so it is not a model bundle exported by the training notebook")
+        manifest = json.loads(archive.read(manifests[0]))
+    if not isinstance(manifest.get("sha256"), dict) or "run_id" not in manifest:
+        raise ValueError("its manifest is incomplete")
+    return manifest
+
+
+def installed_manifest(model_directory=DEFAULT_MODEL_DIR):
+    """The manifest of the installed model when every file matches it; otherwise None."""
+    try:
+        return verify_bundle(Path(model_directory))
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def setup(folder, bundle=None, model_directory=DEFAULT_MODEL_DIR, results_directory=RESULTS_DIR):
+    """Install the model bundle the client placed in `folder`; return a process exit code.
+
+    The newest `ciciot*.zip` in `folder` (or `bundle`) is installed unless exactly that
+    model is installed already. 0: a verified model is installed. 1: the bundle could not
+    be installed and no usable model is installed. 3: there is no model and no bundle.
+    """
+    folder = Path(folder)
+    current = installed_manifest(model_directory)
+    if bundle:
+        candidates = [Path(bundle).expanduser()]
+    else:
+        candidates = sorted(folder.glob(BUNDLE_PATTERN), key=lambda path: path.stat().st_mtime, reverse=True)
+    if not candidates:
+        if current:
+            print(f"Model {current['run_id']} is installed.")
+            return 0
+        print("No trained model is installed yet.")
+        print(f"Put the model bundle you received (a file named like ciciot2023_artifacts_final-03.zip)")
+        print(f"into {folder.resolve()} and start again. It is installed automatically.")
+        return 3
+    chosen = candidates[0]
+    if len(candidates) > 1:
+        print(f"Found {len(candidates)} model bundles; using the newest, {chosen.name}.")
+    try:
+        manifest = bundle_manifest(chosen)
+        if current and current["sha256"] == manifest["sha256"]:
+            print(f"Model {current['run_id']} is installed ({chosen.name}).")
+            return 0
+        print(f"Installing model {manifest['run_id']} from {chosen.name} ...")
+        report = install_bundle(chosen, model_directory, results_directory,
+                                result_folders=APP_RESULT_FOLDERS, replace_results=True)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+        print(f"Could not install the model from {chosen.name}: {error}")
+        if current:
+            print(f"The installed model {current['run_id']} stays in use.")
+            return 0
+        print("Ask for a new copy of the model bundle and start again.")
+        return 1
+    print(f"Installed model {report['run_id']}: {report['model_files']} model files"
+          + (f" and {sum(report['result_files'].values())} result files." if report["results_found"]
+             else "; the bundle has no evaluation results, so Model Evaluation stays empty."))
+    if report["reportable"] is False:
+        print(f"Note: model {report['run_id']} was evaluated on a {report['split_policy']!r} split "
+              "without capture-session isolation; its accuracy figures are development figures.")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Install an exported bundle for the web application.")
-    parser.add_argument("--bundle", type=Path, required=True,
+    parser.add_argument("--bundle", type=Path,
                         help="exported .zip, the run folder, or the models/<run-id> folder")
+    parser.add_argument("--setup", action="store_true",
+                        help="install the newest ciciot*.zip in --folder unless it is installed already")
+    parser.add_argument("--folder", type=Path, default=Path("."),
+                        help="where --setup looks for the bundle (default: the current folder)")
     parser.add_argument("--models", type=Path, default=DEFAULT_MODEL_DIR)
     parser.add_argument("--results", type=Path, default=RESULTS_DIR)
     parser.add_argument("--allow-development", action="store_true",
                         help="accept a development run for a workflow check only")
     arguments = parser.parse_args(argv)
+    if arguments.setup:
+        return setup(arguments.folder, arguments.bundle, arguments.models, arguments.results)
+    if arguments.bundle is None:
+        parser.error("--bundle is required (or use --setup)")
     report = install_bundle(arguments.bundle, arguments.models, arguments.results,
                             arguments.allow_development)
     print(f"Installed run {report['run_id']} (development: {report['development']})")

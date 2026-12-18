@@ -446,6 +446,7 @@ function mountShell() {
       if (usernameEl) usernameEl.textContent = name;
       if (avatarEl) avatarEl.textContent = name.charAt(0).toUpperCase();
       if (chipEl) chipEl.title = `Signed in as ${name}`;
+      useAlertAccount(session?.username ? name : null);
     }).catch(() => {});
     wireSidebarToggle();
     initSegmentedControls();
@@ -536,16 +537,37 @@ function destroyChart(chart) {
    that are newer than anything seen before. The first poll on a page only
    sets the baseline, so opening the dashboard never raises a stale alert.
    Each alert also enters the notification store behind the topbar bell. */
-const ALERTS_KEY = 'iiot-alerts';
-const ALERTS_UNREAD_KEY = 'iiot-alerts-unread';
+/* Alerts belong to the signed-in account: each account has its own store in this
+   browser, so signing in as a new account starts with an empty bell. The account is
+   known once /api/auth/session has answered (useAlertAccount). */
+let alertAccount = null;
 let anomalySeenId = null;
+// The store of the time before alerts were kept per account; it belonged to nobody in particular.
+localStorage.removeItem('iiot-alerts');
+localStorage.removeItem('iiot-alerts-unread');
+
+function alertsKey() {
+  return `iiot-alerts:${alertAccount}`;
+}
+
+function unreadKey() {
+  return `iiot-alerts-unread:${alertAccount}`;
+}
+
+function useAlertAccount(account) {
+  alertAccount = account || null;
+  updateBell();
+  renderBellPanel();
+}
 
 function storedAlerts() {
-  try { return JSON.parse(localStorage.getItem(ALERTS_KEY)) || []; } catch { return []; }
+  if (!alertAccount) return [];
+  try { return JSON.parse(localStorage.getItem(alertsKey())) || []; } catch { return []; }
 }
 
 function unreadAlertCount() {
-  return Math.max(0, Number(localStorage.getItem(ALERTS_UNREAD_KEY)) || 0);
+  if (!alertAccount) return 0;
+  return Math.max(0, Number(localStorage.getItem(unreadKey())) || 0);
 }
 
 function updateBell() {
@@ -593,7 +615,7 @@ function wireBell() {
     setOpen(!isOpen());
   });
   document.getElementById('bell-clear').addEventListener('click', () => {
-    localStorage.setItem(ALERTS_UNREAD_KEY, '0');
+    if (alertAccount) localStorage.setItem(unreadKey(), '0');
     updateBell();
   });
   document.addEventListener('click', (event) => {
@@ -610,17 +632,21 @@ function wireBell() {
   }, true);
 }
 
-function raiseAnomalyAlerts(rows) {
+/* `quiet` marks the rows as seen without alerting, for example while the monitoring page
+   learns normal traffic and every batch is judged by the strict default threshold. */
+function raiseAnomalyAlerts(rows, { quiet = false } = {}) {
   if (!Array.isArray(rows) || !rows.length) return;
   const first = anomalySeenId === null;
   const anomalies = rows.filter((row) => row.id > (anomalySeenId ?? -Infinity)
                                       && row.traffic_status === 'ANOMALY');
   anomalySeenId = Math.max(anomalySeenId ?? 0, ...rows.map((row) => row.id));
-  if (first || !anomalies.length) return;
+  if (first || quiet || !anomalies.length) return;
 
   const attacks = anomalies.filter((row) => row.predicted_category
                                         && row.predicted_category !== 'BENIGN');
-  const categories = [...new Set(anomalies.map((row) => row.predicted_category || 'unclassified'))];
+  // An anomaly the classifier called BENIGN is unclassified: it is not benign traffic.
+  const categories = [...new Set(anomalies.map((row) =>
+    row.predicted_category && row.predicted_category !== 'BENIGN' ? row.predicted_category : 'unclassified'))];
   const latest = anomalies[0];
   const summary = `${anomalies.length} anomal${anomalies.length === 1 ? 'y' : 'ies'} · `
     + `${categories.join(', ')}`
@@ -639,10 +665,12 @@ function raiseAnomalyAlerts(rows) {
       box.className = 'alert alarm hidden';
     });
   }
-  const alerts = storedAlerts();
-  alerts.unshift({ at: new Date().toISOString(), summary });
-  localStorage.setItem(ALERTS_KEY, JSON.stringify(alerts.slice(0, 20)));
-  localStorage.setItem(ALERTS_UNREAD_KEY, String(unreadAlertCount() + 1));
+  if (alertAccount) {
+    const alerts = storedAlerts();
+    alerts.unshift({ at: new Date().toISOString(), summary });
+    localStorage.setItem(alertsKey(), JSON.stringify(alerts.slice(0, 20)));
+    localStorage.setItem(unreadKey(), String(unreadAlertCount() + 1));
+  }
   updateBell();
   toast(`New anomalies detected: ${anomalies.length}`, 'error');
 }

@@ -130,7 +130,7 @@ class DetectionService:
 
     # -------------------------------------------------------------- prediction
     def predict_frame(self, frame, user_id, mode, filename=None, keep_detections=None, origin=None,
-                      thresholds=None, annotations=None):
+                      thresholds=None, annotations=None, learning=False):
         """Predict every row, persist the batch and return a summary.
 
         Large uploads are pushed through the predictor in chunks so memory use
@@ -140,14 +140,18 @@ class DetectionService:
 
         `thresholds` gives one stage-1 threshold per row in place of the bundle's
         (live monitoring: limits learned from local normal traffic), and
-        `annotations` is stored with every result, for example where its
-        threshold came from. Uploads pass neither.
+        `annotations` is stored with the results, for example where a threshold
+        came from: one dict for every row, or a list with one dict (or None) per
+        row. Uploads pass neither. `learning` marks the batch as judged while normal
+        traffic was being learned (no verdict; the dashboard leaves it out).
         """
         predictor = self.load()
         if not isinstance(frame, pd.DataFrame) or frame.empty:
             raise ValueError("The uploaded data contains no rows.")
         if thresholds is not None and len(thresholds) != len(frame):
             raise ValueError("Provide one threshold per row.")
+        if isinstance(annotations, (list, tuple)) and len(annotations) != len(frame):
+            raise ValueError("Provide one annotation per row.")
         # Validate the whole file before anything is stored, so a bad value in a
         # late row cannot leave a half-written batch behind, and the reported row
         # position refers to the file rather than to one chunk.
@@ -155,7 +159,7 @@ class DetectionService:
 
         started = perf_counter()
         batch_id = db.create_batch(self.settings.database_path, user_id, mode, filename,
-                                   origin=origin)
+                                   origin=origin, learning=learning)
         kept, totals = [], Summary()
         chunk_size = predictor.batch_size
         try:
@@ -170,7 +174,11 @@ class DetectionService:
                 else:
                     predicted = predictor.predict_batch(
                         chunk, thresholds=list(thresholds[start:start + chunk_size]))
-                if annotations:
+                if isinstance(annotations, (list, tuple)):
+                    for result, note in zip(predicted, annotations[start:start + chunk_size]):
+                        if note:
+                            result.update(note)
+                elif annotations:
                     for result in predicted:
                         result.update(annotations)
                 if mode == "live":
@@ -204,10 +212,10 @@ class DetectionService:
                     result[column] = row[column]
 
     def predict_records(self, records, user_id, mode="live", filename=None, origin=None,
-                        thresholds=None, annotations=None):
+                        thresholds=None, annotations=None, learning=False):
         """Predict captured windows. `origin` records where a live batch came from."""
         return self.predict_frame(pd.DataFrame(records), user_id, mode, filename, origin=origin,
-                                  thresholds=thresholds, annotations=annotations)
+                                  thresholds=thresholds, annotations=annotations, learning=learning)
 
     # -------------------------------------------------------------- evaluation
     def evaluation(self):
