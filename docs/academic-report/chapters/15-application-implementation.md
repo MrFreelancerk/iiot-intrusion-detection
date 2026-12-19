@@ -115,7 +115,7 @@ The capture thread stores one detection for every window, independently of any p
 
 ## 15.9 Interface between pages and server
 
-All data are exchanged as JSON over HTTP on the same origin. Table 15.3 gives an overview of the 26 endpoints; Appendix B documents the parameters and responses of each.
+All data are exchanged as JSON over HTTP on the same origin. Table 15.3 gives an overview of the 26 endpoints; the API reference (`docs/api-reference.md`) documents the parameters and responses of each.
 
 **Table 15.3** Overview of the JSON interface
 

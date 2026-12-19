@@ -15,26 +15,34 @@ the viva examination. Nothing in this folder is read by the application.
 | `Academic-Project-Reference.pdf` | The same document, exported from Word |
 | `Academic-Project-Reference.md` | The same content as one Markdown file |
 
+## The viva guide
+
+| File | Content |
+|---|---|
+| `Viva-Guide.pdf` | Everything for the evaluation: Part A the demonstration sequence, Part B 91 questions with answers, Part C what to settle before the submission and the viva, including the statements that must not be made |
+| `Viva-Guide.docx` | The same guide for Microsoft Word |
+| `viva/` | Its Markdown sources |
+
 ## Deliverables and where they are
 
 | No. | Deliverable | Location |
 |---|---|---|
 | 1 | Comprehensive academic project reference document | `Academic-Project-Reference.docx`, `.pdf`, `.md` |
-| 2 | Individual chapter source documents | `chapters/` (27 chapters and the front matter), `appendices/` |
+| 2 | Individual chapter source documents | `chapters/` (25 chapters and the front matter) |
 | 3 | System and model workflow diagrams | `diagrams/png`, `diagrams/svg`, sources in `diagrams/src` (01 to 11, 20 to 22) |
 | 4 | UML and database diagrams | `diagrams/` (12 to 19) |
 | 5 | Verified experimental graphs | `figures/graphs/`; described in `chapters/20-required-graphs-and-experimental-visualizations.md` |
 | 6 | Application screenshots with captions | `figures/screenshots/`; captions in chapters 13, 14, 16, 17 and 18 |
 | 7 | Model architecture diagrams | `diagrams/png/09-autoencoder-architecture.png`, `diagrams/png/10-ann-architecture.png` |
-| 8 | Dataset feature dictionary | `appendices/A-dataset-feature-dictionary.md` |
-| 9 | API reference | `appendices/B-api-reference.md` |
+| 8 | Dataset feature dictionary | `docs/feature-dictionary.md` |
+| 9 | API reference | `docs/api-reference.md` |
 | 10 | Software testing report | `chapters/21-software-testing.md` |
-| 11 | Client requirement traceability matrix | `appendices/C-client-requirement-traceability-matrix.md` |
+| 11 | Client requirement traceability matrix | `docs/requirements-traceability.md` |
 | 12 | Installation and execution guide | `chapters/22-installation-and-execution-guide.md` |
-| 13 | Project demonstration guide | `chapters/23-project-demonstration-guide.md` |
-| 14 | Viva preparation guide | `chapters/27-viva-preparation.md` |
-| 15 | Verified bibliography | `chapters/26-references-and-bibliography.md` |
-| 16 | Information required before final submission | `appendices/D-information-required-before-final-submission.md` |
+| 13 | Project demonstration guide | `Viva-Guide.pdf`, Part A (`viva/A-demonstration-guide.md`) |
+| 14 | Viva questions and answers | `Viva-Guide.pdf`, Part B (`viva/B-questions-and-answers.md`) |
+| 15 | Verified bibliography | `chapters/25-references-and-bibliography.md` |
+| 16 | Information required before final submission | `Viva-Guide.pdf`, Part C (`viva/C-before-the-submission-and-the-viva.md`) |
 
 ## Evidence
 
@@ -55,17 +63,18 @@ The folder `evidence/` holds the records behind the numbers of the document.
 
 ## Changing and rebuilding the document
 
-1. Edit the Markdown files in `chapters/` and `appendices/`. They use a small subset of
+1. Edit the Markdown files in `chapters/` (report) or `viva/` (viva guide). They use a small subset of
    Markdown, described at the top of `tools/build_report.py`.
 2. Diagrams: edit the Mermaid file in `diagrams/src` and render it with
    `python tools/render_diagrams.py <path to mermaid.min.js> <diagram name>`
    (needs Microsoft Edge and the Python package `websocket-client`), or paste the source into
    https://mermaid.live and export the picture.
-3. Build the combined Markdown and Word files: `python tools/build_report.py`
-   (standard library only).
+3. Build the Word file: `python tools/build_report.py` for the report (it also writes the combined
+   Markdown file) or `python tools/build_report.py viva` for the viva guide (standard library only).
 4. Fill the table of contents and export the PDF:
    `powershell -ExecutionPolicy Bypass -File tools\finish_in_word.ps1 -DocxPath Academic-Project-Reference.docx -PdfPath Academic-Project-Reference.pdf`
-   (needs Microsoft Word; on a slow computer this step takes several minutes).
+   (needs Microsoft Word; on a slow computer this step takes several minutes). For the viva guide use
+   `-DocxPath Viva-Guide.docx -PdfPath Viva-Guide.pdf`.
    Without the script, open the Word file, press Ctrl+A and F9, and save as PDF.
    Do not end the Word process while the step runs. Word would then report at the next
    opening that the file caused a serious error, and the script fails with "Command failed"
@@ -78,7 +87,7 @@ being edited by hand.
 
 ## Before the report is submitted
 
-Read `appendices/D-information-required-before-final-submission.md`. It lists the missing
+Read Part C of `Viva-Guide.pdf`. It lists the missing
 information (college format, names, the client's original document, evidence of the training
 platform), the open work (reading the cited papers, the validation on IIoT devices) and the
 statements that must not be made without further evidence.

@@ -1,12 +1,15 @@
-"""Build the combined reference document from the chapter sources.
+"""Build the project report or the viva guide from their Markdown sources.
 
-    python build_report.py
+    python build_report.py          the report: ../chapters/*.md
+    python build_report.py viva     the viva guide: ../viva/*.md
 
-Reads ../chapters/*.md and ../appendices/*.md in file-name order and writes, next to
-this folder's parent:
+Reads the sources in file-name order and writes, next to this folder's parent:
 
-    Academic-Project-Reference.md      every chapter in one Markdown file
-    Academic-Project-Reference.docx    the same content as an editable Word document
+    Academic-Project-Reference.md      the report in one Markdown file
+    Academic-Project-Reference.docx    the report as an editable Word document
+    Viva-Guide.docx                    the viva guide as an editable Word document
+
+The viva guide has no combined Markdown file: its sources in ../viva are already Markdown.
 
 Only the Python standard library is used. The Word file holds real headings, tables,
 pictures, native Word equations and three fields (contents, figures, tables) that Word
@@ -29,8 +32,14 @@ from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
-OUTPUT_NAME = "Academic-Project-Reference"
 TITLE = "Deep Learning Based Anomaly Detection and Intrusion Identification in IIoT Networks"
+# Each document: source folders, output name, the title heading of its front matter, and
+# whether a combined Markdown file is written beside the Word file.
+DOCUMENTS = {
+    "report": {"folders": ("chapters",), "output": "Academic-Project-Reference", "title": TITLE,
+               "markdown": True},
+    "viva": {"folders": ("viva",), "output": "Viva-Guide", "title": "Viva Guide", "markdown": False},
+}
 
 PAGE_WIDTH, PAGE_HEIGHT = 11906, 16838                 # A4 in twentieths of a point
 MARGIN_LEFT, MARGIN_RIGHT, MARGIN_TOP, MARGIN_BOTTOM = 1701, 1418, 1418, 1418
@@ -865,17 +874,19 @@ def numbering_xml(count):
 
 
 # ------------------------------------------------------------------ assembling
-def sources():
-    files = sorted((BASE / "chapters").glob("*.md")) + sorted((BASE / "appendices").glob("*.md"))
+def sources(folders):
+    files = [path for folder in folders for path in sorted((BASE / folder).glob("*.md"))]
     return [path for path in files if not path.name.startswith("_")]
 
 
-def build():
+def build(name="report"):
+    settings = DOCUMENTS[name]
+    title, output_name = settings["title"], settings["output"]
     document = WordDocument()
     combined = []
     figures, tables, headings = [], [], []
     list_count = 0
-    files = sources()
+    files = sources(settings["folders"])
     front = [path for path in files if path.name.startswith("00")]
     rest = [path for path in files if not path.name.startswith("00")]
 
@@ -887,7 +898,7 @@ def build():
             kind = block[0]
             if kind == "heading":
                 level, text = block[1], block[2]
-                if path.name.startswith("00") and level == 1 and text == TITLE:
+                if path.name.startswith("00") and level == 1 and text == title:
                     document.body.append(f'<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{document.inline(text)}</w:p>')
                 elif path.name.startswith("00"):
                     document.body.append(f'<w:p><w:pPr><w:pStyle w:val="TOCHeading"/><w:pageBreakBefore/></w:pPr>'
@@ -961,11 +972,15 @@ def build():
         combined.append(text.strip() + "\n")
     for path in rest:
         combined.append(relocated(path).strip() + "\n")
-    (BASE / f"{OUTPUT_NAME}.md").write_text("\n\n".join(combined), encoding="utf-8", newline="\n")
-    document.save(BASE / f"{OUTPUT_NAME}.docx", list_count)
+    if settings["markdown"]:
+        (BASE / f"{output_name}.md").write_text("\n\n".join(combined), encoding="utf-8", newline="\n")
+    document.save(BASE / f"{output_name}.docx", list_count)
     print(f"{len(files)} source files, {len(headings)} headings, {len(figures)} figures, {len(tables)} tables, {list_count} lists")
     return {"files": len(files), "headings": len(headings), "figures": figures, "tables": tables}
 
 
 if __name__ == "__main__":
-    build()
+    requested = sys.argv[1] if len(sys.argv) > 1 else "report"
+    if requested not in DOCUMENTS:
+        sys.exit(f"Unknown document {requested!r}; choose one of {', '.join(DOCUMENTS)}.")
+    build(requested)

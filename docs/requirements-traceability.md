@@ -1,14 +1,16 @@
-# Appendix C. Client Requirement Traceability Matrix
+# Client Requirement Traceability Matrix
 
-## C.1 Basis of the matrix
+Every requirement of the client's document with its implementation, evidence and status, as established for the project report on 13 December 2026. Chapter, section, table and figure numbers such as Section 8.6 refer to the project report, `docs/academic-report/Academic-Project-Reference.pdf`.
+
+## 1. Basis of the matrix
 
 The requirement document of the client is not stored in the repository. The matrix is therefore based on the review in which the project team recorded the twelve sections of that document on 11 December 2026, and its numbering follows the sections of the client document as that review gives them. The status of each requirement was established anew for this document from the source code, the installed bundle `final-03`, the automated tests and the documented run; it replaces the statuses of the earlier review.
 
 The status words are: **Met**, the requirement is implemented and evidence of its working exists; **Partly**, it works with the stated gap; **Deviation**, the implementation differs from the wording of the requirement; **Corrected**, the requirement was changed in agreement with the client; **Not met**, the requirement is open.
 
-## C.2 Matrix
+## 2. Matrix
 
-**Table C.1** Traceability of the client requirements
+**Table 1** Traceability of the client requirements
 
 | Section | Client requirement | Implementation | Verification evidence | Status |
 |---|---|---|---|---|
@@ -52,15 +54,15 @@ The status words are: **Met**, the requirement is implemented and evidence of it
 | 9.6 | Secure login | `auth.py`, `security.py` | Tests of Table 21.3, TC-01 to TC-05 and TC-36 | Met |
 | 9.7 | Folder structure and requirements file with installation instructions | `backend/requirements.txt`; `README.md`; start scripts | Chapter 22 | Met |
 | 9.8 | Trained model files and backup of the final run | `backend/models` on the project computer | The three binary files are excluded from version control; the archive of `final-03` is not in the project folder | Partly: keep the archive with the project |
-| 10 | Demonstration sequence of the client document | Chapter 23 | Documented run | Met in the test environment; the original step list was not available |
+| 10 | Demonstration sequence of the client document | Part A of the viva guide (`docs/academic-report/Viva-Guide.pdf`) | Documented run | Met in the test environment; the original step list was not available |
 | 11.1 | Title unchanged; autoencoder and ANN; CICIoT2023; no graph network | Whole project | Source code | Met |
 | 11.2 | No sample values shown as detection results | Pages and `DetectionService.evaluation` | `test_evaluation_reports_missing_outputs_without_inventing_metrics` | Met; old test detections should be cleared before a demonstration |
 | 11.3 | No claim of real-time detection unless every part works | Page label "experimental live predictions" | Section 13.9 | Respected |
 | 11.4 | Validation in an authorised IIoT test environment | None | None | Not met |
 
-## C.3 Summary
+## 3. Summary
 
-Of the 45 requirements of Table C.1, 37 are met, some of them with a stated qualification, 4 are met partly, 2 are implemented with a deviation, 1 was corrected in agreement with the client, and 1 is not met.
+Of the 45 requirements of Table 1, 37 are met, some of them with a stated qualification, 4 are met partly, 2 are implemented with a deviation, 1 was corrected in agreement with the client, and 1 is not met.
 
 The open and qualified points are the following.
 
@@ -69,6 +71,6 @@ The open and qualified points are the following.
 3. **Two deviations in the pages (5.3 and 5.6)** should be confirmed by the client: detection and history are one page, and the model performance is shown on the evaluation page instead of the dashboard.
 4. **Backup of the trained model (9.8).** The model files exist on the project computer. The archive of the run should be stored with the project, because version control does not contain the binary files.
 
-## C.4 Functions added beyond the client document
+## 4. Functions added beyond the client document
 
 The following functions are implemented although the recorded client requirements do not ask for them: limits learned from the monitored network, the test environment with simulated devices and attacks, the third outcome "unclassified anomaly", the unknown-attack test of the notebook, verification of the bundle by checksums, the restriction of the dashboard by source and period, counters and cards per device, and the dark theme.

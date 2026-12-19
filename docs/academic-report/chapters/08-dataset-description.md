@@ -6,11 +6,11 @@ CICIoT2023 is a public dataset of network traffic that was recorded by the Canad
 
 The dataset is published in two forms: the captured packets, and CSV files in which every row describes a group of consecutive packets by numerical features. This project uses the CSV form. The rows do not contain addresses, port numbers or packet contents, only statistics and indicators.
 
-The client specified this dataset for the project. It was recorded in an IoT laboratory and not in an industrial plant, and the project uses it as its source of traffic for the IIoT detection task. This substitution is a limitation and is stated again in Chapter 24.
+The client specified this dataset for the project. It was recorded in an IoT laboratory and not in an industrial plant, and the project uses it as its source of traffic for the IIoT detection task. This substitution is a limitation and is stated again in Chapter 23.
 
 ## 8.2 The subset used in this project
 
-The project did not download the complete release. The training notebook obtains a copy that a third party published on the Kaggle platform under the name `himadri07/ciciot2023`, and the audit of the notebook recorded the files it found. Table 8.1 lists them. The copy is a sample of the complete release; how its publisher selected the rows is not documented in the project, and the address and licence of the copy could not be verified for this document (Appendix D).
+The project did not download the complete release. The training notebook obtains a copy that a third party published on the Kaggle platform under the name `himadri07/ciciot2023`, and the audit of the notebook recorded the files it found. Table 8.1 lists them. The copy is a sample of the complete release; how its publisher selected the rows is not documented in the project, and the address and licence of the copy could not be verified for this document (Part C of the viva guide, `Viva-Guide.pdf`).
 
 **Table 8.1** Files of the dataset copy used for training
 
@@ -23,7 +23,7 @@ The project did not download the complete release. The training notebook obtains
 
 The division into three files by the publisher of the copy was not used. The notebook reads all three files, removes duplicates across them and creates its own division (Chapter 9). Every file was fingerprinted with a SHA-256 checksum, which is stored in the metadata of the model bundle, so that the exact input of the training run can be identified later.
 
-Each record has 46 numerical columns and one text column named `label`, which is the target variable. Appendix A lists all 46 columns. The installed models read 25 of them (Section 9.5).
+Each record has 46 numerical columns and one text column named `label`, which is the target variable. The feature dictionary (`docs/feature-dictionary.md`) lists all 46 columns. The installed models read 25 of them (Section 9.5).
 
 ## 8.3 Classes: original labels and grouped categories
 
@@ -132,7 +132,7 @@ Three properties of these values matter for the models. Several features have ve
 
 ## 8.6 Verified and assumed feature definitions
 
-The short descriptions of the columns in Appendix A are those published by the authors of the dataset [1]. The project examined the actual values and found that some columns behave differently from what their names suggest. The findings were established on the records of the dataset copy, on the statistics of the training scaler and, for one capture file, by running the published packet files through the extractor of the project and comparing the result with the published CSV (Section 13.9).
+The short descriptions of the columns in the feature dictionary (`docs/feature-dictionary.md`) are those published by the authors of the dataset [1]. The project examined the actual values and found that some columns behave differently from what their names suggest. The findings were established on the records of the dataset copy, on the statistics of the training scaler and, for one capture file, by running the published packet files through the extractor of the project and comparing the result with the published CSV (Section 13.9).
 
 Table 8.5 states the findings and how far each of them is verified.
 

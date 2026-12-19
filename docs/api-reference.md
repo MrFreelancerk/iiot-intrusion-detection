@@ -1,12 +1,14 @@
-# Appendix B. API Reference
+# API Reference
 
-## B.1 Conventions
+The JSON interface of the web application, as served by `backend/routes/auth.py` and `backend/routes/api.py` (state of 19 December 2026). Chapter, section, table and figure numbers such as Section 8.6 refer to the project report, `docs/academic-report/Academic-Project-Reference.pdf`.
 
-All endpoints are served by the same server as the pages, by default at `http://127.0.0.1:5001`. Requests and responses use JSON unless a table states otherwise. Every endpoint except those of Table B.1 and the health request requires a session; without one the answer is status 401 with `{"error": "Authentication required."}`. Every error has the form `{"error": "message"}`. Requests that change data are refused with status 403 when their `Origin` or `Referer` header names another site. Times in JSON responses are UTC in ISO 8601 form; times in CSV exports are Indian Standard Time with the offset. The reference was written from `backend/routes/auth.py` and `backend/routes/api.py` of the documented copy.
+## 1. Conventions
 
-## B.2 Authentication
+All endpoints are served by the same server as the pages, by default at `http://127.0.0.1:5001`. Requests and responses use JSON unless a table states otherwise. Every endpoint except those of Table 1 and the health request requires a session; without one the answer is status 401 with `{"error": "Authentication required."}`. Every error has the form `{"error": "message"}`. Requests that change data are refused with status 403 when their `Origin` or `Referer` header names another site. Times in JSON responses are UTC in ISO 8601 form; times in CSV exports are Indian Standard Time with the offset. Every account sees only its own data: uploads, detections, exports, live batches and learned limits belong to the signed-in account, and a batch of another account is answered like one that does not exist (404). The server runs one capture at a time; while a capture started by another account is running, the capture, learning and test-environment requests of Tables 4 and 5 are refused with status 403.
 
-**Table B.1** Authentication endpoints
+## 2. Authentication
+
+**Table 1** Authentication endpoints
 
 | Endpoint | Method | Purpose | Request parameters | Response | Errors |
 |---|---|---|---|---|---|
@@ -15,11 +17,11 @@ All endpoints are served by the same server as the pages, by default at `http://
 | `/api/auth/logout` | POST | End the session | None | 200 with `ok` | None |
 | `/api/auth/session` | GET | Ask whether a session exists | None | 200 with `authenticated`, `username` | 401 with `authenticated: false` |
 
-## B.3 State of the server and the model
+## 3. State of the server and the model
 
-Table B.2 describes the three endpoints that report the state of the server and of the model bundle and that reload the bundle.
+Table 2 describes the three endpoints that report the state of the server and of the model bundle and that reload the bundle.
 
-**Table B.2** State endpoints
+**Table 2** State endpoints
 
 | Endpoint | Method | Purpose | Request parameters | Response | Errors |
 |---|---|---|---|---|---|
@@ -27,29 +29,29 @@ Table B.2 describes the three endpoints that report the state of the server and 
 | `/api/model/status` | GET | State of the model bundle | None | Loaded: `available: true`, `message`, `features`, `classes`, `threshold`, `attack_threshold`, `model_directory`. Not loaded: `available: false`, `message`, `model_directory` | None |
 | `/api/model/reload` | POST | Try to load the bundle again after a failed attempt | None | Same as the status | None |
 
-## B.4 Dashboard, file analysis and history
+## 4. Dashboard, file analysis and history
 
-The endpoints behind the dashboard, the upload page and the history page are described in Table B.3.
+The endpoints behind the dashboard, the upload page and the history page are described in Table 3.
 
-**Table B.3** Dashboard, upload and history endpoints
+**Table 3** Dashboard, upload and history endpoints
 
 | Endpoint | Method | Purpose | Request parameters | Response | Errors |
 |---|---|---|---|---|---|
-| `/api/dashboard` | GET | All figures of the dashboard for one selection | Query: `source` = `all`, `csv`, `live` or `simulated`; `range` = `1h`, `24h` or `all` | `summary` (total, normal, anomalous, attacks, unclassified, autoencoder_flagged, batches, anomaly_rate, attack_rate, last_detection), `categories`, `attack_categories`, `recent`, `recent_suspicious`, `activity` (bucket_seconds and buckets with start, normal, unclassified, attacks), `kpis` (devices, attack_source_devices, affected_device_count, affected_devices, records_by_source, attack_events, attack_events_by_type, attack_event_gap_seconds), `scope`, `monitor`, `model` | 400 unknown source or range |
+| `/api/dashboard` | GET | All figures of the dashboard for one selection | Query: `source` = `all`, `csv`, `live` or `simulated`; `range` = `1h`, `24h`, `7d`, `30d` or `all` | `summary` (total, normal, anomalous, attacks, unclassified, autoencoder_flagged, batches, anomaly_rate, attack_rate, last_detection), `categories`, `attack_categories`, `recent`, `recent_suspicious`, `activity` (bucket_seconds and buckets with start, normal, unclassified, attacks), `kpis` (devices, attack_source_devices, affected_device_count, affected_devices, records_by_source, attack_events, attack_events_by_type, attack_event_gap_seconds), `scope`, `monitor`, `model` | 400 unknown source or range |
 | `/api/upload` | POST | Predict every row of a CSV file and store the result | Multipart form with the field `file`; name ending in `.csv`; at most 64 MB and 200,000 rows | 201 with `batch_id`, `rows`, `duration_ms`, `normal`, `anomalies`, `attacks`, `category_counts`, `preview` (first 100 predictions), `preview_truncated`, `filename` | 400 invalid file or values; 413 too large; 503 model bundle unavailable |
 | `/api/batches/<id>/predictions.csv` | GET | Download all predictions of one batch | Path: batch identifier | CSV with id, detected_at, traffic_status, predicted_category, detection_status, reconstruction_error, threshold, confidence, source_ip, destination_ip, protocol, inference_ms | 404 no predictions for the batch |
 | `/api/detections` | GET | Page through the stored detections, newest first | Query: `limit` (1 to 500, default 50), `offset`, `category`, `status` (`ANOMALY` or `NORMAL`) | `total` and `items`; each item holds the columns of the detection and `detail`, the complete prediction with the class probabilities | 400 invalid limit, offset or category |
 | `/api/detections/export.csv` | GET | Export all detections that match the filters | Query: `category`, `status` | CSV file `attack_history.csv` with the same columns as the batch download | None |
 
-## B.5 Live monitoring and learned limits
+## 5. Live monitoring and learned limits
 
-Table B.4 describes the seven endpoints for the capture and for the learned limits.
+Table 4 describes the seven endpoints for the capture and for the learned limits.
 
-**Table B.4** Monitoring endpoints
+**Table 4** Monitoring endpoints
 
 | Endpoint | Method | Purpose | Request parameters | Response | Errors |
 |---|---|---|---|---|---|
-| `/api/monitoring/status` | GET | Everything the monitoring page shows | None | Capture state (`running`, `interface`, `interface_id`, `origin`, `packets_captured`, `windows_processed`, `last_window_at`, `last_error`, `started_at`), `recent` (latest 60 live detections), `stats` (window, anomalies, attacks), `traffic` (counters and series per device and protocol), `baseline` (state of learning and learned limits), `simulator` | None |
+| `/api/monitoring/status` | GET | Everything the monitoring page shows, for the signed-in account | Query: optional `range` = `15m` (default), `1h`, `24h`, `7d` or `30d` | `activity` (counts per time bucket of the range, learning-period batches counted apart), capture state (`running`, `interface`, `interface_id`, `origin`, `packets_captured`, `windows_processed`, `last_window_at`, `last_error`, `started_at`), `recent` (latest 60 live detections), `stats` (window, anomalies, attacks), `traffic` (counters and series per device and protocol), `baseline` (state of learning and learned limits), `simulator` | 400 unknown range |
 | `/api/monitoring/interfaces` | GET | List the interfaces that can be captured | None | `interfaces` (id, name, description, address, loopback) and `configured` | 503 capture library missing |
 | `/api/monitoring/start` | POST | Start a capture | JSON: optional `interface` (identifier, name or description); otherwise the configured interface | 202 with the capture state | 403 capture not authorised; 400 unknown interface or already running; 503 model bundle unavailable |
 | `/api/monitoring/stop` | POST | Stop the capture | None | 200 with the capture state | None |
@@ -59,11 +61,11 @@ Table B.4 describes the seven endpoints for the capture and for the learned limi
 
 The baseline state has the fields `state` (`none`, `learning`, `active` or `stale`), `message`, `rule` (percentile 99, margin 1.5, minimum of 5 batches), `default_seconds`, `bundle_threshold`, `learning` (seconds, seconds_left, batches, conversations) and `learned` (learned_at, seconds, origin, interface, run_id and one entry per pair with batches, median, percentile, highest and limit).
 
-## B.6 Test environment
+## 6. Test environment
 
-The four endpoints of the test environment are given in Table B.5.
+The four endpoints of the test environment are given in Table 5.
 
-**Table B.5** Simulator endpoints (available only when `IIOT_SIMULATOR_ENABLED` is true)
+**Table 5** Simulator endpoints (available only when `IIOT_SIMULATOR_ENABLED` is true)
 
 | Endpoint | Method | Purpose | Request parameters | Response | Errors |
 |---|---|---|---|---|---|
@@ -72,11 +74,11 @@ The four endpoints of the test environment are given in Table B.5.
 | `/api/simulator/attack` | POST | Start a simulated attack | JSON: `kind` = `port_scan`, `udp_flood` or `connection_flood`; optional `source`, `target` (loopback addresses), `seconds` (default 15, at most 60) | As above, with the running `attack` and its `seconds_left` | 403 simulator disabled; 400 invalid attack, address or duration |
 | `/api/simulator/attack/stop` | POST | Stop the running attack | None | As above | 403 simulator disabled |
 
-## B.7 Evaluation results
+## 7. Evaluation results
 
-Table B.6 describes the three endpoints that deliver the stored evaluation results, the graphs and the report file.
+Table 6 describes the three endpoints that deliver the stored evaluation results, the graphs and the report file.
 
-**Table B.6** Evaluation endpoints
+**Table 6** Evaluation endpoints
 
 | Endpoint | Method | Purpose | Request parameters | Response | Errors |
 |---|---|---|---|---|---|
@@ -84,6 +86,6 @@ Table B.6 describes the three endpoints that deliver the stored evaluation resul
 | `/api/graphs/<folder>/<file>` | GET | One graph picture | Path: `folder` = `graphs` or `dataset`; file name | PNG picture | 404 unknown graph |
 | `/api/evaluation/report.csv` | GET | All stored metrics as one table | None | CSV with model, section, metric, value | 404 no metrics stored |
 
-## B.8 Pages
+## 8. Pages
 
 The server also delivers the pages `/login`, `/register`, `/dashboard`, `/monitoring`, `/detection`, `/upload`, `/evaluation` and `/about`, the static files under `/assets`, and redirects `/` to the dashboard or the sign-in page and `/history` to `/detection`. A protected page redirects to `/login` without a session.

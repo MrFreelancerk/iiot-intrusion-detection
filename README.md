@@ -118,16 +118,17 @@ Everything about the project is in `docs/`:
 
 | Document | What it covers |
 |---|---|
-| `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, appendices, diagrams and figures |
+| `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, diagrams and figures |
+| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 91 questions with answers, and what to settle before the submission and the viva |
+| `docs/requirements-traceability.md` | Every client requirement with its implementation, evidence and status |
+| `docs/feature-dictionary.md` | The 46 dataset columns and the 25 the models read |
+| `docs/api-reference.md` | The JSON interface of the web application |
 | `docs/model-development.md` | How the two models were trained on CICIoT2023 and how they were evaluated |
 | `docs/web-application.md` | How the web application works, page by page, and its JSON API |
 | `docs/live-monitoring.md` | How live capture turns packets into model inputs, and what is and is not verified |
 | `docs/live-feature-diagnosis.md` | Measurements of live traffic against the models, including the learned normal traffic |
 | `docs/deployment.md` | Running the application as a service: accounts, HTTPS, logging and backups |
 | `docs/screenshots/` | Pictures of the monitoring page and a new account's pages, referred to by the documents above |
-
-How the project meets the client's requirements, requirement by requirement, is in Appendix C of
-the report (`docs/academic-report/appendices/C-client-requirement-traceability-matrix.md`).
 
 The training notebook is `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Kaggle or
 Google Colab and produces the `ciciot2023_artifacts_<run>.zip` bundle that `run.ps1` installs. Its text

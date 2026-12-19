@@ -1,18 +1,18 @@
-# Chapter 23. Project Demonstration Guide
+# Part A. Project Demonstration Guide
 
-## 23.1 Purpose and principles
+## A.1 Purpose and principles
 
-This chapter gives a demonstration sequence for the project evaluation. Every step and every expected result was observed in the documented run of 13 December 2026 or follows directly from the code. Three principles apply.
+This part gives a demonstration sequence for the project evaluation. Every step and every expected result was observed in the documented run of 13 December 2026 or follows directly from the code. Three principles apply.
 
 1. **Say what kind of data each step uses.** The demonstration combines benchmark results, offline analysis of dataset records and live capture of simulated devices. Evaluators must never be left with the impression that simulated traffic is a real IIoT network or that an uploaded file is live capture.
 2. **Use only authorised and controlled traffic.** The simulated attacks run between loopback addresses of the demonstration computer and cannot leave it. No attack tool may be run against the network of the college or against any device without written permission.
-3. **Show the limits as well as the functions.** The weaknesses that this document reports are part of the result, and stating them before an evaluator finds them is the stronger position.
+3. **Show the limits as well as the functions.** The weaknesses that the report states are part of the result, and stating them before an evaluator finds them is the stronger position.
 
-## 23.2 Kinds of data in the demonstration
+## A.2 Kinds of data in the demonstration
 
-The scenarios of the demonstration use different kinds of data, and the evaluators should be told which kind they are seeing. Table 23.1 gives this information for each scenario.
+The scenarios of the demonstration use different kinds of data, and the evaluators should be told which kind they are seeing. Table A.1 gives this information for each scenario.
 
-**Table 23.1** Demonstration scenarios and the kind of data they use
+**Table A.1** Demonstration scenarios and the kind of data they use
 
 | Scenario | Kind of data | What it demonstrates | What it does not demonstrate |
 |---|---|---|---|
@@ -22,21 +22,21 @@ The scenarios of the demonstration use different kinds of data, and the evaluato
 | Capture on the adapter of the demonstration computer (optional) | Physical traffic of that computer on a network where capture is permitted | That a real adapter can be monitored and its traffic is judged normal after learning | Detection of attacks, since none may be carried out |
 | Replay of recorded traffic | Not available in the application | | |
 
-## 23.3 Preparation before the evaluation
+## A.3 Preparation before the evaluation
 
 1. Carry out the installation of Chapter 22 on the demonstration computer and run through the whole sequence once.
-2. Start with an empty history: stop the server and move the files `iiot.sqlite3` and `live_baseline.json` out of `backend/database` (Section 22.6).
+2. Start with an empty history: create a new account, which starts with an empty dashboard and monitoring page, or stop the server and move the file `iiot.sqlite3` and the files `live_baseline-account*.json` out of `backend/database` (Section 22.6).
 3. Keep the sample file `docs/academic-report/evidence/sample-upload-31-held-out-records.csv` at hand.
 4. Start the server with `powershell -ExecutionPolicy Bypass -File .\run.ps1` about two minutes before the demonstration and wait for the line "Serving on http://127.0.0.1:5001".
 5. Open `http://localhost:5001`, create an account and sign in.
 6. If the network of the room is to be captured in the optional step, obtain permission first.
-7. Keep this document open at Chapters 14 and 19 as a fallback. If the capture does not work on the day, the upload, the evaluation page and the history still work, and the screenshots of the documented run can be shown.
+7. Keep the report open at Chapters 14 and 19 as a fallback. If the capture does not work on the day, the upload, the evaluation page and the history still work, and the screenshots of the documented run can be shown.
 
-## 23.4 Demonstration sequence
+## A.4 Demonstration sequence
 
-Table 23.2 gives the sequence of sixteen steps with the result that should be visible after each step.
+Table A.2 gives the sequence of sixteen steps with the result that should be visible after each step.
 
-**Table 23.2** Demonstration sequence with expected results
+**Table A.2** Demonstration sequence with expected results
 
 | Step | Action | What to point out | Expected visible result | Kind of data |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ Table 23.2 gives the sequence of sixteen steps with the result that should be vi
 
 The sequence takes about 15 to 20 minutes, of which three are the learning period.
 
-## 23.5 Points to state openly during the demonstration
+## A.5 Points to state openly during the demonstration
 
 1. **During learning everything is flagged.** This is expected. The page holds back its anomaly rate, but alerts are still raised. Explain that the models were trained on the traffic of the dataset and that the application learns what is normal for this network.
 2. **The category of the port scan may read DOS.** In the documented run the classifier named 88 of 90 scan windows DOS. The simulator itself describes the scan as resembling RECON. State that the detection was reliable and the category name approximate, and why (Section 14.7).
@@ -68,10 +68,10 @@ The sequence takes about 15 to 20 minutes, of which three are the learning perio
 5. **A flooding attack makes the capture fall behind.** If "UDP flood" or "Connection flood" is shown, windows keep arriving for some time after the attack has ended, and "Stop test" may need many seconds. The port scan is the more suitable attack for a short demonstration.
 6. **The About page lacks the navigation.** Avoid opening it, or mention the defect.
 
-## 23.6 Questions that evaluators are likely to ask at the screen
+## A.6 Questions that evaluators are likely to ask at the screen
 
 1. *Is this a real attack?* No. It is traffic generated by the test environment between loopback addresses of this computer.
 2. *How do you know the detection is correct?* For the uploaded file the true category of each record is known, and the outcome can be compared row by row (Table 12.3). For live traffic there is no ground truth; in the test environment only the device that sends the simulated attack is known.
-3. *Why not show a real IIoT device?* None was available, and the validation in an authorised IIoT test network is an open requirement (Appendix C).
+3. *Why not show a real IIoT device?* None was available, and the validation in an authorised IIoT test network is an open requirement (`docs/requirements-traceability.md`).
 4. *What happens if the attacker is active during learning?* Its traffic is learned as normal. The learning period must be run while the network is known to be in its ordinary state.
 5. *Can it block the attack?* No. It is a detection system. It reports and records (Section 3.7).

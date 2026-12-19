@@ -1,12 +1,12 @@
-# Chapter 26. References and Bibliography
+# Chapter 25. References and Bibliography
 
-## 26.1 Notes on the references
+## 25.1 Notes on the references
 
 The entries are formatted in the IEEE style and are numbered by subject: the dataset, background on industrial networks, foundations of intrusion detection, deep learning, related detection methods, datasets, studies on CICIoT2023 and the software used. The IEEE style numbers references in the order of their first citation in the text. If the college requires this strictly, or prescribes another style, the entries must be renumbered or reformatted when the final report is assembled.
 
-Every entry was checked on 13 December 2026 against the page of its publisher, the page of its digital object identifier or the official website of the software. Only these pages and the abstracts were consulted for this document. The complete texts of the papers were not read, and the statements made about a paper in Chapter 4 are limited to what its abstract or publisher page says. Students must read the papers they cite before submitting the report (Appendix D). The record of the search is stored in `evidence/literature-search-results.json`.
+Every entry was checked on 13 December 2026 against the page of its publisher, the page of its digital object identifier or the official website of the software. Only these pages and the abstracts were consulted for this document. The complete texts of the papers were not read, and the statements made about a paper in Chapter 4 are limited to what its abstract or publisher page says. Students must read the papers they cite before submitting the report (Part C of the viva guide, `Viva-Guide.pdf`). The record of the search is stored in `evidence/literature-search-results.json`.
 
-## 26.2 References
+## 25.2 References
 
 [1] E. C. P. Neto, S. Dadkhah, R. Ferreira, A. Zohourian, R. Lu, and A. A. Ghorbani, "CICIoT2023: A real-time dataset and benchmark for large-scale attacks in IoT environment," *Sensors*, vol. 23, no. 13, Art. no. 5941, 2023, doi: 10.3390/s23135941.
 
@@ -90,11 +90,11 @@ Every entry was checked on 13 December 2026 against the page of its publisher, t
 
 [41] Chart.js contributors, "Chart.js." [Online]. Available: https://www.chartjs.org (accessed 13 December 2026).
 
-## 26.3 Attribution of reused software and resources
+## 25.3 Attribution of reused software and resources
 
-The source code of the project was written for the project. No source code of third parties was found inside the modules of the backend, the simulator, the training code or the page scripts. The external resources that are part of the project folder or are installed as packages are listed in Table 26.1.
+The source code of the project was written for the project. No source code of third parties was found inside the modules of the backend, the simulator, the training code or the page scripts. The external resources that are part of the project folder or are installed as packages are listed in Table 25.1.
 
-**Table 26.1** External software and resources used by the project
+**Table 25.1** External software and resources used by the project
 
 | Resource | Use in the project | Form | Licence note found in the project |
 |---|---|---|---|
@@ -105,6 +105,6 @@ The source code of the project was written for the project. No source code of th
 | Flask and Waitress [36], [37] | Web application and server | Python packages | Not stored in the project |
 | Scapy [38] and Npcap [39] | Packet capture | Python package and Windows driver | Not stored in the project; the licence terms of Npcap must be checked for the intended use |
 | SQLite [40] | Database | Part of Python | Not stored in the project |
-| CICIoT2023 [1], [2] | Training and evaluation data | Used in the cloud notebook; not stored in the project | The terms of the dataset and of the copy on Kaggle must be checked (Appendix D) |
+| CICIoT2023 [1], [2] | Training and evaluation data | Used in the cloud notebook; not stored in the project | The terms of the dataset and of the copy on Kaggle must be checked (Part C of the viva guide, `Viva-Guide.pdf`) |
 
-The diagrams of this document were drawn with Mermaid 10.9.3 from the source files in `diagrams/src`, and the graphs of the training run with Matplotlib in the notebook. The project folder itself contains no licence file; a licence should be chosen before the repository is published (Appendix D).
+The diagrams of this document were drawn with Mermaid 10.9.3 from the source files in `diagrams/src`, and the graphs of the training run with Matplotlib in the notebook. The project folder itself contains no licence file; a licence should be chosen before the repository is published (Part C of the viva guide, `Viva-Guide.pdf`).

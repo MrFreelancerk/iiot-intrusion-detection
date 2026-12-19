@@ -34,7 +34,7 @@ Four groups of users are expected. Table 3.1 names them and states how each grou
 |---|---|
 | Network or security operator of a small IIoT installation or laboratory | Starts monitoring, watches the dashboard, receives alerts and inspects detection records |
 | Student or researcher | Uploads dataset files, studies the model outputs for individual records and reads the evaluation results |
-| Project evaluator | Follows the demonstration sequence of Chapter 23 and inspects the evidence behind the reported figures |
+| Project evaluator | Follows the demonstration sequence of the viva guide (Part A) and inspects the evidence behind the reported figures |
 | Administrator of the installation | Installs a model bundle, creates accounts when self-registration is closed and operates the server |
 
 ## 3.6 Scope

@@ -1,6 +1,6 @@
-# Chapter 24. Advantages, Limitations and Future Scope
+# Chapter 23. Advantages, Limitations and Future Scope
 
-## 24.1 Advantages of the implemented system
+## 23.1 Advantages of the implemented system
 
 The following advantages are properties of the delivered system that were verified in this document.
 
@@ -16,11 +16,11 @@ The following advantages are properties of the delivered system that were verifi
 10. **No invented values.** Missing results are reported as missing, live predictions are labelled experimental, and simulated traffic is never counted as live capture.
 11. **Tested logic.** 139 automated tests cover the rules that decide about the integrity of the results (Chapter 21).
 
-## 24.2 Limitations
+## 23.2 Limitations
 
-The limitations of the system are listed in Table 24.1, each with the evidence on which it rests.
+The limitations of the system are listed in Table 23.1, each with the evidence on which it rests.
 
-**Table 24.1** Limitations of the system and the evidence for them
+**Table 23.1** Limitations of the system and the evidence for them
 
 | Area | Limitation | Evidence |
 |---|---|---|
@@ -44,7 +44,7 @@ The limitations of the system are listed in Table 24.1, each with the evidence o
 
 Two of these limitations decide how the results may be presented. The benchmark results are development results on a dataset and must be described as such. The live monitoring is a working pipeline whose normal or anomalous decision adapted well in the tests, and whose category names and behaviour on real industrial traffic are unverified.
 
-## 24.3 Future scope
+## 23.3 Future scope
 
 The following enhancements are realistic continuations of the work. None of them is implemented.
 

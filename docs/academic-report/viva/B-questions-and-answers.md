@@ -1,10 +1,10 @@
-# Chapter 27. Viva Preparation
+# Part B. Questions and Answers
 
-## 27.1 How to use this guide
+## B.1 How to use this guide
 
-This chapter contains 91 questions that evaluators may ask in a viva examination, with answers in plain language. The answers use the actual numbers of the project, so they agree with the report and with what the application shows. They are meant to be understood and then given in the student's own words; an examiner notices a memorised sentence at once. Each answer names the idea first and the detail second, which is also the best order when speaking. Where an answer admits a weakness, it should be given exactly as openly: every limitation in this chapter is documented in the report, and an honest answer about a limit is stronger than a claim that an examiner can disprove.
+This part contains 91 questions that evaluators may ask in a viva examination, with answers in plain language. The answers use the actual numbers of the project, so they agree with the report and with what the application shows. They are meant to be understood and then given in the student's own words; an examiner notices a memorised sentence at once. Each answer names the idea first and the detail second, which is also the best order when speaking. Where an answer admits a weakness, it should be given exactly as openly: every limitation in this part is documented in the report, and an honest answer about a limit is stronger than a claim that an examiner can disprove.
 
-## 27.2 Project fundamentals
+## B.2 Project fundamentals
 
 **Q1. What does the project do, in one minute?**
 
@@ -32,9 +32,9 @@ The dataset, TensorFlow, Flask and Scapy are tools. Our work is the system built
 
 **Q7. Who is the intended user?**
 
-An operator of a small network or laboratory who wants to see whether the traffic of the devices looks unusual, and students or evaluators who want to study how each prediction was made.
+An operator of a small network or laboratory who wants to see whether the traffic of the devices looks unusual, and students or evaluators who want to study how each prediction was made. Every account works in its own workspace: it sees only the files it uploaded and the captures it started. The server runs one capture at a time; while one account captures, the others see that the capture is in use.
 
-## 27.3 IIoT and cybersecurity
+## B.3 IIoT and cybersecurity
 
 **Q8. What is the difference between IoT and IIoT?**
 
@@ -60,7 +60,7 @@ A false positive is benign traffic reported as an attack. A false negative is an
 
 No. It analyses how devices communicate, such as packet rate, packet size, protocol and flags. It never reads the content of a packet. A wrong value inside a normal looking packet does not change these statistics.
 
-## 27.4 Networking, packet capture and feature extraction
+## B.4 Networking, packet capture and feature extraction
 
 **Q14. What is a packet, and what are header and payload?**
 
@@ -108,13 +108,13 @@ No, and we say so. Names, order and preprocessing are identical. In a comparison
 
 **Q25. What are learned limits?**
 
-With the threshold of the dataset every normal window of our test traffic was flagged. So the application watches the network for three minutes after a capture starts and records the reconstruction errors of each pair of devices. Each pair then receives its own limit: one and a half times the 99th percentile of its errors, and never less than the threshold of the bundle. A window is an anomaly when its error is above the limit of its pair.
+With the threshold of the dataset every normal window of our test traffic was flagged. So the application watches the network for three minutes after a capture starts and records the reconstruction errors of each pair of devices. Each pair then receives its own limit: one and a half times the 99th percentile of its errors, and never less than the threshold of the bundle. A window is an anomaly when its error is above the limit of its pair. In addition, each device receives a profile limit for its traffic to the internet and to group addresses, so a new connection of a known device, for example to a website first visited after learning, is judged against that profile instead of the dataset threshold. The records captured during learning are kept but left out of the dashboard and the alerts.
 
 **Q26. What is the danger of learned limits?**
 
 Normal now means similar to the traffic during learning. If an attack is running during learning, it is learned as normal. A device whose ordinary traffic already has very high errors gets a high limit, and an attack from it may be missed. A device that was not present during learning has no limit and is judged strictly.
 
-## 27.5 Dataset and preprocessing
+## B.5 Dataset and preprocessing
 
 **Q27. Which dataset did you use and how large is it?**
 
@@ -152,7 +152,7 @@ The network learned from numbers scaled with one particular mean and standard de
 
 The data were not changed. During the training of the classifier every batch is drawn class by class, and a class with n records receives a share proportional to the square root of n. Rare classes thus appear in every batch. The category WEB rises from 0.07 to 1.49 per cent of the training examples. We also select the model by macro F1, which gives every category the same weight.
 
-## 27.6 Autoencoder
+## B.6 Autoencoder
 
 **Q36. What is an autoencoder?**
 
@@ -190,7 +190,7 @@ Mean squared error, the optimiser Adam with a learning rate of 0.001 that is hal
 
 It flags 17.9 per cent of the benign test records, and it releases about half of the records of reconnaissance, man-in-the-middle, web and brute force attacks as normal, because they resemble benign traffic in our 25 statistics. It also describes the benign traffic of the dataset and not of every network.
 
-## 27.7 Artificial neural network
+## B.7 Artificial neural network
 
 **Q45. What is the architecture of the classifier?**
 
@@ -224,7 +224,7 @@ The two are measured on different mixtures. Training batches are class-balanced 
 
 Each record is a fixed list of 25 statistics without spatial or temporal structure, for which a dense network is the natural choice. The client specified an autoencoder and an ANN and excluded graph networks. The project rules also ask for a model that students can explain.
 
-## 27.8 Hybrid inference
+## B.8 Hybrid inference
 
 **Q53. Walk through what happens to one record.**
 
@@ -246,7 +246,7 @@ The client specified that only anomalous traffic is passed to the classifier. Th
 
 Neither in every respect. The two-stage system has far fewer false alarms. The classifier alone misses fewer attacks and has slightly higher accuracy over eight categories, 86.15 against 85.71 per cent. We report both.
 
-## 27.9 Evaluation metrics and results
+## B.9 Evaluation metrics and results
 
 **Q58. Define accuracy, precision, recall and F1.**
 
@@ -284,7 +284,7 @@ Three decisions lower our score and make it more realistic. We remove duplicates
 
 Both stages together need about 15 ms for one record on our laptop with two cores and no graphics processor, and the time hardly grows for larger batches. The models are not the bottleneck. Under flooding traffic the capture of packets falls behind.
 
-## 27.10 Application, database, alerts and testing
+## B.10 Application, database, alerts and testing
 
 **Q67. What is the technology stack?**
 
@@ -338,7 +338,7 @@ In a cloud notebook that runs on Google Colab and Kaggle. The dataset has 7.8 mi
 
 No. After installation everything runs locally on the processor. The chart library and the fonts are stored in the project, and the cloud notebook is not needed while the application runs.
 
-## 27.11 Demonstration
+## B.11 Demonstration
 
 **Q80. Are the devices in your demonstration real?**
 
@@ -364,7 +364,7 @@ The application does not connect to devices. It captures packets on a network ad
 
 The server refuses every start request unless it was started with the authorisation setting. That setting is the responsibility of the person who runs the server. Capturing traffic of a network without permission is not allowed, and our demonstration uses loopback traffic only.
 
-## 27.12 Originality, limitations and future work
+## B.12 Originality, limitations and future work
 
 **Q86. Is the code copied from somewhere?**
 

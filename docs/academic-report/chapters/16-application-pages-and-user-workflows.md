@@ -21,7 +21,7 @@ Table 16.1 gives an overview of the eight pages.
 
 A signed-in user moves between the pages with the sidebar on the left, whose entries are Dashboard, Real-Time Monitoring, Detection & History, Dataset Upload, Model Evaluation and About Project, followed by Logout. The top bar of every page shows the title of the page, a switch between the light and the dark theme, the notification bell, the current time in Indian Standard Time and the name of the user. The sidebar can be collapsed to a narrow strip of symbols. Opening the address of the server sends a signed-in user to the dashboard and everybody else to the sign-in page.
 
-The client document lists "Attack Detection" and "Attack History" as two pages. In the delivered application they are one page, Detection and History, and the old address `/history` leads to it. This merger is recorded as a deviation in Appendix C.
+The client document lists "Attack Detection" and "Attack History" as two pages. In the delivered application they are one page, Detection and History, and the old address `/history` leads to it. This merger is recorded as a deviation in the requirement traceability matrix (`docs/requirements-traceability.md`).
 
 ## 16.2 Registration and sign-in
 

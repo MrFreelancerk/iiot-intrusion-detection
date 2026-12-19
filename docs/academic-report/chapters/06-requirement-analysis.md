@@ -2,7 +2,7 @@
 
 ## 6.1 Sources of the requirements
 
-The requirements were taken from two sources. The first is the client's requirement document, which has twelve sections; the project team reviewed it section by section on 11 December 2026. The second is the set of design rules and decisions recorded by the project team during development, which add requirements on simplicity, scientific integrity, hardware and security. Appendix C traces every client requirement to its implementation and evidence.
+The requirements were taken from two sources. The first is the client's requirement document, which has twelve sections; the project team reviewed it section by section on 11 December 2026. The second is the set of design rules and decisions recorded by the project team during development, which add requirements on simplicity, scientific integrity, hardware and security. The requirement traceability matrix (`docs/requirements-traceability.md`) traces every client requirement to its implementation and evidence.
 
 The status words used in this chapter have fixed meanings. **Implemented** means that the code exists. **Tested** means that an automated test or a recorded run of the application exists. **Partly** means that the function works with a stated gap. **Not done** means that the requirement is open.
 
@@ -31,7 +31,7 @@ Table 6.1 lists the eighteen functional requirements, the status of each in the 
 | FR-15 | Test environment with simulated devices and simulated attacks on loopback addresses | Implemented and tested | Chapter 14 |
 | FR-16 | Learn limits of normal traffic for the monitored network | Implemented and tested; added during development, not part of the client document | Section 13.10 |
 | FR-17 | Fifteen evaluation and monitoring graphs | Implemented; graphs 13 and 14 exist as live charts | Chapter 20 |
-| FR-18 | Demonstration on an authorised IIoT test network with benign and replayed attack traffic | Not done | Section 24.2 |
+| FR-18 | Demonstration on an authorised IIoT test network with benign and replayed attack traffic | Not done | Section 23.2 |
 
 ## 6.3 Nonfunctional requirements
 
@@ -66,7 +66,7 @@ The project does not define a minimum configuration by measurement. Table 6.3 th
 | Network adapter for live capture | Wireless adapter of the laptop and its loopback adapter | Interface list of the monitoring page |
 | Industrial devices | None. No programmable controller, sensor or gateway hardware was connected | Section 14.1 |
 
-Memory use of the running server and the smallest sufficient configuration were not measured. Both are listed in Appendix D as open points.
+Memory use of the running server and the smallest sufficient configuration were not measured. Both are listed in Part C of the viva guide (`Viva-Guide.pdf`) as open points.
 
 ## 6.5 Software requirements
 
@@ -109,7 +109,7 @@ The versions of the training environment were read from the metadata of the bund
 
 The constitution of the project prescribes that expensive training is performed in Google Colab and that the local laptop is used for development and inference only. The reasons are visible in the numbers of this chapter. The dataset subset has 7.8 million records in files of 2.3 GB, and the laptop has two processor cores and less than 6 GB of memory. One autoencoder candidate needs 150 passes over the benign training records, four candidates are trained, and the classifier is trained for up to 80 passes of 2,000 steps. A cloud notebook session provides a graphics processor and more memory, and both services that were used offer such sessions free of charge within usage limits.
 
-The training code is one self-contained notebook, `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Google Colab and on Kaggle and does not import anything from the project folders. The metadata of the installed bundle `final-03` records a Kaggle input directory, so the installed models are the product of a Kaggle session of this notebook. The project owner also ran the same notebook on Google Colab; the log of that run is not stored in the repository. Students who name Google Colab as the training platform in their report should keep the output of their own run as evidence (Appendix D).
+The training code is one self-contained notebook, `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Google Colab and on Kaggle and does not import anything from the project folders. The metadata of the installed bundle `final-03` records a Kaggle input directory, so the installed models are the product of a Kaggle session of this notebook. The project owner also ran the same notebook on Google Colab; the log of that run is not stored in the repository. Students who name Google Colab as the training platform in their report should keep the output of their own run as evidence (Part C of the viva guide, `Viva-Guide.pdf`).
 
 The final application does not depend on a running notebook. The notebook writes an archive that contains the models and the result files, and the command `python -m backend.artifacts` installs it locally after verifying every checksum.
 
@@ -131,4 +131,4 @@ An operator needs a browser and no knowledge of machine learning to use the page
 
 ### 6.9.3 Economic feasibility
 
-No software licence was purchased. Python, TensorFlow, Flask, Waitress, Scapy, SQLite and Chart.js are open source, and the dataset is offered for download by its authors [2]. Training used cloud notebook sessions of services that offer free sessions within usage limits. The hardware is one existing laptop. Two points need attention before institutional use: the licence terms of Npcap and the terms under which the dataset copy on Kaggle was shared. Both are listed in Appendix D.
+No software licence was purchased. Python, TensorFlow, Flask, Waitress, Scapy, SQLite and Chart.js are open source, and the dataset is offered for download by its authors [2]. Training used cloud notebook sessions of services that offer free sessions within usage limits. The hardware is one existing laptop. Two points need attention before institutional use: the licence terms of Npcap and the terms under which the dataset copy on Kaggle was shared. Both are listed in Part C of the viva guide (`Viva-Guide.pdf`).

@@ -4,7 +4,7 @@
 
 The survey covers six topics: the foundations of intrusion detection, machine learning and deep learning for intrusion detection, autoencoders for anomaly detection, datasets for IoT and IIoT security, published studies on the CICIoT2023 dataset, and known pitfalls of evaluating learned detectors.
 
-For every publication listed here the title, authors, year, venue and DOI were checked on 13 December 2026 against the publisher page, the DOI landing page or the official conference page. The short descriptions of method and findings restate what the abstracts and publisher pages say. The complete papers were not read in full while this document was prepared, with the exception of the dataset paper [1], whose definitions the project code follows. Students must read each paper they cite in their own report before submission; this is recorded in Appendix D.
+For every publication listed here the title, authors, year, venue and DOI were checked on 13 December 2026 against the publisher page, the DOI landing page or the official conference page. The short descriptions of method and findings restate what the abstracts and publisher pages say. The complete papers were not read in full while this document was prepared, with the exception of the dataset paper [1], whose definitions the project code follows. Students must read each paper they cite in their own report before submission; this is recorded in Part C of the viva guide (`Viva-Guide.pdf`).
 
 ## 4.2 Foundations of intrusion detection
 

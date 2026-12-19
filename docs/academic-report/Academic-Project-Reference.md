@@ -8,9 +8,9 @@
 
 ## About this document
 
-This document describes the project as it exists in the project folder, not as it was first planned. Every figure quoted here was read from a file of the repository, from the output of the training run that produced the installed models, from a test that was executed while this document was prepared, or from a published source that is listed in Chapter 26. Where a number could not be found, the document says so and the open point is collected in Appendix D.
+This document describes the project as it exists in the project folder, not as it was first planned. Every figure quoted here was read from a file of the repository, from the output of the training run that produced the installed models, from a test that was executed while this document was prepared, or from a published source that is listed in Chapter 25. Where a number could not be found, the document says so and the open point is collected in Part C of the viva guide (`Viva-Guide.pdf`).
 
-Three kinds of statement are kept apart throughout the text. A function is called **implemented** when its code exists in the repository. It is called **tested** when a recorded run exists, either an automated test or a run of the application itself. It is called **proposed** or **future work** when it does not exist yet. The traceability matrix in Appendix C names the implementation and the verification evidence of every client requirement and gives its status.
+Three kinds of statement are kept apart throughout the text. A function is called **implemented** when its code exists in the repository. It is called **tested** when a recorded run exists, either an automated test or a run of the application itself. It is called **proposed** or **future work** when it does not exist yet. The requirement traceability matrix (`docs/requirements-traceability.md`) names the implementation and the verification evidence of every client requirement and gives its status.
 
 The application was still being changed while this document was written. The page descriptions and screenshots therefore refer to one frozen copy of the working tree, taken on 13 December 2026 at 13:56 IST from commit `cd0c3b0` with its uncommitted changes. The file list and checksums of that copy are stored in `evidence/application-snapshot.json`. If the pages are changed afterwards, Chapters 16 to 18 and the screenshots have to be brought up to date before the report is submitted.
 
@@ -40,15 +40,9 @@ The chapters follow the order of a college project report. Each chapter is also 
 20. Chapter 20. Required Graphs and Experimental Visualizations
 21. Chapter 21. Software Testing
 22. Chapter 22. Installation and Execution Guide
-23. Chapter 23. Project Demonstration Guide
-24. Chapter 24. Advantages, Limitations and Future Scope
-25. Chapter 25. Conclusion
-26. Chapter 26. References and Bibliography
-27. Chapter 27. Viva Preparation
-28. Appendix A. Dataset Feature Dictionary
-29. Appendix B. API Reference
-30. Appendix C. Client Requirement Traceability Matrix
-31. Appendix D. Information Required Before Final Submission
+23. Chapter 23. Advantages, Limitations and Future Scope
+24. Chapter 24. Conclusion
+25. Chapter 25. References and Bibliography
 
 
 ## List of figures
@@ -205,21 +199,9 @@ The chapters follow the order of a college project report. Each chapter is also 
 78. Table 21.5 Tests that were not executed for this document
 79. Table 22.1 Prerequisites
 80. Table 22.2 Troubleshooting
-81. Table 23.1 Demonstration scenarios and the kind of data they use
-82. Table 23.2 Demonstration sequence with expected results
-83. Table 24.1 Limitations of the system and the evidence for them
-84. Table 25.1 Extent to which the objectives of the client were achieved
-85. Table 26.1 External software and resources used by the project
-86. Table A.1 Feature dictionary of the 46 dataset columns
-87. Table B.1 Authentication endpoints
-88. Table B.2 State endpoints
-89. Table B.3 Dashboard, upload and history endpoints
-90. Table B.4 Monitoring endpoints
-91. Table B.5 Simulator endpoints (available only when `IIOT_SIMULATOR_ENABLED` is true)
-92. Table B.6 Evaluation endpoints
-93. Table C.1 Traceability of the client requirements
-94. Table D.1 Missing information
-95. Table D.2 Open work
+81. Table 23.1 Limitations of the system and the evidence for them
+82. Table 24.1 Extent to which the objectives of the client were achieved
+83. Table 25.1 External software and resources used by the project
 
 
 ## List of abbreviations
@@ -337,7 +319,7 @@ Deep learning also has known weaknesses in this field. The result depends on the
 
 ## 2.8 Organisation of the document
 
-Chapters 3 to 6 state the problem, review the literature, compare existing approaches with the proposed one and analyse the requirements. Chapter 7 presents the design with its diagrams. Chapters 8 to 12 cover the dataset, the preprocessing, the two models and the way they work together. Chapters 13 and 14 explain the networking background, packet capture, feature extraction and the test environment. Chapters 15 to 18 describe the application, its pages, the dashboard and the alerts. Chapters 19 to 21 report the experimental results, the graphs and the software tests. Chapters 22 and 23 are practical guides for installation and demonstration. Chapters 24 and 25 discuss advantages, limitations, future work and conclusions. Chapter 26 lists the references and Chapter 27 prepares students for the viva examination.
+Chapters 3 to 6 state the problem, review the literature, compare existing approaches with the proposed one and analyse the requirements. Chapter 7 presents the design with its diagrams. Chapters 8 to 12 cover the dataset, the preprocessing, the two models and the way they work together. Chapters 13 and 14 explain the networking background, packet capture, feature extraction and the test environment. Chapters 15 to 18 describe the application, its pages, the dashboard and the alerts. Chapters 19 to 21 report the experimental results, the graphs and the software tests. Chapter 22 is a practical guide to installation and execution. Chapters 23 and 24 discuss advantages, limitations, future work and conclusions, and Chapter 25 lists the references. The demonstration sequence and the preparation for the viva examination are in a separate viva guide (`Viva-Guide.pdf`).
 
 
 # Chapter 3. Problem Statement and Objectives
@@ -376,7 +358,7 @@ Four groups of users are expected. Table 3.1 names them and states how each grou
 |---|---|
 | Network or security operator of a small IIoT installation or laboratory | Starts monitoring, watches the dashboard, receives alerts and inspects detection records |
 | Student or researcher | Uploads dataset files, studies the model outputs for individual records and reads the evaluation results |
-| Project evaluator | Follows the demonstration sequence of Chapter 23 and inspects the evidence behind the reported figures |
+| Project evaluator | Follows the demonstration sequence of the viva guide (Part A) and inspects the evidence behind the reported figures |
 | Administrator of the installation | Installs a model bundle, creates accounts when self-registration is closed and operates the server |
 
 ## 3.6 Scope
@@ -410,7 +392,7 @@ The project shows, with a working example, how a learned detector can be carried
 
 The survey covers six topics: the foundations of intrusion detection, machine learning and deep learning for intrusion detection, autoencoders for anomaly detection, datasets for IoT and IIoT security, published studies on the CICIoT2023 dataset, and known pitfalls of evaluating learned detectors.
 
-For every publication listed here the title, authors, year, venue and DOI were checked on 13 December 2026 against the publisher page, the DOI landing page or the official conference page. The short descriptions of method and findings restate what the abstracts and publisher pages say. The complete papers were not read in full while this document was prepared, with the exception of the dataset paper [1], whose definitions the project code follows. Students must read each paper they cite in their own report before submission; this is recorded in Appendix D.
+For every publication listed here the title, authors, year, venue and DOI were checked on 13 December 2026 against the publisher page, the DOI landing page or the official conference page. The short descriptions of method and findings restate what the abstracts and publisher pages say. The complete papers were not read in full while this document was prepared, with the exception of the dataset paper [1], whose definitions the project code follows. Students must read each paper they cite in their own report before submission; this is recorded in Part C of the viva guide (`Viva-Guide.pdf`).
 
 ## 4.2 Foundations of intrusion detection
 
@@ -557,7 +539,7 @@ The evidence does not show that the two-stage system is better than the existing
 
 ## 6.1 Sources of the requirements
 
-The requirements were taken from two sources. The first is the client's requirement document, which has twelve sections; the project team reviewed it section by section on 11 December 2026. The second is the set of design rules and decisions recorded by the project team during development, which add requirements on simplicity, scientific integrity, hardware and security. Appendix C traces every client requirement to its implementation and evidence.
+The requirements were taken from two sources. The first is the client's requirement document, which has twelve sections; the project team reviewed it section by section on 11 December 2026. The second is the set of design rules and decisions recorded by the project team during development, which add requirements on simplicity, scientific integrity, hardware and security. The requirement traceability matrix (`docs/requirements-traceability.md`) traces every client requirement to its implementation and evidence.
 
 The status words used in this chapter have fixed meanings. **Implemented** means that the code exists. **Tested** means that an automated test or a recorded run of the application exists. **Partly** means that the function works with a stated gap. **Not done** means that the requirement is open.
 
@@ -586,7 +568,7 @@ Table 6.1 lists the eighteen functional requirements, the status of each in the 
 | FR-15 | Test environment with simulated devices and simulated attacks on loopback addresses | Implemented and tested | Chapter 14 |
 | FR-16 | Learn limits of normal traffic for the monitored network | Implemented and tested; added during development, not part of the client document | Section 13.10 |
 | FR-17 | Fifteen evaluation and monitoring graphs | Implemented; graphs 13 and 14 exist as live charts | Chapter 20 |
-| FR-18 | Demonstration on an authorised IIoT test network with benign and replayed attack traffic | Not done | Section 24.2 |
+| FR-18 | Demonstration on an authorised IIoT test network with benign and replayed attack traffic | Not done | Section 23.2 |
 
 ## 6.3 Nonfunctional requirements
 
@@ -621,7 +603,7 @@ The project does not define a minimum configuration by measurement. Table 6.3 th
 | Network adapter for live capture | Wireless adapter of the laptop and its loopback adapter | Interface list of the monitoring page |
 | Industrial devices | None. No programmable controller, sensor or gateway hardware was connected | Section 14.1 |
 
-Memory use of the running server and the smallest sufficient configuration were not measured. Both are listed in Appendix D as open points.
+Memory use of the running server and the smallest sufficient configuration were not measured. Both are listed in Part C of the viva guide (`Viva-Guide.pdf`) as open points.
 
 ## 6.5 Software requirements
 
@@ -664,7 +646,7 @@ The versions of the training environment were read from the metadata of the bund
 
 The constitution of the project prescribes that expensive training is performed in Google Colab and that the local laptop is used for development and inference only. The reasons are visible in the numbers of this chapter. The dataset subset has 7.8 million records in files of 2.3 GB, and the laptop has two processor cores and less than 6 GB of memory. One autoencoder candidate needs 150 passes over the benign training records, four candidates are trained, and the classifier is trained for up to 80 passes of 2,000 steps. A cloud notebook session provides a graphics processor and more memory, and both services that were used offer such sessions free of charge within usage limits.
 
-The training code is one self-contained notebook, `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Google Colab and on Kaggle and does not import anything from the project folders. The metadata of the installed bundle `final-03` records a Kaggle input directory, so the installed models are the product of a Kaggle session of this notebook. The project owner also ran the same notebook on Google Colab; the log of that run is not stored in the repository. Students who name Google Colab as the training platform in their report should keep the output of their own run as evidence (Appendix D).
+The training code is one self-contained notebook, `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Google Colab and on Kaggle and does not import anything from the project folders. The metadata of the installed bundle `final-03` records a Kaggle input directory, so the installed models are the product of a Kaggle session of this notebook. The project owner also ran the same notebook on Google Colab; the log of that run is not stored in the repository. Students who name Google Colab as the training platform in their report should keep the output of their own run as evidence (Part C of the viva guide, `Viva-Guide.pdf`).
 
 The final application does not depend on a running notebook. The notebook writes an archive that contains the models and the result files, and the command `python -m backend.artifacts` installs it locally after verifying every checksum.
 
@@ -686,7 +668,7 @@ An operator needs a browser and no knowledge of machine learning to use the page
 
 ### 6.9.3 Economic feasibility
 
-No software licence was purchased. Python, TensorFlow, Flask, Waitress, Scapy, SQLite and Chart.js are open source, and the dataset is offered for download by its authors [2]. Training used cloud notebook sessions of services that offer free sessions within usage limits. The hardware is one existing laptop. Two points need attention before institutional use: the licence terms of Npcap and the terms under which the dataset copy on Kaggle was shared. Both are listed in Appendix D.
+No software licence was purchased. Python, TensorFlow, Flask, Waitress, Scapy, SQLite and Chart.js are open source, and the dataset is offered for download by its authors [2]. Training used cloud notebook sessions of services that offer free sessions within usage limits. The hardware is one existing laptop. Two points need attention before institutional use: the licence terms of Npcap and the terms under which the dataset copy on Kaggle was shared. Both are listed in Part C of the viva guide (`Viva-Guide.pdf`).
 
 
 # Chapter 7. System Architecture and Design
@@ -867,11 +849,11 @@ CICIoT2023 is a public dataset of network traffic that was recorded by the Canad
 
 The dataset is published in two forms: the captured packets, and CSV files in which every row describes a group of consecutive packets by numerical features. This project uses the CSV form. The rows do not contain addresses, port numbers or packet contents, only statistics and indicators.
 
-The client specified this dataset for the project. It was recorded in an IoT laboratory and not in an industrial plant, and the project uses it as its source of traffic for the IIoT detection task. This substitution is a limitation and is stated again in Chapter 24.
+The client specified this dataset for the project. It was recorded in an IoT laboratory and not in an industrial plant, and the project uses it as its source of traffic for the IIoT detection task. This substitution is a limitation and is stated again in Chapter 23.
 
 ## 8.2 The subset used in this project
 
-The project did not download the complete release. The training notebook obtains a copy that a third party published on the Kaggle platform under the name `himadri07/ciciot2023`, and the audit of the notebook recorded the files it found. Table 8.1 lists them. The copy is a sample of the complete release; how its publisher selected the rows is not documented in the project, and the address and licence of the copy could not be verified for this document (Appendix D).
+The project did not download the complete release. The training notebook obtains a copy that a third party published on the Kaggle platform under the name `himadri07/ciciot2023`, and the audit of the notebook recorded the files it found. Table 8.1 lists them. The copy is a sample of the complete release; how its publisher selected the rows is not documented in the project, and the address and licence of the copy could not be verified for this document (Part C of the viva guide, `Viva-Guide.pdf`).
 
 **Table 8.1** Files of the dataset copy used for training
 
@@ -884,7 +866,7 @@ The project did not download the complete release. The training notebook obtains
 
 The division into three files by the publisher of the copy was not used. The notebook reads all three files, removes duplicates across them and creates its own division (Chapter 9). Every file was fingerprinted with a SHA-256 checksum, which is stored in the metadata of the model bundle, so that the exact input of the training run can be identified later.
 
-Each record has 46 numerical columns and one text column named `label`, which is the target variable. Appendix A lists all 46 columns. The installed models read 25 of them (Section 9.5).
+Each record has 46 numerical columns and one text column named `label`, which is the target variable. The feature dictionary (`docs/feature-dictionary.md`) lists all 46 columns. The installed models read 25 of them (Section 9.5).
 
 ## 8.3 Classes: original labels and grouped categories
 
@@ -993,7 +975,7 @@ Three properties of these values matter for the models. Several features have ve
 
 ## 8.6 Verified and assumed feature definitions
 
-The short descriptions of the columns in Appendix A are those published by the authors of the dataset [1]. The project examined the actual values and found that some columns behave differently from what their names suggest. The findings were established on the records of the dataset copy, on the statistics of the training scaler and, for one capture file, by running the published packet files through the extractor of the project and comparing the result with the published CSV (Section 13.9).
+The short descriptions of the columns in the feature dictionary (`docs/feature-dictionary.md`) are those published by the authors of the dataset [1]. The project examined the actual values and found that some columns behave differently from what their names suggest. The findings were established on the records of the dataset copy, on the statistics of the training scaler and, for one capture file, by running the published packet files through the extractor of the project and comparing the result with the published CSV (Section 13.9).
 
 Table 8.5 states the findings and how far each of them is verified.
 
@@ -1903,7 +1885,7 @@ Of the 39 columns of the published file, 26 matched, 12 differed and one has no 
 | `ack_flag_number` | 0.6281 | 0.9337 | 24.2 | Any-packet rule against a share of packets |
 | `Std` | 303.2044 | 287.6449 | 3.2 | Population formula against sample formula; the ratio 0.9487 is the square root of 0.9 |
 
-Two remarks limit this evidence. The comparison covers one capture file of one attack type. The stored result was produced with an earlier version of the extractor: it still shows the column `LLC` as 0, whereas the present code sets it equal to `IPv`. The comparison should be repeated with the present code before the report is finalised (Appendix D). The text at the top of `feature_extraction.py` still states that the comparison is open, which contradicts the stored result file.
+Two remarks limit this evidence. The comparison covers one capture file of one attack type. The stored result was produced with an earlier version of the extractor: it still shows the column `LLC` as 0, whereas the present code sets it equal to `IPv`. The comparison should be repeated with the present code before the report is finalised (Part C of the viva guide, `Viva-Guide.pdf`). The text at the top of `feature_extraction.py` still states that the comparison is open, which contradicts the stored result file.
 
 ### 13.9.2 Effect on captured traffic with the threshold of the bundle
 
@@ -2109,7 +2091,7 @@ The run does not show anything about real IIoT devices, real attack tools or a n
 
 The only capture on a physical adapter that is recorded in the project is the one that the project owner made on the wireless adapter of the project computer on the morning of 13 December 2026 (Section 13.10). It contained the traffic of that computer with servers on the internet and with multicast addresses of the local network. Before the learning period ended, 58 of 935 windows had been judged normal; in the 64 seconds after it, 307 of 313. No attack was carried out on that network, so this capture says nothing about detection.
 
-The demonstration that the client document asks for, a capture in an authorised IIoT test network with benign and replayed attack traffic, has not been carried out. It is listed as an open requirement in Appendix C and as the first recommendation of Chapter 24.
+The demonstration that the client document asks for, a capture in an authorised IIoT test network with benign and replayed attack traffic, has not been carried out. It is listed as an open requirement in the requirement traceability matrix (`docs/requirements-traceability.md`) and as the first recommendation of Chapter 23.
 
 
 # Chapter 15. Application Implementation
@@ -2229,7 +2211,7 @@ The capture thread stores one detection for every window, independently of any p
 
 ## 15.9 Interface between pages and server
 
-All data are exchanged as JSON over HTTP on the same origin. Table 15.3 gives an overview of the 26 endpoints; Appendix B documents the parameters and responses of each.
+All data are exchanged as JSON over HTTP on the same origin. Table 15.3 gives an overview of the 26 endpoints; the API reference (`docs/api-reference.md`) documents the parameters and responses of each.
 
 **Table 15.3** Overview of the JSON interface
 
@@ -2382,7 +2364,7 @@ Table 16.1 gives an overview of the eight pages.
 
 A signed-in user moves between the pages with the sidebar on the left, whose entries are Dashboard, Real-Time Monitoring, Detection & History, Dataset Upload, Model Evaluation and About Project, followed by Logout. The top bar of every page shows the title of the page, a switch between the light and the dark theme, the notification bell, the current time in Indian Standard Time and the name of the user. The sidebar can be collapsed to a narrow strip of symbols. Opening the address of the server sends a signed-in user to the dashboard and everybody else to the sign-in page.
 
-The client document lists "Attack Detection" and "Attack History" as two pages. In the delivered application they are one page, Detection and History, and the old address `/history` leads to it. This merger is recorded as a deviation in Appendix C.
+The client document lists "Attack Detection" and "Attack History" as two pages. In the delivered application they are one page, Detection and History, and the old address `/history` leads to it. This merger is recorded as a deviation in the requirement traceability matrix (`docs/requirements-traceability.md`).
 
 ## 16.2 Registration and sign-in
 
@@ -3460,88 +3442,9 @@ Table 22.2 lists common problems with their causes and remedies.
 | The dashboard shows a very high anomaly rate before any demonstration | Old test records in the database | Start with an empty database (Section 22.6) or select the period "Hour" |
 
 
-# Chapter 23. Project Demonstration Guide
+# Chapter 23. Advantages, Limitations and Future Scope
 
-## 23.1 Purpose and principles
-
-This chapter gives a demonstration sequence for the project evaluation. Every step and every expected result was observed in the documented run of 13 December 2026 or follows directly from the code. Three principles apply.
-
-1. **Say what kind of data each step uses.** The demonstration combines benchmark results, offline analysis of dataset records and live capture of simulated devices. Evaluators must never be left with the impression that simulated traffic is a real IIoT network or that an uploaded file is live capture.
-2. **Use only authorised and controlled traffic.** The simulated attacks run between loopback addresses of the demonstration computer and cannot leave it. No attack tool may be run against the network of the college or against any device without written permission.
-3. **Show the limits as well as the functions.** The weaknesses that this document reports are part of the result, and stating them before an evaluator finds them is the stronger position.
-
-## 23.2 Kinds of data in the demonstration
-
-The scenarios of the demonstration use different kinds of data, and the evaluators should be told which kind they are seeing. Table 23.1 gives this information for each scenario.
-
-**Table 23.1** Demonstration scenarios and the kind of data they use
-
-| Scenario | Kind of data | What it demonstrates | What it does not demonstrate |
-|---|---|---|---|
-| Model Evaluation page | Benchmark results: 815,882 held-out records of the dataset, computed in the cloud notebook | Measured quality of the models on the dataset | Quality on a real network |
-| Upload of the sample file | Offline data: 31 held-out dataset records with known true category | The two-stage rule and all three outcomes on real dataset records | Anything about live capture |
-| Test environment | Virtual devices that exchange genuine packets on loopback addresses; simulated attacks | The complete live path, learning of limits, alerts, investigation | Accuracy on real IIoT devices; correct category names |
-| Capture on the adapter of the demonstration computer (optional) | Physical traffic of that computer on a network where capture is permitted | That a real adapter can be monitored and its traffic is judged normal after learning | Detection of attacks, since none may be carried out |
-| Replay of recorded traffic | Not available in the application | | |
-
-## 23.3 Preparation before the evaluation
-
-1. Carry out the installation of Chapter 22 on the demonstration computer and run through the whole sequence once.
-2. Start with an empty history: stop the server and move the files `iiot.sqlite3` and `live_baseline.json` out of `backend/database` (Section 22.6).
-3. Keep the sample file `docs/academic-report/evidence/sample-upload-31-held-out-records.csv` at hand.
-4. Start the server with `powershell -ExecutionPolicy Bypass -File .\run.ps1` about two minutes before the demonstration and wait for the line "Serving on http://127.0.0.1:5001".
-5. Open `http://localhost:5001`, create an account and sign in.
-6. If the network of the room is to be captured in the optional step, obtain permission first.
-7. Keep this document open at Chapters 14 and 19 as a fallback. If the capture does not work on the day, the upload, the evaluation page and the history still work, and the screenshots of the documented run can be shown.
-
-## 23.4 Demonstration sequence
-
-Table 23.2 gives the sequence of sixteen steps with the result that should be visible after each step.
-
-**Table 23.2** Demonstration sequence with expected results
-
-| Step | Action | What to point out | Expected visible result | Kind of data |
-|---|---|---|---|---|
-| 1 | Show the terminal of the server | The bundle is verified at start; inference runs on the processor | Log line "Model bundle verified: 25 features, 8 classes, detection threshold 0.7122" | |
-| 2 | Sign in and show the dashboard | Status line: model loaded, capture stopped; no records yet | Empty-state texts in the charts instead of invented values | |
-| 3 | Open Model Evaluation | The three systems on the same test records; class-wise table; graphs | Two-stage system: accuracy 0.9809, false positive rate 6.65 per cent; weak recall for RECON, MITM, WEB and BRUTEFORCE | Benchmark results |
-| 4 | Open Dataset Upload and upload the sample file | Validation, prediction and storage in one request | 31 rows predicted; 2 normal, 29 anomalous, 27 predicted attacks; rows 3 and 29 are unclassified anomalies | Offline data |
-| 5 | Press "Download predictions CSV" | Every row is stored and can be exported | A CSV file with 31 rows | Offline data |
-| 6 | Open Detection and History and select the last record | Evidence behind a prediction | Error 459.4 against threshold 0.7122, confidence, eight class probabilities | Offline data |
-| 7 | Open Real-Time Monitoring, choose "Test environment", press "Start test" | Simulated devices, genuine packets, loopback only; learning period of three minutes | "Learning normal traffic" with a countdown; attack buttons locked; every window still flagged; alerts are raised | Virtual devices |
-| 8 | Use the three minutes to explain the architecture and the learned limits | Why the threshold of the dataset does not fit this traffic | Device cards appear for gateway, sensor, controller, camera and panel | Virtual devices |
-| 9 | After learning, wait about one minute | Normal traffic is now judged against the learned limits | "Monitoring" with five learned pairs; latest 60 windows all normal; device cards "Normal" | Virtual devices |
-| 10 | Open the panel "Learned limits" | One limit per pair of devices | Table of pairs with windows learned from, usual error and limit | Virtual devices |
-| 11 | Choose compromised-device as attacker and gateway as target, press "Port scan" | A device that was not present during learning | Note under the live card; red segments in the breakdown; new device card "Suspected attack"; banner, toast and bell | Virtual devices, simulated attack |
-| 12 | Open the bell and then Detection and History with the filter "Anomaly" | From alert to evidence | Windows from 127.0.10.66 to 127.0.10.1 with errors near 1,000 against the threshold 0.7122 | Virtual devices, simulated attack |
-| 13 | Return to monitoring and press "Stop test" | Capture and devices stop; charts keep the last five minutes | Card "Stopped" with the time | Virtual devices |
-| 14 | Open the dashboard, choose the source "Simulated" | Totals, attack events, affected devices, alert list | The records of the run; the port scan in "Recent detection alerts" | Virtual devices |
-| 15 | Optional: capture on the wireless adapter with "Real network" | A real adapter; learning; normal traffic afterwards | Windows of the computer's own traffic; no attack is run | Physical traffic |
-| 16 | Sign out with Logout | | Sign-in page | |
-
-The sequence takes about 15 to 20 minutes, of which three are the learning period.
-
-## 23.5 Points to state openly during the demonstration
-
-1. **During learning everything is flagged.** This is expected. The page holds back its anomaly rate, but alerts are still raised. Explain that the models were trained on the traffic of the dataset and that the application learns what is normal for this network.
-2. **The category of the port scan may read DOS.** In the documented run the classifier named 88 of 90 scan windows DOS. The simulator itself describes the scan as resembling RECON. State that the detection was reliable and the category name approximate, and why (Section 14.7).
-3. **The numbers of the evaluation page and of the dashboard are different things.** The first are measured against known labels of the dataset. The second are counts of what the detector said about traffic without labels.
-4. **The devices are simulated.** Their packets are genuine, their content is not, and no industrial hardware is involved.
-5. **A flooding attack makes the capture fall behind.** If "UDP flood" or "Connection flood" is shown, windows keep arriving for some time after the attack has ended, and "Stop test" may need many seconds. The port scan is the more suitable attack for a short demonstration.
-6. **The About page lacks the navigation.** Avoid opening it, or mention the defect.
-
-## 23.6 Questions that evaluators are likely to ask at the screen
-
-1. *Is this a real attack?* No. It is traffic generated by the test environment between loopback addresses of this computer.
-2. *How do you know the detection is correct?* For the uploaded file the true category of each record is known, and the outcome can be compared row by row (Table 12.3). For live traffic there is no ground truth; in the test environment only the device that sends the simulated attack is known.
-3. *Why not show a real IIoT device?* None was available, and the validation in an authorised IIoT test network is an open requirement (Appendix C).
-4. *What happens if the attacker is active during learning?* Its traffic is learned as normal. The learning period must be run while the network is known to be in its ordinary state.
-5. *Can it block the attack?* No. It is a detection system. It reports and records (Section 3.7).
-
-
-# Chapter 24. Advantages, Limitations and Future Scope
-
-## 24.1 Advantages of the implemented system
+## 23.1 Advantages of the implemented system
 
 The following advantages are properties of the delivered system that were verified in this document.
 
@@ -3557,11 +3460,11 @@ The following advantages are properties of the delivered system that were verifi
 10. **No invented values.** Missing results are reported as missing, live predictions are labelled experimental, and simulated traffic is never counted as live capture.
 11. **Tested logic.** 139 automated tests cover the rules that decide about the integrity of the results (Chapter 21).
 
-## 24.2 Limitations
+## 23.2 Limitations
 
-The limitations of the system are listed in Table 24.1, each with the evidence on which it rests.
+The limitations of the system are listed in Table 23.1, each with the evidence on which it rests.
 
-**Table 24.1** Limitations of the system and the evidence for them
+**Table 23.1** Limitations of the system and the evidence for them
 
 | Area | Limitation | Evidence |
 |---|---|---|
@@ -3585,7 +3488,7 @@ The limitations of the system are listed in Table 24.1, each with the evidence o
 
 Two of these limitations decide how the results may be presented. The benchmark results are development results on a dataset and must be described as such. The live monitoring is a working pipeline whose normal or anomalous decision adapted well in the tests, and whose category names and behaviour on real industrial traffic are unverified.
 
-## 24.3 Future scope
+## 23.3 Future scope
 
 The following enhancements are realistic continuations of the work. None of them is implemented.
 
@@ -3603,9 +3506,9 @@ The following enhancements are realistic continuations of the work. None of them
 12. **Industrial protocols.** Features that describe protocol behaviour of Modbus/TCP, MQTT or OPC UA, once traffic of such devices is available.
 
 
-# Chapter 25. Conclusion
+# Chapter 24. Conclusion
 
-## 25.1 Summary of the project
+## 24.1 Summary of the project
 
 The project designed, trained and delivered a two-stage deep learning intrusion detection system for network traffic of connected devices, together with a web application that applies it to uploaded files and to captured packets. An autoencoder with a bottleneck of eight neurons, trained only on benign records of the CICIoT2023 dataset, decides whether a record is normal or anomalous. A classifier with three hidden layers, trained on the 34 original labels of the dataset, names one of eight categories for the anomalous records. A record that the autoencoder flags and the classifier calls benign is kept as an unclassified anomaly for review.
 
@@ -3613,7 +3516,7 @@ The data were prepared with a documented procedure. Of 7,845,673 records, 5,439,
 
 The application is a Flask server with a SQLite database and pages of plain HTML, CSS and JavaScript. It offers registration and sign-in, offline prediction for CSV files, live monitoring with conversations and windows of ten packets, limits learned from the monitored network, a dashboard, a detection history with the evidence for every record, alerts in the browser, a page with the evaluation results, and a test environment of simulated devices and attacks.
 
-## 25.2 Major contributions
+## 24.2 Major contributions
 
 1. A complete and reproducible implementation of the two-stage architecture that the client specified, from the dataset to a running application.
 2. A measured account of what the two-stage rule gains and costs against a classifier alone on the same test records.
@@ -3622,17 +3525,17 @@ The application is a Flask server with a SQLite database and pages of plain HTML
 5. A test environment that allows the whole live path to be demonstrated on one computer without industrial hardware.
 6. An application that stores the evidence behind each prediction and separates benchmark results, offline analysis, simulated traffic and live capture throughout.
 
-## 25.3 Experimental findings
+## 24.3 Experimental findings
 
 On 815,882 held-out test records the two-stage system reached a binary accuracy of 98.09 per cent, reported 6.65 per cent of the benign records as attacks and left 1.75 per cent of the attack records without an attack report. The classifier alone reported 16.62 per cent of the benign records as attacks and missed 0.62 per cent of the attacks. Over eight categories the two-stage system reached 85.71 per cent accuracy and a macro F1 score of 0.621. Flooding and Mirai traffic were recognised well. Reconnaissance, man-in-the-middle, web and brute force attacks were recognised at rates around one half, and denial of service was frequently confused with distributed denial of service.
 
 On captured traffic the threshold of the dataset was not usable: all normal windows of the simulated devices were flagged. With limits learned in three minutes, 221 of 223 normal windows were judged normal in the documented run and all 90 windows of a simulated attacker were flagged, while the category names given to these windows were mostly not the expected ones. Inference took about 15 ms per record on the project laptop.
 
-## 25.4 Achievement of the client objectives
+## 24.4 Achievement of the client objectives
 
-Table 25.1 states for each objective of the client the extent to which it was achieved.
+Table 24.1 states for each objective of the client the extent to which it was achieved.
 
-**Table 25.1** Extent to which the objectives of the client were achieved
+**Table 24.1** Extent to which the objectives of the client were achieved
 
 | Objective | Extent | Remark |
 |---|---|---|
@@ -3647,24 +3550,24 @@ Table 25.1 states for each objective of the client the extent to which it was ac
 | Demonstration with benign and simulated attack traffic | Achieved in the test environment | After learned limits were added |
 | Validation in an authorised IIoT test environment | Not achieved | No industrial devices or test network were available |
 
-Appendix C gives the complete traceability of the requirements.
+The requirement traceability matrix (`docs/requirements-traceability.md`) gives the complete traceability of the requirements.
 
-## 25.5 Practical significance
+## 24.5 Practical significance
 
 The project shows that a small autoencoder and a small classifier are sufficient to detect the loud attack types of a public dataset on ordinary hardware, and it shows with equal clarity where such a system stops: at quiet attack types, at the step from the benchmark to a real network, and at the naming of attacks in traffic that differs from the training data. For students the value of the work lies in having every stage in a form that can be run, inspected and questioned. For a practitioner the transferable results are the two-stage rule with its third outcome, the learning of limits per pair of devices, and the practice of storing the evidence behind each alert.
 
 The system is a detection aid for laboratories, teaching and small test networks. It is not a validated protection system for an industrial plant, and it should not be presented as one until the validation in an authorised IIoT test network has been carried out.
 
 
-# Chapter 26. References and Bibliography
+# Chapter 25. References and Bibliography
 
-## 26.1 Notes on the references
+## 25.1 Notes on the references
 
 The entries are formatted in the IEEE style and are numbered by subject: the dataset, background on industrial networks, foundations of intrusion detection, deep learning, related detection methods, datasets, studies on CICIoT2023 and the software used. The IEEE style numbers references in the order of their first citation in the text. If the college requires this strictly, or prescribes another style, the entries must be renumbered or reformatted when the final report is assembled.
 
-Every entry was checked on 13 December 2026 against the page of its publisher, the page of its digital object identifier or the official website of the software. Only these pages and the abstracts were consulted for this document. The complete texts of the papers were not read, and the statements made about a paper in Chapter 4 are limited to what its abstract or publisher page says. Students must read the papers they cite before submitting the report (Appendix D). The record of the search is stored in `evidence/literature-search-results.json`.
+Every entry was checked on 13 December 2026 against the page of its publisher, the page of its digital object identifier or the official website of the software. Only these pages and the abstracts were consulted for this document. The complete texts of the papers were not read, and the statements made about a paper in Chapter 4 are limited to what its abstract or publisher page says. Students must read the papers they cite before submitting the report (Part C of the viva guide, `Viva-Guide.pdf`). The record of the search is stored in `evidence/literature-search-results.json`.
 
-## 26.2 References
+## 25.2 References
 
 [1] E. C. P. Neto, S. Dadkhah, R. Ferreira, A. Zohourian, R. Lu, and A. A. Ghorbani, "CICIoT2023: A real-time dataset and benchmark for large-scale attacks in IoT environment," *Sensors*, vol. 23, no. 13, Art. no. 5941, 2023, doi: 10.3390/s23135941.
 
@@ -3748,11 +3651,11 @@ Every entry was checked on 13 December 2026 against the page of its publisher, t
 
 [41] Chart.js contributors, "Chart.js." [Online]. Available: https://www.chartjs.org (accessed 13 December 2026).
 
-## 26.3 Attribution of reused software and resources
+## 25.3 Attribution of reused software and resources
 
-The source code of the project was written for the project. No source code of third parties was found inside the modules of the backend, the simulator, the training code or the page scripts. The external resources that are part of the project folder or are installed as packages are listed in Table 26.1.
+The source code of the project was written for the project. No source code of third parties was found inside the modules of the backend, the simulator, the training code or the page scripts. The external resources that are part of the project folder or are installed as packages are listed in Table 25.1.
 
-**Table 26.1** External software and resources used by the project
+**Table 25.1** External software and resources used by the project
 
 | Resource | Use in the project | Form | Licence note found in the project |
 |---|---|---|---|
@@ -3763,694 +3666,6 @@ The source code of the project was written for the project. No source code of th
 | Flask and Waitress [36], [37] | Web application and server | Python packages | Not stored in the project |
 | Scapy [38] and Npcap [39] | Packet capture | Python package and Windows driver | Not stored in the project; the licence terms of Npcap must be checked for the intended use |
 | SQLite [40] | Database | Part of Python | Not stored in the project |
-| CICIoT2023 [1], [2] | Training and evaluation data | Used in the cloud notebook; not stored in the project | The terms of the dataset and of the copy on Kaggle must be checked (Appendix D) |
+| CICIoT2023 [1], [2] | Training and evaluation data | Used in the cloud notebook; not stored in the project | The terms of the dataset and of the copy on Kaggle must be checked (Part C of the viva guide, `Viva-Guide.pdf`) |
 
-The diagrams of this document were drawn with Mermaid 10.9.3 from the source files in `diagrams/src`, and the graphs of the training run with Matplotlib in the notebook. The project folder itself contains no licence file; a licence should be chosen before the repository is published (Appendix D).
-
-
-# Chapter 27. Viva Preparation
-
-## 27.1 How to use this guide
-
-This chapter contains 91 questions that evaluators may ask in a viva examination, with answers in plain language. The answers use the actual numbers of the project, so they agree with the report and with what the application shows. They are meant to be understood and then given in the student's own words; an examiner notices a memorised sentence at once. Each answer names the idea first and the detail second, which is also the best order when speaking. Where an answer admits a weakness, it should be given exactly as openly: every limitation in this chapter is documented in the report, and an honest answer about a limit is stronger than a claim that an examiner can disprove.
-
-## 27.2 Project fundamentals
-
-**Q1. What does the project do, in one minute?**
-
-It detects suspicious network traffic of connected devices and shows it in a web application. Traffic is described by 25 numbers per small group of packets. An autoencoder decides whether a record is normal or anomalous. Only anomalous records go to a neural network classifier, which names one of eight categories. The application analyses uploaded CSV files and packets captured live, stores every result, raises alerts and lets the operator inspect the evidence.
-
-**Q2. Why is the model called hybrid or two-stage?**
-
-Because two different models are combined in sequence. The first, an autoencoder, is trained without attack labels and answers the question normal or anomalous. The second, a classifier, is trained with labels and answers the question which category. The client document calls the combination the hybrid model; the code calls it the two-stage system.
-
-**Q3. Is this an intrusion detection system or an intrusion prevention system?**
-
-A detection system. It receives a copy of the packets, analyses them and reports. It never blocks, drops or delays traffic, and it changes no firewall rule. A prevention system would sit in the path of the traffic and stop it.
-
-**Q4. What are the eight categories?**
-
-BENIGN, RECON, DOS, DDOS, MITM, MALWARE, WEB and BRUTEFORCE. They group the 34 labels of the dataset. MITM is the group that the dataset calls spoofing, and MALWARE is the group that the dataset calls Mirai.
-
-**Q5. What are the three possible outcomes for a record?**
-
-Normal: the reconstruction error is at or below the threshold, the category is BENIGN and the classifier is not run. Suspected intrusion: the error is above the threshold and the classifier names an attack category. Unclassified anomaly requiring investigation: the error is above the threshold and the classifier says BENIGN, so the two models disagree and a person should look.
-
-**Q6. What is your own contribution? The dataset and the libraries already existed.**
-
-The dataset, TensorFlow, Flask and Scapy are tools. Our work is the system built with them: the data preparation with removal of duplicates and of a column that reveals the label, the two models and the rule that joins them, the selection of the autoencoder and its threshold, the live feature extraction, the limits learned from the monitored network, the test environment, the application and the measurements that show where the system works and where it does not.
-
-**Q7. Who is the intended user?**
-
-An operator of a small network or laboratory who wants to see whether the traffic of the devices looks unusual, and students or evaluators who want to study how each prediction was made.
-
-## 27.3 IIoT and cybersecurity
-
-**Q8. What is the difference between IoT and IIoT?**
-
-IoT is the connection of everyday devices to networks. IIoT is the use of connected sensors, controllers and machines in industry. The technology is similar. The difference lies in the consequences: a failure in industry can stop production or endanger people, so reliability and safety come first.
-
-**Q9. Why are IIoT networks difficult to protect?**
-
-Many devices are small and cannot run security software, they stay in service for many years, they often use protocols designed without security, and they cannot be restarted or updated at will. An attacker who reaches the network finds many weak devices.
-
-**Q10. What is the difference between signature based and anomaly based detection?**
-
-A signature based system compares traffic with stored descriptions of known attacks. It is precise for known attacks and blind to new ones. An anomaly based system learns what normal looks like and reports deviations. It can notice new behaviour and produces more false alarms. Our first stage is anomaly based and our second stage is a classifier of known categories.
-
-**Q11. Explain DoS, DDoS, reconnaissance and man-in-the-middle in one sentence each.**
-
-A denial of service attack floods a target from one source so that it cannot serve legitimate requests. A distributed denial of service attack does the same from many sources. Reconnaissance is the scanning of a network to find devices, open ports and weaknesses. In a man-in-the-middle attack the attacker places himself between two devices, for example by ARP or DNS spoofing, and can read or change their traffic.
-
-**Q12. What are a false positive and a false negative, and which is worse?**
-
-A false positive is benign traffic reported as an attack. A false negative is an attack that is not reported. Which is worse depends on the situation. Many false positives make the operator ignore alarms. A false negative lets an attack pass. Our two-stage system has fewer false positives and more false negatives than the classifier alone.
-
-**Q13. Can your system detect a sensor that sends a wrong temperature?**
-
-No. It analyses how devices communicate, such as packet rate, packet size, protocol and flags. It never reads the content of a packet. A wrong value inside a normal looking packet does not change these statistics.
-
-## 27.4 Networking, packet capture and feature extraction
-
-**Q14. What is a packet, and what are header and payload?**
-
-A packet is a small unit of data sent over a network. The header carries control information such as source and destination address, protocol, ports and flags. The payload carries the content. Our application uses header fields and the length of the packet only.
-
-**Q15. What is the difference between TCP and UDP?**
-
-TCP sets up a connection, numbers the data and repeats lost parts, so it is reliable. UDP sends single messages without a connection and without repetition, so it is faster and less reliable. In the test environment the sensor, the controller and the panel use TCP and the camera uses UDP.
-
-**Q16. What are TCP flags?**
-
-Single bits in the TCP header that control a connection. SYN opens it, ACK acknowledges data, PSH asks for immediate delivery, FIN closes it and RST aborts it. A port scan produces many SYN packets and many RST answers, which is why flags are useful features.
-
-**Q17. How does the application capture packets?**
-
-With the Python library Scapy. Its AsyncSniffer receives packets in a background thread through the capture driver of the operating system, which is Npcap on Windows and libpcap on Linux. The filter accepts IPv4 and ARP packets and leaves out the web traffic of the application itself.
-
-**Q18. Which permissions does capture need?**
-
-On Linux root rights or the capability CAP_NET_RAW. On Windows the driver Npcap must be installed. In addition the server must be started with IIOT_CAPTURE_AUTHORIZED set to true; without it every start request is refused. This setting exists so that nobody monitors a network by accident.
-
-**Q19. What is a window, and why ten packets?**
-
-A window is a group of at most ten packets of one pair of addresses, or fewer if five seconds pass. One window gives one feature record. The published dataset averages its features over windows of 10 or 100 packets, and the project uses 10. The size is a setting.
-
-**Q20. Why do you group packets per pair of addresses?**
-
-On a real network the packets of many devices arrive mixed. Ten consecutive packets could belong to five different devices, and their statistics would describe nothing. Grouping by the two addresses gives windows that belong to one conversation and can be attributed to one device.
-
-**Q21. Name some features and how they are computed.**
-
-Rate is the number of packets divided by the time between the first and the last packet. Tot sum, Min, Max, AVG and Std are the sum, smallest, largest, mean and standard deviation of the packet lengths in bytes. TCP, UDP and ICMP are the shares of packets of these protocols. HTTP, HTTPS and DNS are the shares of packets on ports 80, 443 and 53. The flag columns say whether a flag occurs in the window. Duration is, despite its name, the mean time-to-live value.
-
-**Q22. The dataset has 46 columns. Why does the model use 25?**
-
-A column was kept only if a window of captured packets can reproduce it, because the same model must judge live traffic. Eleven columns cannot be reproduced, six repeat other columns or are functions of them, five are constant or nearly constant, and one, IAT, follows the class label.
-
-**Q23. What was wrong with the column IAT?**
-
-Its values in our dataset copy depend on the class label and not on the spacing of the packets. A model that reads it can recognise the class from this column alone. Our earlier models did so and reached 98 per cent accuracy, and on live traffic they never judged a window normal. Removing the column lowered the benchmark accuracy to 85.7 per cent and made the model honest.
-
-**Q24. Do the live features match the training features exactly?**
-
-No, and we say so. Names, order and preprocessing are identical. In a comparison with the published files on one capture file, 18 of the 25 features matched exactly and 7 differed: the protocol type, five flag columns and the standard deviation. The application labels live predictions as experimental for this reason.
-
-**Q25. What are learned limits?**
-
-With the threshold of the dataset every normal window of our test traffic was flagged. So the application watches the network for three minutes after a capture starts and records the reconstruction errors of each pair of devices. Each pair then receives its own limit: one and a half times the 99th percentile of its errors, and never less than the threshold of the bundle. A window is an anomaly when its error is above the limit of its pair.
-
-**Q26. What is the danger of learned limits?**
-
-Normal now means similar to the traffic during learning. If an attack is running during learning, it is learned as normal. A device whose ordinary traffic already has very high errors gets a high limit, and an attack from it may be missed. A device that was not present during learning has no limit and is judged strictly.
-
-## 27.5 Dataset and preprocessing
-
-**Q27. Which dataset did you use and how large is it?**
-
-CICIoT2023 of the Canadian Institute for Cybersecurity, recorded with 105 IoT devices and 33 attacks. We used a copy from Kaggle with 7,845,673 records in three CSV files, 46 numerical columns and one label column with 34 values. After cleaning, 5,439,207 records remained.
-
-**Q28. The project is about IIoT. Why an IoT dataset?**
-
-The client specified this dataset. It was recorded in an IoT laboratory, not in an industrial plant, and we state this as a limitation. The attack types, flooding, scanning, spoofing and brute force, also occur in industrial networks, but industrial protocols are not represented.
-
-**Q29. How did you handle duplicates, and why before splitting the data?**
-
-Two records are duplicates when their 25 model features are exactly equal. We keep one of each; about 2.39 million records were dropped. This must happen before the split. Otherwise copies of the same record would be in the training and in the test partition, and the test would measure memory instead of learning.
-
-**Q30. What is a conflicting record?**
-
-A feature vector that occurs with two or more different labels. No model can label it correctly from its features. We removed 18,982 such vectors.
-
-**Q31. How did you split the data?**
-
-70 per cent for training, 15 for validation and 15 for testing, with the seed 42, stratified by category so that each partition has the same class shares. Training fits the models, validation chooses the threshold and the best epoch, and the test partition is used once for the final results.
-
-**Q32. What is data leakage and how did you prevent it?**
-
-Leakage means that information which would not be available in real use, or information from the test data, influences the model. We removed duplicates before the split, fitted the scaler on training data only, chose the threshold and the best epoch on validation data, used the test partition only once and removed the column that reveals the label. One weakness remains: records of the same capture session can be in different partitions, because the files carry no session information.
-
-**Q33. How are the features scaled?**
-
-In two steps. First each value x becomes sign(x) times the natural logarithm of one plus its absolute value. This pulls in the very large values. Then a StandardScaler subtracts the training mean and divides by the training standard deviation. For example, a rate of 1137.7 becomes 7.04 after the logarithm and 0.89 after scaling.
-
-**Q34. Why must the same scaler be used at inference?**
-
-The network learned from numbers scaled with one particular mean and standard deviation. If new records were scaled differently, the same traffic would give different numbers and the predictions would be meaningless. The fitted scaler and the list of feature names are therefore stored in the bundle and loaded by the application.
-
-**Q35. How did you handle class imbalance?**
-
-The data were not changed. During the training of the classifier every batch is drawn class by class, and a class with n records receives a share proportional to the square root of n. Rare classes thus appear in every batch. The category WEB rises from 0.07 to 1.49 per cent of the training examples. We also select the model by macro F1, which gives every category the same weight.
-
-## 27.6 Autoencoder
-
-**Q36. What is an autoencoder?**
-
-A neural network trained to reproduce its input through a narrow middle layer. The encoder compresses the record, the middle layer holds the compressed code, and the decoder rebuilds the record. The difference between input and output is the reconstruction error.
-
-**Q37. What is the architecture of your autoencoder?**
-
-25 inputs, dense layers of 32, 16 and 8 neurons in the encoder, 16 and 32 in the decoder, and an output layer of 25 neurons. The hidden layers use ReLU and the output layer is linear. It has 3,009 parameters.
-
-**Q38. Why is it trained on benign records only?**
-
-So that it learns what normal traffic looks like. It then rebuilds normal records well and others badly, without ever being told what an attack is. This is what allows a decision that does not depend on a list of known attacks.
-
-**Q39. How is the reconstruction error computed?**
-
-For each of the 25 features the squared difference between input and reconstruction is divided by the typical squared error of that feature on benign training records, with a lower limit of 0.001. The 25 ratios are averaged. A value of 1 means the record was rebuilt as badly as an average benign record.
-
-**Q40. How was the threshold chosen, and what is it?**
-
-On the validation partition. Every distinct error value was tried as a threshold, and the one with the highest balanced accuracy was frozen: the mean of the share of benign records below it and the detection rate averaged over the seven attack categories. The value is 0.7122.
-
-**Q41. Why did the training log show several runs of 150 epochs?**
-
-Because four autoencoder designs are trained and compared: bottlenecks of 8, 4 and 16 neurons, and one with noise added to the inputs. The one that separates benign records from each attack category best on validation data is selected, which was the bottleneck of 8.
-
-**Q42. The bottleneck of 16 had the lowest loss. Why was it not selected?**
-
-A lower loss means better reconstruction of benign records. A larger network also reconstructs attack records better, so their errors move closer to the benign ones. We want the largest difference between normal and abnormal, not the smallest error. The bottleneck of 16 had the lowest loss and the weakest separation.
-
-**Q43. Which loss function, optimiser and stopping rule were used?**
-
-Mean squared error, the optimiser Adam with a learning rate of 0.001 that is halved when the validation loss stops improving, batches of 256 records, at most 150 epochs, and early stopping after 10 epochs without improvement with the best weights restored.
-
-**Q44. What are the weaknesses of your autoencoder?**
-
-It flags 17.9 per cent of the benign test records, and it releases about half of the records of reconnaissance, man-in-the-middle, web and brute force attacks as normal, because they resemble benign traffic in our 25 statistics. It also describes the benign traffic of the dataset and not of every network.
-
-## 27.7 Artificial neural network
-
-**Q45. What is the architecture of the classifier?**
-
-25 inputs, three dense hidden layers of 256, 128 and 64 neurons with ReLU, dropout of 0.2 after the first two, and an output layer of 34 neurons with softmax. Two fixed layers then add the 34 label probabilities into 8 category probabilities. It has 50,290 parameters, of which 50,018 are trained.
-
-**Q46. Why 34 outputs when you report eight categories?**
-
-The network is trained on the original labels of the dataset, which are a finer target. A fixed layer adds the probabilities of the labels that belong to the same category. For example, the probability of DOS is the sum of the probabilities of the four DoS labels.
-
-**Q47. What does softmax do?**
-
-It converts the raw outputs of the last layer into values between 0 and 1 that add up to 1, so they can be read as probabilities. Each output is its exponential divided by the sum of all exponentials.
-
-**Q48. What is backpropagation?**
-
-The method by which the network learns. After a forward pass the loss measures the error. Backpropagation computes how much each weight contributed to it, from the last layer back to the first, and the optimiser changes each weight slightly in the direction that reduces the loss.
-
-**Q49. What is dropout and why is it used?**
-
-During training a dropout layer sets a random 20 per cent of its inputs to zero. The network cannot rely on single neurons and generalises better. At inference dropout is switched off.
-
-**Q50. What is the confidence, and does a high confidence mean the prediction is correct?**
-
-The confidence is the probability the classifier gave to the category it chose. It shows how strongly the network prefers that category. It is not the probability of being right. Among our stored test records one DOS record was classified as DDOS with 85.8 per cent confidence. The probabilities were not calibrated.
-
-**Q51. Why is the training accuracy lower than the validation accuracy?**
-
-The two are measured on different mixtures. Training batches are class-balanced and contain many more records of the difficult small classes, and dropout is active. Validation uses the natural mixture, dominated by easy classes, without dropout. It is not a sign of an error.
-
-**Q52. Why a simple dense network and not a CNN, an LSTM or a graph network?**
-
-Each record is a fixed list of 25 statistics without spatial or temporal structure, for which a dense network is the natural choice. The client specified an autoencoder and an ANN and excluded graph networks. The project rules also ask for a model that students can explain.
-
-## 27.8 Hybrid inference
-
-**Q53. Walk through what happens to one record.**
-
-The 25 columns are checked and the values validated. They are transformed and scaled. The autoencoder rebuilds them and the reconstruction error is computed. If the error is not above the threshold, the record is stored as normal with the category BENIGN. Otherwise the classifier computes eight probabilities; the highest gives the category and the confidence. If that category is BENIGN the record is stored as an unclassified anomaly, otherwise as a suspected intrusion.
-
-**Q54. What happens when the autoencoder says anomaly and the classifier says benign?**
-
-The record stays an anomaly and is stored as an unclassified anomaly requiring investigation. We do not let either model overrule the other. On the test data this concerned 3,777 records, among them 777 real attacks that would otherwise have been lost.
-
-**Q55. What happens when an attack passes the autoencoder as normal?**
-
-It is stored as normal, the classifier never sees it and no alert is raised. This happened to 12,998 attack records of the test partition, 1.65 per cent. The classifier alone would have reported 8,917 of them. This is the measured cost of the two-stage rule.
-
-**Q56. Then why not run the classifier on every record?**
-
-The client specified that only anomalous traffic is passed to the classifier. The rule also has a benefit: the classifier alone reports 16.6 per cent of benign records as attacks, the two-stage system 6.65 per cent. On a network with mostly benign traffic this difference decides whether the alarms are usable.
-
-**Q57. Which is better, the classifier alone or the two-stage system?**
-
-Neither in every respect. The two-stage system has far fewer false alarms. The classifier alone misses fewer attacks and has slightly higher accuracy over eight categories, 86.15 against 85.71 per cent. We report both.
-
-## 27.9 Evaluation metrics and results
-
-**Q58. Define accuracy, precision, recall and F1.**
-
-Accuracy is the share of all records judged correctly. Precision is the share of reported attacks that are real. Recall is the share of real attacks that were reported. F1 is the harmonic mean of precision and recall and is high only when both are high.
-
-**Q59. Why is accuracy not enough?**
-
-Our test partition is 96.7 per cent attacks. A system that calls everything an attack would have 96.7 per cent accuracy and would be useless. Accuracy rewards the large classes. We therefore report the false positive rate, the false negative rate and the macro F1.
-
-**Q60. What are your main results?**
-
-On 815,882 held-out records the two-stage system has a binary accuracy of 98.09 per cent, a false positive rate of 6.65 per cent and a false negative rate of 1.75 per cent. Over eight categories the accuracy is 85.71 per cent and the macro F1 is 0.621. These are development results on a benchmark with a row-level split.
-
-**Q61. What is macro F1 and why do you use it?**
-
-The plain average of the F1 scores of the eight categories. Every category counts equally, however small it is. It exposes weak small categories that the accuracy hides.
-
-**Q62. What does your confusion matrix show?**
-
-The diagonal is strong for DDOS, DOS and MALWARE. The largest errors are DOS predicted as DDOS and the reverse, which are 84.8 per cent of all errors. The first column shows attacks that ended as BENIGN, mainly from the four weak categories.
-
-**Q63. Why are DOS and DDOS confused?**
-
-They are the same flooding techniques from one source or from many. A record is a statistic over a few packets without addresses, so the number of sources is hardly visible. The earlier model separated them only through the column that reveals the label.
-
-**Q64. What is the ROC AUC?**
-
-The ROC curve plots recall against the false positive rate for every possible threshold. The area under it is 1.0 for a perfect score and 0.5 for a useless one. Our autoencoder reaches 0.983. A high area does not guarantee a good result at the one threshold that is finally used.
-
-**Q65. Published papers report 99 per cent on this dataset. Why is yours lower?**
-
-Three decisions lower our score and make it more realistic. We remove duplicates before splitting. We do not use 21 columns, among them the one that follows the label. And the two-stage rule releases some attacks before classification. With the earlier model that used all columns we also reached 98 per cent. We did not examine how the published studies prepared their data.
-
-**Q66. How fast is the system?**
-
-Both stages together need about 15 ms for one record on our laptop with two cores and no graphics processor, and the time hardly grows for larger batches. The models are not the bottleneck. Under flooding traffic the capture of packets falls behind.
-
-## 27.10 Application, database, alerts and testing
-
-**Q67. What is the technology stack?**
-
-Python with Flask for the backend, Waitress as web server, SQLite as database, TensorFlow and Keras for the models, scikit-learn for the scaler, Scapy for capture, and plain HTML, CSS and JavaScript with Chart.js for the pages.
-
-**Q68. How do the pages get new data?**
-
-By polling. The dashboard asks the server every 5 seconds, the monitoring page every 2 seconds and the detection page every 6 seconds. There is no push connection.
-
-**Q69. Which tables does the database have?**
-
-Three. Users, batches and detections. A user creates batches. A batch is one uploaded file or one captured window and contains detections. A detection stores the status, category, reconstruction error, threshold, confidence, addresses, protocol, time and the complete prediction as JSON.
-
-**Q70. How are passwords protected?**
-
-They are stored as salted hashes, never in clear text. The session is a signed cookie that lasts 8 hours or 30 days. After five failed sign-ins the user name and address are locked for 60 seconds, and the error message does not reveal whether a user exists.
-
-**Q71. How do you know the model files were not changed or damaged?**
-
-A manifest stores a SHA-256 checksum of every file of the bundle. The application recomputes them when it loads the bundle and refuses it on a mismatch. The bundle also contains 31 test records with their expected outputs, which our local installation reproduced.
-
-**Q72. How is an uploaded CSV file validated?**
-
-The file name must end in csv, the file may have at most 64 MB and 200,000 rows, all 25 feature columns must be present once, and every value must be a finite number. The whole file is validated before anything is stored. An error names the row and the feature.
-
-**Q73. How are alerts generated and where are they stored?**
-
-The open page remembers the highest record number it has seen. When a refresh brings newer records with the status ANOMALY, it shows a banner, a toast message and an entry in the notification bell. The alerts are kept in the browser. The detections themselves are stored in the database.
-
-**Q74. Is there acknowledgement or resolution of alerts?**
-
-No. The banner can be dismissed and the notifications can be marked as read. Acknowledgement by a named user, a status and notification by e-mail are not implemented and are listed as future work.
-
-**Q75. What does the dashboard figure 'Detected attack events' mean?**
-
-Many records can belong to one attack. Suspected attacks of the same category from the same source are grouped into one event as long as no more than 60 seconds lie between consecutive records. So the figure counts episodes, not records.
-
-**Q76. What is the difference between the evaluation page and the dashboard?**
-
-The evaluation page shows how often the models were right on labelled test data. The dashboard counts what the detector said about traffic without labels. An anomaly rate on the dashboard is not an accuracy.
-
-**Q77. How was the software tested?**
-
-With 139 automated tests in 12 files, all of which passed on 13 December 2026, with a check that the installed models reproduce their 31 stored records, and with one documented run of the complete application in a browser using the test environment.
-
-**Q78. Where were the models trained, and why not on the laptop?**
-
-In a cloud notebook that runs on Google Colab and Kaggle. The dataset has 7.8 million records, and the laptop has two cores and under 6 GB of memory. The cloud session provides a graphics processor. The laptop only loads the finished models.
-
-**Q79. Does the application need the internet or a graphics processor?**
-
-No. After installation everything runs locally on the processor. The chart library and the fonts are stored in the project, and the cloud notebook is not needed while the application runs.
-
-## 27.11 Demonstration
-
-**Q80. Are the devices in your demonstration real?**
-
-No. They are simulated by small programs with their own loopback addresses on the same computer. Their packets are genuine TCP and UDP packets and are captured by the same code as a real adapter, but their content is random and no industrial hardware is involved.
-
-**Q81. Why is everything flagged during the first three minutes?**
-
-During the learning period the windows are still judged against the threshold from the dataset, which does not fit this traffic. After three minutes each pair of devices has its own limit and normal traffic is judged normal. In our run 221 of 223 windows were then normal.
-
-**Q82. The simulated port scan is shown as DOS. Why?**
-
-The detection was reliable: all 90 windows of the attacker were flagged. The category name is approximate. The classifier learned the port scans of the dataset, made with other tools on other devices, and a burst of short connection attempts looks like a flood to it. We state this openly.
-
-**Q83. How do you know that a live detection is correct?**
-
-For live traffic there is no ground truth, so we never claim correctness. In the test environment we only know which device sends the simulated attack. For the uploaded sample file the true categories are known and can be compared row by row.
-
-**Q84. Could you connect a real camera or controller?**
-
-The application does not connect to devices. It captures packets on a network adapter of its computer. Any device whose IPv4 traffic passes that adapter appears automatically as a device card. To see traffic between other devices, the monitoring computer must be their gateway or receive a mirror port of the switch. We did not test this with industrial devices.
-
-**Q85. What happens if someone starts a capture on a network without permission?**
-
-The server refuses every start request unless it was started with the authorisation setting. That setting is the responsibility of the person who runs the server. Capturing traffic of a network without permission is not allowed, and our demonstration uses loopback traffic only.
-
-## 27.12 Originality, limitations and future work
-
-**Q86. Is the code copied from somewhere?**
-
-No third-party source code is inside our modules. We use libraries as installed packages, the chart library as one file under the MIT licence, and three fonts under an open licence. The dataset is public and is cited.
-
-**Q87. What are the main limitations of your project?**
-
-The dataset is from an IoT laboratory, not from industry. Four attack categories are detected at rates around one half. Seven live features differ from the dataset. The evaluation uses a row-level split. The system was never tested with real IIoT devices. Alerts exist only in the browser.
-
-**Q88. Is the system ready for a factory?**
-
-No. It is a working detection aid for laboratories, teaching and small test networks. Before industrial use it would need validation in an authorised IIoT test network, a capture path that keeps up with heavy traffic, user roles and server-side alert management.
-
-**Q89. What is the most important thing you learned?**
-
-That a high accuracy on a benchmark does not mean a model works on a real network. Our first models had 98 per cent accuracy and never judged a live window normal, because they relied on a column that does not exist in reality and because local traffic differs from the dataset. Measuring this gap and building a remedy taught us more than the accuracy figure.
-
-**Q90. What would you do next?**
-
-First, validate the system in an authorised test network with real devices. Second, compute the training features from the packet files of the dataset with our own extractor, so that training and live monitoring use exactly the same representation. Third, evaluate with whole capture sessions held out, and add alert management on the server.
-
-**Q91. If the autoencoder misses half of the reconnaissance attacks, what is the use of the system?**
-
-It detects the loud attacks, flooding and Mirai, almost completely, and these are the attacks that threaten the availability of devices. For the quiet attacks it is not reliable, and we say so. A real installation would combine it with other measures. Knowing precisely what a tool cannot do is part of using it responsibly.
-
-
-# Appendix A. Dataset Feature Dictionary
-
-## A.1 Reading the dictionary
-
-Table A.1 lists the 46 numerical columns of the dataset in the order of the CSV files. All columns are numbers and are read by the project as 32-bit floating point values; the target is the text column `label` with 34 values (Table 8.2). The table has the following columns.
-
-1. **Description** is the short description published by the authors of the dataset [1], as stored in the configuration cell of the training notebook and in the feature schema of the model bundle.
-2. **Unit** is given where the project verified it or where it follows from the audited values. "Not verified" means that the project could not establish the unit. The ranges of the removed columns were not audited.
-3. **Purpose** states in one phrase what the column tells a detector. These phrases are explanations written for this document and are not taken from the dataset paper.
-4. **Use** states whether the installed bundle `final-03` reads the column, with its position in the input vector, or the recorded reason for its removal.
-
-Section 8.6 lists the columns whose actual values differ from what their names suggest, and Section 13.7 gives the exact computation of the 25 model inputs in the live extractor.
-
-## A.2 Dictionary
-
-**Table A.1** Feature dictionary of the 46 dataset columns
-
-| No. | Column | Description published with the dataset | Unit | Purpose for detection | Use in the installed models |
-|---|---|---|---|---|---|
-| 1 | `flow_duration` | Packet flow duration | seconds, by observation | Length of the window in time | Removed: not reproducible from a packet window |
-| 2 | `Header_Length` | Header length | not verified | Size of the packet headers | Removed: not reproducible from a packet window |
-| 3 | `Protocol Type` | Numeric protocol code | protocol number | Which transport protocol dominates the window | Model input 1 |
-| 4 | `Duration` | IP time to live | hops (time to live) | Distance and operating system of the sender; verified to be the time-to-live field | Model input 2 |
-| 5 | `Rate` | Flow packet rate | packets per second | Intensity of the traffic; floods have very high rates | Model input 3 |
-| 6 | `Srate` | Outbound packet rate | packets per second | Intensity in the outbound direction | Removed: repeats Rate |
-| 7 | `Drate` | Inbound packet rate | packets per second | Intensity in the inbound direction | Removed: nearly constant in the training data |
-| 8 | `fin_flag_number` | TCP FIN flag value | 0 to 1 | Closing of connections | Model input 4 |
-| 9 | `syn_flag_number` | TCP SYN flag value | 0 to 1 | Opening of connections; scans and SYN floods raise it | Model input 5 |
-| 10 | `rst_flag_number` | TCP RST flag value | 0 to 1 | Refused or aborted connections; scans raise it | Model input 6 |
-| 11 | `psh_flag_number` | TCP PSH flag value | 0 to 1 | Delivery of application data | Model input 7 |
-| 12 | `ack_flag_number` | TCP ACK flag value | 0 to 1 | Acknowledged, established traffic | Model input 8 |
-| 13 | `ece_flag_number` | TCP ECE flag value | 0 to 1 | Congestion notification | Removed: nearly constant in the training data |
-| 14 | `cwr_flag_number` | TCP CWR flag value | 0 to 1 | Congestion notification | Removed: nearly constant in the training data |
-| 15 | `ack_count` | Count of packets with TCP ACK set | packets | Number of acknowledging packets | Removed: not reproducible from a packet window |
-| 16 | `syn_count` | Count of packets with TCP SYN set | packets | Number of connection attempts | Removed: not reproducible from a packet window |
-| 17 | `fin_count` | Count of packets with TCP FIN set | packets | Number of closing packets | Removed: not reproducible from a packet window |
-| 18 | `urg_count` | Count of packets with TCP URG set | packets | Number of urgent packets | Removed: not reproducible from a packet window |
-| 19 | `rst_count` | Count of packets with TCP RST set | packets | Number of reset packets | Removed: not reproducible from a packet window |
-| 20 | `HTTP` | Indicator for HTTP | 0 to 1 | Web traffic on port 80 | Model input 9 |
-| 21 | `HTTPS` | Indicator for HTTPS | 0 to 1 | Encrypted web traffic on port 443 | Model input 10 |
-| 22 | `DNS` | Indicator for DNS | 0 to 1 | Name lookups on port 53 | Model input 11 |
-| 23 | `Telnet` | Indicator for Telnet | 0 to 1 | Remote terminal on port 23 | Removed: constant in the training data |
-| 24 | `SMTP` | Indicator for SMTP | 0 to 1 | Mail transfer on port 25 | Model input 12 |
-| 25 | `SSH` | Indicator for SSH | 0 to 1 | Secure shell on port 22 | Model input 13 |
-| 26 | `IRC` | Indicator for IRC | 0 to 1 | Chat protocol on port 6667 | Removed: constant in the training data |
-| 27 | `TCP` | Indicator for TCP | 0 to 1 | Share of TCP traffic | Model input 14 |
-| 28 | `UDP` | Indicator for UDP | 0 to 1 | Share of UDP traffic | Model input 15 |
-| 29 | `DHCP` | Indicator for DHCP | 0 to 1 | Address assignment on ports 67 and 68 | Model input 16 |
-| 30 | `ARP` | Indicator for ARP | 0 to 1 | Address resolution; spoofing raises it | Model input 17 |
-| 31 | `ICMP` | Indicator for ICMP | 0 to 1 | Control messages; ping floods raise it | Model input 18 |
-| 32 | `IPv` | Indicator for IPv | 0 to 1 | Share of IP packets | Model input 19 |
-| 33 | `LLC` | Indicator for LLC | 0 to 1 | Link layer indicator | Removed: repeats IPv |
-| 34 | `Tot sum` | Sum of flow packet lengths | bytes | Volume of the window | Model input 20 |
-| 35 | `Min` | Minimum flow packet length | bytes | Smallest packet | Model input 21 |
-| 36 | `Max` | Maximum flow packet length | bytes | Largest packet | Model input 22 |
-| 37 | `AVG` | Mean flow packet length | bytes | Typical packet size | Model input 23 |
-| 38 | `Std` | Standard deviation of flow packet lengths | bytes | Variation of the packet size; floods of identical packets give 0 | Model input 24 |
-| 39 | `Tot size` | Packet length | bytes | Packet length; equals the mean length in the live extractor | Model input 25 |
-| 40 | `IAT` | Elapsed time since previous packet | not verified | Time between packets | Removed: follows the class label instead of the traffic |
-| 41 | `Number` | Flow packet count | packets | Number of packets of the window | Removed: not reproducible from a packet window |
-| 42 | `Magnitue` | Square root of summed directional mean packet lengths | derived from bytes | Combined mean packet size of both directions | Removed: function of AVG |
-| 43 | `Radius` | Square root of summed directional packet-length variances | derived from bytes | Combined variation of packet size of both directions | Removed: function of Std |
-| 44 | `Covariance` | Covariance of directional packet lengths | derived from bytes | Joint variation of the packet sizes of both directions | Removed: not reproducible from a packet window |
-| 45 | `Variance` | Ratio of directional packet-length variances | ratio | Ratio of the variations of the two directions | Removed: not reproducible from a packet window |
-| 46 | `Weight` | Product of incoming and outgoing packet counts | packets squared | Product of the packet counts of both directions | Removed: not reproducible from a packet window |
-
-## A.3 Model input vector
-
-The installed models receive the following 25 columns in exactly this order, which is stored in `feature_schema.json`: `Protocol Type`, `Duration`, `Rate`, `fin_flag_number`, `syn_flag_number`, `rst_flag_number`, `psh_flag_number`, `ack_flag_number`, `HTTP`, `HTTPS`, `DNS`, `SMTP`, `SSH`, `TCP`, `UDP`, `DHCP`, `ARP`, `ICMP`, `IPv`, `Tot sum`, `Min`, `Max`, `AVG`, `Std`, `Tot size`.
-
-An uploaded CSV file must contain these 25 column names. It may contain the other 21 columns of the dataset and a label column; they are ignored. The optional columns `source_ip`, `destination_ip` and `protocol` are stored with the predictions when they are present.
-
-
-# Appendix B. API Reference
-
-## B.1 Conventions
-
-All endpoints are served by the same server as the pages, by default at `http://127.0.0.1:5001`. Requests and responses use JSON unless a table states otherwise. Every endpoint except those of Table B.1 and the health request requires a session; without one the answer is status 401 with `{"error": "Authentication required."}`. Every error has the form `{"error": "message"}`. Requests that change data are refused with status 403 when their `Origin` or `Referer` header names another site. Times in JSON responses are UTC in ISO 8601 form; times in CSV exports are Indian Standard Time with the offset. The reference was written from `backend/routes/auth.py` and `backend/routes/api.py` of the documented copy.
-
-## B.2 Authentication
-
-**Table B.1** Authentication endpoints
-
-| Endpoint | Method | Purpose | Request parameters | Response | Errors |
-|---|---|---|---|---|---|
-| `/api/auth/register` | POST | Create an account and sign in | JSON or form: `username` (3 to 32 letters, digits, underscores), `password` (at least 8 characters) | 201 with `ok`, `username`; session cookie | 400 invalid input or name taken; 403 self-registration disabled |
-| `/api/auth/login` | POST | Start a session | `username`, `password`, optional `remember` (true extends the session to 30 days) | 200 with `ok`, `username`; session cookie | 401 invalid user name or password; 429 locked, with `Retry-After` |
-| `/api/auth/logout` | POST | End the session | None | 200 with `ok` | None |
-| `/api/auth/session` | GET | Ask whether a session exists | None | 200 with `authenticated`, `username` | 401 with `authenticated: false` |
-
-## B.3 State of the server and the model
-
-Table B.2 describes the three endpoints that report the state of the server and of the model bundle and that reload the bundle.
-
-**Table B.2** State endpoints
-
-| Endpoint | Method | Purpose | Request parameters | Response | Errors |
-|---|---|---|---|---|---|
-| `/api/health` | GET | Basic state; no session needed | None | `ok`, `models_available`, `registration_open`, `capture_authorized`, `capture_interface` (only for signed-in users), `monitor_running`, `simulator_enabled` | None |
-| `/api/model/status` | GET | State of the model bundle | None | Loaded: `available: true`, `message`, `features`, `classes`, `threshold`, `attack_threshold`, `model_directory`. Not loaded: `available: false`, `message`, `model_directory` | None |
-| `/api/model/reload` | POST | Try to load the bundle again after a failed attempt | None | Same as the status | None |
-
-## B.4 Dashboard, file analysis and history
-
-The endpoints behind the dashboard, the upload page and the history page are described in Table B.3.
-
-**Table B.3** Dashboard, upload and history endpoints
-
-| Endpoint | Method | Purpose | Request parameters | Response | Errors |
-|---|---|---|---|---|---|
-| `/api/dashboard` | GET | All figures of the dashboard for one selection | Query: `source` = `all`, `csv`, `live` or `simulated`; `range` = `1h`, `24h` or `all` | `summary` (total, normal, anomalous, attacks, unclassified, autoencoder_flagged, batches, anomaly_rate, attack_rate, last_detection), `categories`, `attack_categories`, `recent`, `recent_suspicious`, `activity` (bucket_seconds and buckets with start, normal, unclassified, attacks), `kpis` (devices, attack_source_devices, affected_device_count, affected_devices, records_by_source, attack_events, attack_events_by_type, attack_event_gap_seconds), `scope`, `monitor`, `model` | 400 unknown source or range |
-| `/api/upload` | POST | Predict every row of a CSV file and store the result | Multipart form with the field `file`; name ending in `.csv`; at most 64 MB and 200,000 rows | 201 with `batch_id`, `rows`, `duration_ms`, `normal`, `anomalies`, `attacks`, `category_counts`, `preview` (first 100 predictions), `preview_truncated`, `filename` | 400 invalid file or values; 413 too large; 503 model bundle unavailable |
-| `/api/batches/<id>/predictions.csv` | GET | Download all predictions of one batch | Path: batch identifier | CSV with id, detected_at, traffic_status, predicted_category, detection_status, reconstruction_error, threshold, confidence, source_ip, destination_ip, protocol, inference_ms | 404 no predictions for the batch |
-| `/api/detections` | GET | Page through the stored detections, newest first | Query: `limit` (1 to 500, default 50), `offset`, `category`, `status` (`ANOMALY` or `NORMAL`) | `total` and `items`; each item holds the columns of the detection and `detail`, the complete prediction with the class probabilities | 400 invalid limit, offset or category |
-| `/api/detections/export.csv` | GET | Export all detections that match the filters | Query: `category`, `status` | CSV file `attack_history.csv` with the same columns as the batch download | None |
-
-## B.5 Live monitoring and learned limits
-
-Table B.4 describes the seven endpoints for the capture and for the learned limits.
-
-**Table B.4** Monitoring endpoints
-
-| Endpoint | Method | Purpose | Request parameters | Response | Errors |
-|---|---|---|---|---|---|
-| `/api/monitoring/status` | GET | Everything the monitoring page shows | None | Capture state (`running`, `interface`, `interface_id`, `origin`, `packets_captured`, `windows_processed`, `last_window_at`, `last_error`, `started_at`), `recent` (latest 60 live detections), `stats` (window, anomalies, attacks), `traffic` (counters and series per device and protocol), `baseline` (state of learning and learned limits), `simulator` | None |
-| `/api/monitoring/interfaces` | GET | List the interfaces that can be captured | None | `interfaces` (id, name, description, address, loopback) and `configured` | 503 capture library missing |
-| `/api/monitoring/start` | POST | Start a capture | JSON: optional `interface` (identifier, name or description); otherwise the configured interface | 202 with the capture state | 403 capture not authorised; 400 unknown interface or already running; 503 model bundle unavailable |
-| `/api/monitoring/stop` | POST | Stop the capture | None | 200 with the capture state | None |
-| `/api/monitoring/baseline/learn` | POST | Start a learning period for the running capture | JSON: optional `seconds` (30 to 900, default 180) | 202 with the baseline state | 400 no capture running or invalid duration; 503 model bundle unavailable |
-| `/api/monitoring/baseline/cancel` | POST | Cancel a running learning period; earlier limits stay | None | Baseline state | None |
-| `/api/monitoring/baseline/forget` | POST | Delete the learned limits | None | Baseline state | None |
-
-The baseline state has the fields `state` (`none`, `learning`, `active` or `stale`), `message`, `rule` (percentile 99, margin 1.5, minimum of 5 batches), `default_seconds`, `bundle_threshold`, `learning` (seconds, seconds_left, batches, conversations) and `learned` (learned_at, seconds, origin, interface, run_id and one entry per pair with batches, median, percentile, highest and limit).
-
-## B.6 Test environment
-
-The four endpoints of the test environment are given in Table B.5.
-
-**Table B.5** Simulator endpoints (available only when `IIOT_SIMULATOR_ENABLED` is true)
-
-| Endpoint | Method | Purpose | Request parameters | Response | Errors |
-|---|---|---|---|---|---|
-| `/api/simulator/start` | POST | Start the simulated devices | None | `enabled`, `running`, `started_at`, `devices` (name, address, role, description, messages_sent), `attack`, `attacks`, `errors` | 403 simulator disabled; 400 start failed |
-| `/api/simulator/stop` | POST | Stop the simulated devices and any attack | None | As above | 403 simulator disabled |
-| `/api/simulator/attack` | POST | Start a simulated attack | JSON: `kind` = `port_scan`, `udp_flood` or `connection_flood`; optional `source`, `target` (loopback addresses), `seconds` (default 15, at most 60) | As above, with the running `attack` and its `seconds_left` | 403 simulator disabled; 400 invalid attack, address or duration |
-| `/api/simulator/attack/stop` | POST | Stop the running attack | None | As above | 403 simulator disabled |
-
-## B.7 Evaluation results
-
-Table B.6 describes the three endpoints that deliver the stored evaluation results, the graphs and the report file.
-
-**Table B.6** Evaluation endpoints
-
-| Endpoint | Method | Purpose | Request parameters | Response | Errors |
-|---|---|---|---|---|---|
-| `/api/evaluation` | GET | Stored results of the training run | None | `metrics` (autoencoder, ann, hybrid, as written by the notebook), `graphs` (name and address of every picture), `missing` (result files that were not found), `model_metadata`, `threshold` | None; missing files are listed, not replaced |
-| `/api/graphs/<folder>/<file>` | GET | One graph picture | Path: `folder` = `graphs` or `dataset`; file name | PNG picture | 404 unknown graph |
-| `/api/evaluation/report.csv` | GET | All stored metrics as one table | None | CSV with model, section, metric, value | 404 no metrics stored |
-
-## B.8 Pages
-
-The server also delivers the pages `/login`, `/register`, `/dashboard`, `/monitoring`, `/detection`, `/upload`, `/evaluation` and `/about`, the static files under `/assets`, and redirects `/` to the dashboard or the sign-in page and `/history` to `/detection`. A protected page redirects to `/login` without a session.
-
-
-# Appendix C. Client Requirement Traceability Matrix
-
-## C.1 Basis of the matrix
-
-The requirement document of the client is not stored in the repository. The matrix is therefore based on the review in which the project team recorded the twelve sections of that document on 11 December 2026, and its numbering follows the sections of the client document as that review gives them. The status of each requirement was established anew for this document from the source code, the installed bundle `final-03`, the automated tests and the documented run; it replaces the statuses of the earlier review.
-
-The status words are: **Met**, the requirement is implemented and evidence of its working exists; **Partly**, it works with the stated gap; **Deviation**, the implementation differs from the wording of the requirement; **Corrected**, the requirement was changed in agreement with the client; **Not met**, the requirement is open.
-
-## C.2 Matrix
-
-**Table C.1** Traceability of the client requirements
-
-| Section | Client requirement | Implementation | Verification evidence | Status |
-|---|---|---|---|---|
-| 2.1 | CICIoT2023 is used for training and evaluation | Training notebook and its configuration cell | Dataset files with checksums in `model_metadata.json`; Tables 8.1 and 8.6 | Met |
-| 2.2 | Cleaning and preprocessing of the data | `prepare_data` in the training notebook; `backend/detection/preprocessing.py` | Audit result (Table 8.6); automated tests (Chapter 21) | Met |
-| 2.3 | "71 numerical features" | The dataset has 46 numerical columns; the models read 25 | Audit of the files. The requirements review records that the client agreed on 11 December 2026 that 71 was a mistake; that correspondence is not in the repository | Corrected |
-| 2.4 | Feature scaling | `compress_features`, `scale_features`; `scaler.joblib` | Table 9.4; `test_signed_log_transform_is_monotonic_and_defined_everywhere` | Met |
-| 2.5 | Handling of class imbalance | `class_sampling_probabilities` in the training notebook | Table 9.5; `test_class_sampling_shares_follow_the_balance_setting` | Met |
-| 2.6 | Same feature names and order in training and testing | `feature_schema.json`; `align_features` | `test_reordered_features_ignore_metadata_and_labels` | Met |
-| 3.1 | Stage 1: autoencoder trained on benign traffic; reconstruction error against an optimised threshold gives normal or anomaly | Notebook section 8; `reconstruction_errors`; `threshold.json` | Chapter 10; automated tests (Chapter 21) | Met |
-| 3.2 | Stage 2: only anomalous traffic is passed to the ANN, which names the category | `hybrid_outputs` in `backend/detection/predictor.py` | `test_only_anomalous_rows_are_classified`; reproduction of the 31 stored records (Section 21.5) | Met |
-| 3.3 | Confidence from the actual output probabilities of the model | `predict_batch` | Class probabilities stored with every detection; Figure 16.6 | Met |
-| 3.4 | Classes BENIGN, RECON, DOS, DDOS, MITM, MALWARE, WEB, BRUTEFORCE | `class_mapping.json` | Table 8.2. MITM is the spoofing group and MALWARE the Mirai group of the dataset | Met |
-| 4.1 | Capture from an authorised network or simulator | `packet_capture.py`, `live_monitor.py`, `simulator/network.py` | Documented run of the test environment; one capture on a wireless adapter | Partly: no IIoT test network |
-| 4.2 | Extraction of flow features | `feature_extraction.py` | `test_window_features_are_finite_and_schema_ordered`; comparison of Section 13.9 | Partly: windows per pair of addresses; 7 of 25 values differ from the dataset |
-| 4.3 | Same feature format as in training | `to_schema` | Section 13.9 | Partly: same names and order, values partly different |
-| 4.4 | Same preprocessing and scaling | One `Predictor` for files and capture | Chapter 12 | Met |
-| 4.5 to 4.8 | Autoencoder, threshold, ANN for anomalies, category | `hybrid_outputs` with one threshold per record; `local_baseline.py` | Documented run; automated tests (Chapter 21) | Met; the live threshold is a learned limit, an addition to the client document |
-| 4.9 | Immediate display of results | Monitoring page, refresh every 2 seconds | Figures 14.3 to 14.6 | Met |
-| 4.10 | Storage in attack logs | Table `detections`; Detection and History page | 842 windows stored in the documented run; Figure 16.7 | Met |
-| 4.11 | Continuous monitoring without CSV uploads | Capture thread of `LiveMonitor` | Documented run | Met |
-| 4.12 | Demonstration with benign and simulated attack traffic | Test environment with learned limits | 221 of 223 normal windows judged normal; 90 of 90 attacker windows flagged (Table 14.4) | Met in the test environment; category names approximate |
-| 5.1 | Flask backend; HTML, CSS and JavaScript frontend | `backend`, `frontend` | Chapter 15 | Met |
-| 5.2 | Pages: login, registration, dashboard, upload, evaluation, monitoring, about, logout | `frontend/*.html`; `backend/routes/pages.py` | Figures 16.1 to 16.16 | Met; the About page lacks the navigation (defect) |
-| 5.3 | "Attack Detection" and "Attack History" as two pages | One page `detection.html`; `/history` redirects to it | Figure 16.5 | Deviation: merged; to be confirmed with the client |
-| 5.4 | Dashboard: total records, normal, anomalous, detected attacks | Cards and outcome chart of the dashboard | Figure 17.1 | Met in a different arrangement |
-| 5.5 | Dashboard: category distribution, live detection status, recent attack alerts | Dashboard charts, status line and alert list | Figures 17.1 and 17.2 | Met |
-| 5.6 | Dashboard: model performance metrics | Shown on the page Model Evaluation, not on the dashboard | Figure 16.13. The requirements review of 11 December records them on the dashboard; the documented copy does not show them there | Deviation: to be confirmed with the client |
-| 6.1 | Output per record: status, category, reconstruction error, threshold, confidence, time, source and destination address, protocol | Table `detections`; detection page; CSV export | Figures 16.6 and 16.8; `test_history_filters_and_csv_export_headers` | Met |
-| 6.2 | BENIGN for normal traffic | `predict_batch` | Table 12.1 | Met |
-| 6.3 | No actual class or correctness claim for live traffic | Wording of the pages | Note on the detection page (Figure 16.5) | Met |
-| 7.1 | Graphs 1 to 12 and 15 from real training and evaluation results | `results/graphs` | Chapter 20 | Met for `final-03` |
-| 7.2 | Graphs 13 and 14: real-time traffic and attack timeline | Live charts of the monitoring page | Figures 14.3 to 14.6 and 17.4 | Met as live charts of simulated traffic |
-| 7.3 | Graphs on the pages and download of graphs and reports | Evaluation page with download buttons | Figures 16.13 and 16.14; the downloads were not exercised for this document | Implemented |
-| 8.1 | Accuracy, macro precision, recall, F1, class-wise scores, confusion matrix, ROC AUC, false positive rate, inference time | `results/metrics` | Chapter 19 | Met as a development evaluation with a row-level division |
-| 9.1 | Dashboard alerts | `raiseAnomalyAlerts` in `common.js` | Figure 18.1 | Met; in the browser only |
-| 9.2 | Live traffic charts | Monitoring page | Figures 14.3 to 14.6 | Met |
-| 9.3 | History with date and time | Detection page, times in IST | Figure 16.5 | Met |
-| 9.4 | CSV download of predictions | `/api/batches/<id>/predictions.csv`, `/api/detections/export.csv` | `test_upload_predicts_stores_and_exports` | Met |
-| 9.5 | Error handling for invalid CSV files and missing features | `preprocessing.py`; upload route | `test_upload_rejects_bad_files` | Met |
-| 9.6 | Secure login | `auth.py`, `security.py` | Tests of Table 21.3, TC-01 to TC-05 and TC-36 | Met |
-| 9.7 | Folder structure and requirements file with installation instructions | `backend/requirements.txt`; `README.md`; start scripts | Chapter 22 | Met |
-| 9.8 | Trained model files and backup of the final run | `backend/models` on the project computer | The three binary files are excluded from version control; the archive of `final-03` is not in the project folder | Partly: keep the archive with the project |
-| 10 | Demonstration sequence of the client document | Chapter 23 | Documented run | Met in the test environment; the original step list was not available |
-| 11.1 | Title unchanged; autoencoder and ANN; CICIoT2023; no graph network | Whole project | Source code | Met |
-| 11.2 | No sample values shown as detection results | Pages and `DetectionService.evaluation` | `test_evaluation_reports_missing_outputs_without_inventing_metrics` | Met; old test detections should be cleared before a demonstration |
-| 11.3 | No claim of real-time detection unless every part works | Page label "experimental live predictions" | Section 13.9 | Respected |
-| 11.4 | Validation in an authorised IIoT test environment | None | None | Not met |
-
-## C.3 Summary
-
-Of the 45 requirements of Table C.1, 37 are met, some of them with a stated qualification, 4 are met partly, 2 are implemented with a deviation, 1 was corrected in agreement with the client, and 1 is not met.
-
-The open and qualified points are the following.
-
-1. **Validation in an authorised IIoT test environment (11.4)** has not been carried out. This also limits requirement 4.1.
-2. **Agreement of live features with the training data (4.2 and 4.3)** is partial. The learned limits make the normal or anomalous decision usable for live traffic; the category names remain approximate.
-3. **Two deviations in the pages (5.3 and 5.6)** should be confirmed by the client: detection and history are one page, and the model performance is shown on the evaluation page instead of the dashboard.
-4. **Backup of the trained model (9.8).** The model files exist on the project computer. The archive of the run should be stored with the project, because version control does not contain the binary files.
-
-## C.4 Functions added beyond the client document
-
-The following functions are implemented although the recorded client requirements do not ask for them: limits learned from the monitored network, the test environment with simulated devices and attacks, the third outcome "unclassified anomaly", the unknown-attack test of the notebook, verification of the bundle by checksums, the restriction of the dashboard by source and period, counters and cards per device, and the dark theme.
-
-
-# Appendix D. Information Required Before Final Submission
-
-This appendix collects everything that could not be established from the project folder, and every decision that only the students, their guide or the client can take. Each point should be settled before the official report is submitted.
-
-## D.1 Information that is missing
-
-Table D.1 lists the information that is still missing, the reason why each item is needed and the person who can provide it.
-
-**Table D.1** Missing information
-
-| No. | Item | Why it is needed | Who can provide it |
-|---|---|---|---|
-| 1 | The original abstract and requirement document of the client | This documentation could only use the review written by the project team. The abstract of Chapter 1 was written from the implementation, not from the client's abstract | Client or project lead |
-| 2 | Written record of the client's agreement that "71 features" was a mistake and that 46 is correct | The correction is reported in the review only | Client |
-| 3 | Report format of the college: template, chapter order, citation style, page limits, font and margins | The chapters follow a common order; the college format takes precedence | Guide |
-| 4 | Names and register numbers of the students, name of the guide, department, college, university and academic year; certificate, declaration and acknowledgement pages | Not present in the project folder; the front matter leaves them out | Students |
-| 5 | Exact spelling of the title | The task states "Deep Learning Based"; the application, the README and the project rules write "Deep Learning-Based" | Guide or client |
-| 6 | Address, publisher and licence terms of the dataset copy `himadri07/ciciot2023` on Kaggle, and how it was sampled from the full release | The copy is named in the notebook only; its page could not be verified for this document | Students |
-| 7 | Terms of use of the original dataset and the citation its authors request | To be checked on the page of the institute [2] | Students |
-| 8 | Evidence of the training platform: the executed notebook with its outputs, the kind of graphics processor and the total duration | The installed bundle records a Kaggle session. If the report names Google Colab, the output of a Colab run must be kept | Students |
-| 9 | The archive of the run `final-03` | The three binary model files are excluded from version control; the archive is the only portable copy and was not found in the project folder | Project lead |
-| 10 | Minimum hardware and memory use of the running application | Not measured; Table 6.3 lists only the machine that was used | Students, by measurement |
-| 11 | Confirmation by the client of the two page deviations: merged Detection and History page; model performance on the evaluation page instead of the dashboard | Appendix C, requirements 5.3 and 5.6 | Client |
-| 12 | Licence of the project repository | The folder contains no licence file | Project lead |
-| 13 | Licence terms of Npcap for the intended use in the college | Not examined | Students |
-| 14 | Which commit of the repository is submitted | The documented copy is commit `cd0c3b0` with uncommitted changes | Project lead |
-
-## D.2 Work that remains to be done
-
-**Table D.2** Open work
-
-| No. | Task | Reason |
-|---|---|---|
-| 1 | Read every cited paper in full and adjust Chapter 4 where necessary | Only abstracts and publisher pages were consulted for this document |
-| 2 | Check reference [19] against the paper: two indexes give different author orders and two digital object identifiers that differ in one digit. Check the page range of reference [18] | Bibliographic accuracy |
-| 3 | Decide on the validation in an authorised IIoT test network: carry it out, or state its absence as a limitation in the report and in the viva | Requirement 11.4 of the client |
-| 4 | Repeat the comparison of the live extractor with the published dataset files using the present code, and on more than one capture file | The stored result predates later corrections (Section 13.9) |
-| 5 | Retake the screenshots if the pages are changed after 13 December 2026, 13:56 IST | The pages were being restyled by other tools while this document was written; Chapters 16 to 18 describe the frozen copy |
-| 6 | Consider retaking the screenshots with an empty database | The present screenshots show the test data of the developers, among them a private network address of the development computer and addresses of internet hosts |
-| 7 | Correct the About page or mention the defect | Section 15.2 |
-| 8 | Bring the project documents listed in Table E.3 up to date | They still describe earlier states |
-| 9 | Run the application once on Linux if the report claims Linux support as tested | Not executed for this document |
-| 10 | Rewrite the text in the students' own words where the college requires it, and run the similarity check that the college prescribes | Academic integrity rules of the institution |
-| 11 | Renumber the references in the order of first citation if the college requires strict IEEE numbering | Section 26.1 |
-
-## D.3 Statements that must not be made without further evidence
-
-1. That the system was validated on IIoT devices or in an industrial network.
-2. That live feature extraction reproduces the training representation.
-3. That the reported metrics hold for unseen capture sessions or for real networks.
-4. That the category names for captured traffic are reliable.
-5. That the system outperforms published methods on CICIoT2023.
-6. That the models were trained on Google Colab, unless the output of such a run is kept.
+The diagrams of this document were drawn with Mermaid 10.9.3 from the source files in `diagrams/src`, and the graphs of the training run with Matplotlib in the notebook. The project folder itself contains no licence file; a licence should be chosen before the repository is published (Part C of the viva guide, `Viva-Guide.pdf`).

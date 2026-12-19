@@ -165,7 +165,7 @@ Of the 39 columns of the published file, 26 matched, 12 differed and one has no 
 | `ack_flag_number` | 0.6281 | 0.9337 | 24.2 | Any-packet rule against a share of packets |
 | `Std` | 303.2044 | 287.6449 | 3.2 | Population formula against sample formula; the ratio 0.9487 is the square root of 0.9 |
 
-Two remarks limit this evidence. The comparison covers one capture file of one attack type. The stored result was produced with an earlier version of the extractor: it still shows the column `LLC` as 0, whereas the present code sets it equal to `IPv`. The comparison should be repeated with the present code before the report is finalised (Appendix D). The text at the top of `feature_extraction.py` still states that the comparison is open, which contradicts the stored result file.
+Two remarks limit this evidence. The comparison covers one capture file of one attack type. The stored result was produced with an earlier version of the extractor: it still shows the column `LLC` as 0, whereas the present code sets it equal to `IPv`. The comparison should be repeated with the present code before the report is finalised (Part C of the viva guide, `Viva-Guide.pdf`). The text at the top of `feature_extraction.py` still states that the comparison is open, which contradicts the stored result file.
 
 ### 13.9.2 Effect on captured traffic with the threshold of the bundle
 

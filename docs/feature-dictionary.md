@@ -1,8 +1,10 @@
-# Appendix A. Dataset Feature Dictionary
+# Dataset Feature Dictionary
 
-## A.1 Reading the dictionary
+The 46 numerical columns of CICIoT2023 and the 25 that the installed models read. Chapter, section, table and figure numbers such as Section 8.6 refer to the project report, `docs/academic-report/Academic-Project-Reference.pdf`.
 
-Table A.1 lists the 46 numerical columns of the dataset in the order of the CSV files. All columns are numbers and are read by the project as 32-bit floating point values; the target is the text column `label` with 34 values (Table 8.2). The table has the following columns.
+## 1. Reading the dictionary
+
+Table 1 lists the 46 numerical columns of the dataset in the order of the CSV files. All columns are numbers and are read by the project as 32-bit floating point values; the target is the text column `label` with 34 values (Table 8.2). The table has the following columns.
 
 1. **Description** is the short description published by the authors of the dataset [1], as stored in the configuration cell of the training notebook and in the feature schema of the model bundle.
 2. **Unit** is given where the project verified it or where it follows from the audited values. "Not verified" means that the project could not establish the unit. The ranges of the removed columns were not audited.
@@ -11,9 +13,9 @@ Table A.1 lists the 46 numerical columns of the dataset in the order of the CSV 
 
 Section 8.6 lists the columns whose actual values differ from what their names suggest, and Section 13.7 gives the exact computation of the 25 model inputs in the live extractor.
 
-## A.2 Dictionary
+## 2. Dictionary
 
-**Table A.1** Feature dictionary of the 46 dataset columns
+**Table 1** Feature dictionary of the 46 dataset columns
 
 | No. | Column | Description published with the dataset | Unit | Purpose for detection | Use in the installed models |
 |---|---|---|---|---|---|
@@ -64,7 +66,7 @@ Section 8.6 lists the columns whose actual values differ from what their names s
 | 45 | `Variance` | Ratio of directional packet-length variances | ratio | Ratio of the variations of the two directions | Removed: not reproducible from a packet window |
 | 46 | `Weight` | Product of incoming and outgoing packet counts | packets squared | Product of the packet counts of both directions | Removed: not reproducible from a packet window |
 
-## A.3 Model input vector
+## 3. Model input vector
 
 The installed models receive the following 25 columns in exactly this order, which is stored in `feature_schema.json`: `Protocol Type`, `Duration`, `Rate`, `fin_flag_number`, `syn_flag_number`, `rst_flag_number`, `psh_flag_number`, `ack_flag_number`, `HTTP`, `HTTPS`, `DNS`, `SMTP`, `SSH`, `TCP`, `UDP`, `DHCP`, `ARP`, `ICMP`, `IPv`, `Tot sum`, `Min`, `Max`, `AVG`, `Std`, `Tot size`.
 
