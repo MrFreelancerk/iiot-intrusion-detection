@@ -129,6 +129,11 @@ Everything about the project is in `docs/`:
 | `docs/dashboard-data-audit.md` | What every dashboard figure is computed from |
 | `docs/frontend-audit/` | Screenshots of every page and the audit of the interface |
 
+The training notebook is `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Kaggle or
+Google Colab and produces the `ciciot2023_artifacts_<run>.zip` bundle that `run.ps1` installs. Its text
+cells explain every step in plain words (what happens, why, what to check in the output) and end with
+the questions reviewers ask most often, with short answers and the limitations to report.
+
 ## Known limitations
 
 * Live predictions are experimental. The model was trained on the CICIoT2023 laboratory
