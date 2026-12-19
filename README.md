@@ -1,147 +1,125 @@
-# Deep Learning-Based Anomaly Detection and Intrusion Identification in IIoT Networks
+# IIoT Intrusion Detection
 
-Intrusion detection for IIoT traffic using CICIoT2023, with a two-stage deep-learning model:
+A web application that detects anomalies and intrusions in IIoT network traffic with a two-stage
+deep-learning model trained on the CICIoT2023 dataset:
 
-1. **Stage 1, autoencoder** trained on benign traffic only. A record whose reconstruction error
-   is above the frozen threshold is an **anomaly**; every other record is **normal** and is
-   reported BENIGN.
-2. **Stage 2, ANN classifier.** Only anomalies are passed to it. It names the attack category
-   (RECON, DOS, DDOS, MITM, MALWARE, WEB or BRUTEFORCE) and gives its probability as the
-   confidence. An anomaly it calls BENIGN is shown as an unclassified anomaly.
+1. An **autoencoder**, trained on normal traffic only, scores how unusual a batch of traffic is.
+   Above its detection threshold the batch is an **anomaly**; otherwise it is **normal**.
+2. An **ANN classifier** names the attack type of each anomaly: RECON, DOS, DDOS, MITM, MALWARE,
+   WEB or BRUTEFORCE. An anomaly it cannot name is shown as **unclassified**.
 
-This is the architecture of the client's requirement document (decision rule `two_stage`,
-restored 2026-12-11). What it costs and gains against running the ANN on every record is
-measured in `docs/model-development.md`, "Decision rule and operating point".
+It analyses CICIoT2023-format CSV files and live traffic captured on a network interface, and
+shows the results on a dashboard. It runs on one computer (Windows or Linux) and is used in a
+web browser.
 
-A Flask + SQLite backend serves a plain HTML/CSS/JavaScript dashboard for CSV upload,
-live monitoring (authorized interfaces only), evaluation graphs, detection history and alerts.
+## Requirements
 
-## Quick start
+* Windows 10/11 or Linux, 64-bit, about 2 GB of free disk space (mostly TensorFlow).
+* Python 3.11, 3.12 or 3.13 from <https://www.python.org/downloads/> (on Windows tick
+  "Add python.exe to PATH" during installation).
+* For live capture on Windows: Npcap from <https://npcap.com>, installed with
+  "Support loopback traffic" ticked. Administrator rights are not needed unless Npcap was
+  installed with "Restrict Npcap driver's access to Administrators only". On Linux: run as root
+  or give Python `CAP_NET_RAW`. The start scripts check this and say what is missing.
 
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r backend/requirements.txt
-.venv/bin/python -m backend.serve        # production server, http://127.0.0.1:5001
-.venv/bin/python -m backend.app          # or the Flask development server
-```
+## The trained model
 
-Windows (PowerShell, Python 3.11 to 3.13):
+The model is delivered separately from the application, as one file named like
+`ciciot2023_artifacts_final-03.zip`. Copy that file, unchanged, into this folder (next to
+`run.ps1`). This copy already has model `final-03` installed. The next start checks its fingerprints and installs it: the model into
+`backend/models/` and its evaluation results into `results/`. Later starts see that it is
+installed and skip it. To update the model, put the new zip in this folder and start again;
+the newest zip is used. A damaged or wrong file is refused and, if a model is installed
+already, that model stays in use.
 
-```powershell
-python -m venv .venv-win
-.\.venv-win\Scripts\python -m pip install -r backend\requirements.txt
-.\.venv-win\Scripts\python -m backend.serve
-```
+## Start
 
-A virtual environment only runs on the operating system that created it, so the Linux
-`.venv`/`.venv313` folders do not work on Windows. Live capture on Windows additionally needs
-Npcap and an administrator terminal (`docs/web-application.md`, "Cross-platform operation").
-For a shared deployment (HTTPS proxy, closed registration, accounts, logging, backups) follow
-`docs/deployment.md`.
-
-### One-command start
-
-`run.sh` (Linux) and `run.ps1` (Windows) create the virtual environment on first run,
-enable authorized capture and the loopback device simulator, then start the server on
-`http://127.0.0.1:5001`:
-
-```bash
-./run.sh
-IIOT_HOST=0.0.0.0 ./run.sh          # reachable from other computers on the LAN
-```
+Windows (PowerShell, in this folder):
 
 ```powershell
 .\run.ps1
-.\run.ps1 -BindAddress 0.0.0.0      # reachable from other computers on the LAN
-.\run.ps1 -InterfaceName "\Device\NPF_Loopback"
 ```
 
-The scripts only fill in settings that are not already set, so the usual `IIOT_*`
-variables still win. Live capture still needs root/`CAP_NET_RAW` on Linux or Npcap on
-Windows, and stays limited to networks you are authorized to monitor.
-
-Install the exported run, then start the app:
+Linux:
 
 ```bash
-.venv/bin/python -m backend.artifacts --bundle path/to/ciciot2023_artifacts_final-01.zip
+./run.sh
 ```
 
-Register an account, then either upload a CICIoT2023-format CSV or start monitoring on an
-authorized interface. The importer verifies the bundle checksums, writes the model files to
-`backend/models/` and the metrics and graphs to `results/`, and refuses development runs. The
-app reports missing artifacts instead of inventing results.
+The first start creates a virtual environment and installs the packages of
+`backend/requirements.txt`, which takes several minutes, and then installs the model zip. Without
+a model zip in the folder it stops and says where to put it. The zip can also be given directly:
+`.\run.ps1 -Bundle C:\path\to\ciciot2023_artifacts_final-03.zip` (Linux:
+`IIOT_BUNDLE=/path/to/bundle.zip ./run.sh`). Later starts take about half a minute
+while the model loads. Then open <http://localhost:5001>, register an account and sign in.
 
-```bash
-# live capture, authorized test network only
-export IIOT_CAPTURE_INTERFACE=eth0
-export IIOT_CAPTURE_AUTHORIZED=true
-export IIOT_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-```
+If PowerShell refuses to run the script, start it once with
+`powershell -ExecutionPolicy Bypass -File .\run.ps1`. Stop the server with Ctrl+C.
 
-## Try multi-device monitoring without hardware
+## Using the application
 
-```powershell
-$env:IIOT_CAPTURE_AUTHORIZED = "true"
-$env:IIOT_SIMULATOR_ENABLED = "true"
-.\.venv-win\Scripts\python -m backend.serve
-```
+| Page | What it does |
+|---|---|
+| Dashboard | Results of all your CSV uploads and captures: KPIs, traffic over time, attack types, devices. Choose the source and the period: hour, day, week, month or all time. |
+| Real-Time Monitoring | Captures a network interface and checks the traffic as it arrives. Results for the last 15 minutes, hour, day, week or month. |
+| Detection & History | Every analysed batch with the model's evidence; filter and export to CSV. |
+| Dataset Upload | Analyse a CICIoT2023-format CSV file. |
+| Model Evaluation | The model's measured accuracy, confusion matrices and graphs. |
 
-Open Real-Time Monitoring, press **Start simulated devices**, then **Start capture**. Five
-simulated devices and an attacker exchange real packets on loopback addresses only; the page
-labels the capture "Simulated devices · test environment". This tests the capture and the
-device charts, not the model's accuracy. See `simulator/README.md`.
+**Live monitoring.** Choose the interface (for example "Wi-Fi") and press **Start capture**.
+The first capture on an interface first *learns the network's normal traffic* (3 minutes by
+default; 5, 10 or 15 can be chosen under **Learn for**) and then checks every batch against what
+it learned. Start learning only while the network is known to be free of attacks: anything
+running meanwhile is learned as normal. Use **Learn again** after the network has changed.
 
-## Repository layout
+**Test environment.** Without IIoT hardware, choose **Test environment** and press
+**Start test**: simulated devices on this computer's loopback addresses exchange traffic, and
+attacks can be started from the page. This shows how the monitor works; it says nothing about
+the accuracy on a real network.
+
+**Accounts.** Each account has its own workspace: its dashboard, history, alerts and learned
+normal traffic cover only the files it uploaded and the captures it started. The server runs
+one capture at a time; while one account captures, the others see "In use by another account".
+
+## Settings
+
+`run.ps1` and `run.sh` enable live capture and the test environment and listen on
+`127.0.0.1:5001`. Every setting can be changed with an environment variable before starting:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `IIOT_HOST` / `IIOT_PORT` | `127.0.0.1` / `5001` | Address and port of the web server. `0.0.0.0` makes it reachable from the local network. |
+| `IIOT_CAPTURE_AUTHORIZED` | `true` in the scripts | Allows live capture. Capture only networks you are authorized to monitor. |
+| `IIOT_CAPTURE_INTERFACE` | none | Interface preselected on the monitoring page. |
+| `IIOT_SIMULATOR_ENABLED` | `true` in the scripts | Offers the test environment. |
+| `IIOT_ALLOW_REGISTRATION` | `true` | Set to `false` to close self-registration and create accounts with the commands below. |
+| `IIOT_SECRET_KEY` | generated on first start | Key that signs the sign-in cookies. |
+| `IIOT_DATABASE_PATH` | `backend/database/iiot.sqlite3` | Where results and accounts are stored. |
+| `IIOT_LOG_FILE` | none (console) | Also write the log, including the audit log, to this file. |
+| `IIOT_SECURE_COOKIES` | `false` | Set to `true` when users reach the app over HTTPS. |
+
+## Administration
+
+Run these in this folder with the virtual environment's Python (`.\.venv-win\Scripts\python` on
+Windows, `.venv/bin/python` on Linux):
 
 ```text
-frontend/     HTML pages, one stylesheet, vanilla JS, bundled Chart.js
-backend/      Flask app, routes, SQLite layer, detection service, capture, extractor
-simulator/    Loopback-only simulated IIoT devices for testing multi-device monitoring
-training/     Colab/Kaggle notebooks, shared config and utilities
-results/      Real metrics, graphs, predictions and dataset outputs
-tests/        Synthetic unit tests (no training, no real dataset)
-docs/         Setup, application notes and live-monitoring limitations
-specs/        Approved requirements, architecture and model specification
+python -m backend.manage create-user NAME       create an account (password asked)
+python -m backend.manage set-password NAME      change a password
+python -m backend.manage list-users             list the accounts
+python -m backend.artifacts --setup            install the newest model zip in this folder
 ```
 
-## Status (honest summary)
+All data lives in `backend/database/`. To back it up, stop the server and copy that folder.
 
-| Area | State |
-|---|---|
-| Offline model pipeline code | complete; `final-02` trained on Kaggle (ANN 50 epochs, autoencoder 150) |
-| Model artifacts | `final-02` installed in `backend/models/` (gitignored); checksums and CPU reload verified |
-| Held-out results (`final-02`, 835,884 test rows) | ANN accuracy 0.9835, macro-F1 0.729; attack recall 0.9956 at a 10.2% benign false-alarm rate. Row-level split without session isolation (`reportable: false`): development metrics, not deployment accuracy |
-| Flask backend, auth, SQLite, APIs | implemented, unit-tested |
-| Production serving | Waitress entry point, security headers, cross-site write check, per-session lifetimes, audit log, closed-registration option (`docs/deployment.md`) |
-| Frontend pages and charts | implemented; desktop rendering checked in headless Chrome |
-| CSV upload prediction | verified with the real bundle on a CICIoT2023 sample |
-| Live capture | implemented and authorization-gated; parity measured on one official PCAP (26/39 released columns match; 12 differ), live interface still unverified |
-| Evaluation page | reads the real `results/` outputs |
+## Known limitations
 
-Feature contract: the CICIoT2023 files hold **46** numerical columns (confirmed by the project
-owner on 2026-12-08), and no feature is invented. The models of run `final-02` read all 46.
-From run `final-03`, installed on 2026-12-13, the models read the **25** columns a window of
-captured packets can reproduce (approved on 2026-12-12; `specs/architecture.md` §18), because
-with all 46 no live window was ever recognised as normal. With `final-03` normal simulated
-traffic is five times above the detection threshold instead of 336 times, but still not
-recognised as normal (`docs/live-feature-diagnosis.md` §7).
-Since 2026-12-13 live monitoring therefore learns the normal traffic of the monitored network:
-for the first three minutes of a capture it records how each pair of devices scores, and
-afterwards it judges each pair against its own limit (`specs/architecture.md` §20). In one run
-with the simulated devices 590 of 594 normal batches were then shown as normal and all 513
-batches of the simulated attacker were flagged (`docs/live-feature-diagnosis.md` §9). An attack
-that runs during those three minutes is learned as normal, and this was not tested on IIoT
-hardware.
-The first paired PCAP/CSV comparison is recorded in `docs/live-monitoring.md` §4a: 26 of the
-39 released columns match, and `IAT`, `Header_Length`, the flag columns, `LLC` and others still
-differ. Live capture remains experimental until those differences are resolved against the
-generator that produced the training CSVs.
-
-## Tests
-
-```bash
-.venv/bin/python -m unittest discover -s tests -v
-```
-
-See `docs/web-application.md` for endpoints and demo steps, and `docs/live-monitoring.md` for
-the feature-parity gate.
+* Live predictions are experimental. The model was trained on the CICIoT2023 laboratory
+  dataset; on a real network it relies on the normal traffic it learned there. On a laptop
+  browsing the web, about 2% of normal batches were still flagged after learning, mostly the
+  first packets of connections to websites it had not seen before.
+* A learned threshold marked **loose** belongs to traffic that already looked unusual while
+  learning; an attack inside that traffic that looks less unusual can be missed.
+* The model's accuracy figures come from the dataset's own test split and are not a
+  measurement on your network.
+* One capture runs at a time per server.

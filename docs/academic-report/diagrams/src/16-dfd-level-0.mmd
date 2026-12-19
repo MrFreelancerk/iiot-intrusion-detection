@@ -1,9 +1,0 @@
-flowchart LR
-  OP["Operator"]
-  NET["Monitored network<br/>or simulated devices"]
-  TR["Training environment<br/>Colab or Kaggle<br/>notebook"]
-  SYS(("IIoT intrusion<br/>detection system"))
-  OP -- "credentials, CSV file,<br/>start and stop commands" --> SYS
-  SYS -- "dashboard figures,<br/>alerts, detection<br/>records, CSV exports" --> OP
-  NET -- "network packets" --> SYS
-  TR -- "model bundle, metrics<br/>and graphs" --> SYS

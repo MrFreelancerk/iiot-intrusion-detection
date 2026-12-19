@@ -61,3 +61,10 @@ ciciot2023_artifacts_final-02/
 
 # Large derived result tables, regenerated from the installed bundle.
 results/metrics/roc_curves.csv
+backend/database/live_baseline-account*.json
+backend/database/*.backup-*.sqlite3
+release/
+# Model bundles are delivered separately and installed by run.ps1 / run.sh
+ciciot*.zip
+# Client hand-over package and the backup of the removed development files
+removed-files-backup-*.zip

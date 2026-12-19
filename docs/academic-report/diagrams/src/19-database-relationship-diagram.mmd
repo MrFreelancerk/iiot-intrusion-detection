@@ -1,6 +1,0 @@
-flowchart TB
-  U1["TABLE users<br/>id INTEGER PRIMARY KEY AUTOINCREMENT<br/>username TEXT NOT NULL UNIQUE, case-insensitive<br/>password_hash TEXT NOT NULL<br/>created_at TEXT NOT NULL"]
-  B1["TABLE batches<br/>id INTEGER PRIMARY KEY AUTOINCREMENT<br/>user_id INTEGER NOT NULL, references users.id<br/>mode TEXT NOT NULL, CHECK csv or live<br/>filename TEXT<br/>rows INTEGER NOT NULL DEFAULT 0<br/>duration_ms REAL<br/>created_at TEXT NOT NULL<br/>origin TEXT: network, simulated or NULL<br/>index: idx_batches_mode on mode"]
-  D1["TABLE detections<br/>id INTEGER PRIMARY KEY AUTOINCREMENT<br/>batch_id INTEGER NOT NULL, references batches.id, ON DELETE CASCADE<br/>traffic_status TEXT NOT NULL<br/>predicted_category TEXT NOT NULL<br/>detection_status TEXT NOT NULL<br/>reconstruction_error REAL NOT NULL<br/>threshold REAL NOT NULL<br/>confidence REAL<br/>source_ip TEXT, destination_ip TEXT, protocol TEXT<br/>inference_ms REAL<br/>detected_at TEXT NOT NULL<br/>detail_json TEXT NOT NULL<br/>indexes: on batch_id, on detected_at, on predicted_category,<br/>and three covering indexes for the dashboard counters"]
-  U1 -- "one user, many batches (user_id)" --> B1
-  B1 -- "one batch, many detections (batch_id)" --> D1
