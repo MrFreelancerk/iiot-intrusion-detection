@@ -1,0 +1,17 @@
+flowchart TB
+  W["Window: up to 10 parsed packets of one conversation,<br/>ordered by capture time"]
+  subgraph CALC["extract_features: the 46 dataset columns, of which the models read 25"]
+    direction TB
+    G1["Protocol Type: IP protocol number of the first packet"]
+    G2["Duration: mean time-to-live"]
+    G3["Rate: packets divided by the time span in seconds"]
+    G4["fin, syn, rst, psh, ack flag columns:<br/>1 if any packet carries the flag"]
+    G5["HTTP, HTTPS, DNS, SMTP, SSH, DHCP:<br/>share of packets on the well-known port"]
+    G6["TCP, UDP, ICMP, ARP, IPv:<br/>share of packets of that protocol"]
+    G7["Tot sum, Min, Max, AVG, Std, Tot size:<br/>statistics of the packet lengths"]
+    G1 ~~~ G2 ~~~ G3 ~~~ G4 ~~~ G5 ~~~ G6 ~~~ G7
+  end
+  W --> CALC
+  CALC --> S["to_schema: the 25 saved columns in saved order;<br/>a missing name is an error"]
+  S --> T["sign(x) log(1 + |x|), then the saved StandardScaler"]
+  T --> M["Autoencoder and, for anomalies, the ANN"]

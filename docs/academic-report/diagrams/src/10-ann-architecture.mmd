@@ -1,0 +1,10 @@
+flowchart TB
+  subgraph TRAINED["Trained network: sparse categorical cross-entropy over 34 original labels"]
+    direction LR
+    X["Input<br/>25 scaled features"] --> H1["Dense 256<br/>ReLU"] --> DR1["Dropout 0.2<br/>training only"] --> H2["Dense 128<br/>ReLU"] --> DR2["Dropout 0.2<br/>training only"] --> H3["Dense 64<br/>ReLU"] --> O1["Dense 34<br/>softmax"]
+  end
+  subgraph FIXED["Fixed layers added for the application"]
+    direction LR
+    O2["category_sum<br/>Dense 8, fixed weights:<br/>adds the label probabilities<br/>of each category"] --> O3["ReLU clipped at 1<br/>8 category probabilities"] --> ARG["Highest probability<br/>gives the category<br/>and the confidence"]
+  end
+  TRAINED --> FIXED

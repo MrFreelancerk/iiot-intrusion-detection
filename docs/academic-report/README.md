@@ -1,0 +1,83 @@
+# Academic project documentation
+
+Deep Learning Based Anomaly Detection and Intrusion Identification in IIoT Networks
+
+This folder holds the technical and academic documentation of the project as it stood on
+13 December 2026 (commit `cd0c3b0` with its uncommitted changes, model bundle `final-03`).
+It is the reference for the college project report, the presentation, the demonstration and
+the viva examination. Nothing in this folder is read by the application.
+
+## The reference document
+
+| File | Content |
+|---|---|
+| `Academic-Project-Reference.docx` | Complete document for Microsoft Word: headings, tables, pictures, native equations, table of contents, list of figures, list of tables |
+| `Academic-Project-Reference.pdf` | The same document, exported from Word |
+| `Academic-Project-Reference.md` | The same content as one Markdown file |
+
+## Deliverables and where they are
+
+| No. | Deliverable | Location |
+|---|---|---|
+| 1 | Comprehensive academic project reference document | `Academic-Project-Reference.docx`, `.pdf`, `.md` |
+| 2 | Individual chapter source documents | `chapters/` (27 chapters and the front matter), `appendices/` |
+| 3 | System and model workflow diagrams | `diagrams/png`, `diagrams/svg`, sources in `diagrams/src` (01 to 11, 20 to 22) |
+| 4 | UML and database diagrams | `diagrams/` (12 to 19) |
+| 5 | Verified experimental graphs | `figures/graphs/`; described in `chapters/20-required-graphs-and-experimental-visualizations.md` |
+| 6 | Application screenshots with captions | `figures/screenshots/`; captions in chapters 13, 14, 16, 17 and 18 |
+| 7 | Model architecture diagrams | `diagrams/png/09-autoencoder-architecture.png`, `diagrams/png/10-ann-architecture.png` |
+| 8 | Dataset feature dictionary | `appendices/A-dataset-feature-dictionary.md` |
+| 9 | API reference | `appendices/B-api-reference.md` |
+| 10 | Software testing report | `chapters/21-software-testing.md` |
+| 11 | Client requirement traceability matrix | `appendices/C-client-requirement-traceability-matrix.md` |
+| 12 | Installation and execution guide | `chapters/22-installation-and-execution-guide.md` |
+| 13 | Project demonstration guide | `chapters/23-project-demonstration-guide.md` |
+| 14 | Viva preparation guide | `chapters/27-viva-preparation.md` |
+| 15 | Verified bibliography | `chapters/26-references-and-bibliography.md` |
+| 16 | Information required before final submission | `appendices/D-information-required-before-final-submission.md` |
+| 17 | Documentation verification report | `appendices/E-documentation-verification-report.md` |
+
+## Evidence
+
+The folder `evidence/` holds the records behind the numbers of the document.
+
+| File | Content |
+|---|---|
+| `facts.json` | Values read from the model bundle and the result files of the training run |
+| `unit-tests-2026-12-13.log`, `.summary.json` | Output of the 139 automated tests |
+| `worked-examples-final-03.json` | Intermediate values of the numerical examples and the check of the 31 stored records. The values can be recomputed with `tools/worked_examples.py` |
+| `test-environment-run-2026-12-13.json` | Record of the run of the application during which the screenshots were taken |
+| `page-texts-2026-12-13.json` | Text of every page as it was displayed |
+| `application-snapshot.json` | File list and checksums of the documented copy of the application |
+| `sample-upload-31-held-out-records.csv` | The 31 held-out dataset records of the bundle as a file for the upload page |
+| `literature-search-results.json` | Record of the bibliographic check |
+
+## Changing and rebuilding the document
+
+1. Edit the Markdown files in `chapters/` and `appendices/`. They use a small subset of
+   Markdown, described at the top of `tools/build_report.py`.
+2. Diagrams: edit the Mermaid file in `diagrams/src` and render it with
+   `python tools/render_diagrams.py <path to mermaid.min.js> <diagram name>`
+   (needs Microsoft Edge and the Python package `websocket-client`), or paste the source into
+   https://mermaid.live and export the picture.
+3. Build the combined Markdown and Word files: `python tools/build_report.py`
+   (standard library only).
+4. Fill the table of contents and export the PDF:
+   `powershell -ExecutionPolicy Bypass -File tools\finish_in_word.ps1 -DocxPath Academic-Project-Reference.docx -PdfPath Academic-Project-Reference.pdf`
+   (needs Microsoft Word; on a slow computer this step takes several minutes).
+   Without the script, open the Word file, press Ctrl+A and F9, and save as PDF.
+   Do not end the Word process while the step runs. Word would then report at the next
+   opening that the file caused a serious error, and the script fails with "Command failed"
+   while opening the document. In that case open the Word file once by hand, answer Yes,
+   close it and run the step again.
+
+Step 3 overwrites the Word file. Changes made directly in Word are lost when the document is
+built again, so either edit the Markdown sources or stop rebuilding once the Word file is
+being edited by hand.
+
+## Before the report is submitted
+
+Read `appendices/D-information-required-before-final-submission.md`. It lists the missing
+information (college format, names, the client's original document, evidence of the training
+platform), the open work (reading the cited papers, the validation on IIoT devices) and the
+statements that must not be made without further evidence.

@@ -1,0 +1,30 @@
+flowchart TB
+  UI["Web browser of the operator<br/>HTML pages, one stylesheet, plain JavaScript, bundled Chart.js<br/>requests over HTTP"]
+  subgraph SERVER["One Python process: Flask application served by Waitress, 127.0.0.1:5001"]
+    direction TB
+    ROUTES["Routes and security<br/>pages.py, auth.py, api.py, security.py"]
+    SIM["Simulator, optional<br/>simulated devices on<br/>loopback addresses"]
+    MON["LiveMonitor<br/>Scapy capture, 10-packet windows,<br/>feature extraction, device counters,<br/>learned limits per pair of devices"]
+    SVC["DetectionService and Predictor<br/>one verified model bundle,<br/>preprocessing, two-stage rule<br/>on the CPU"]
+    ROUTES --> SIM
+    ROUTES --> MON
+    ROUTES --> SVC
+    MON -- "feature records" --> SVC
+  end
+  NIC["Network adapter through<br/>Npcap or libpcap<br/>Wi-Fi, Ethernet or loopback"]
+  subgraph FILES["Files on the same computer"]
+    direction LR
+    LIMITS[["live_baseline.json<br/>learned limits"]]
+    DB[("SQLite database<br/>users, batches,<br/>detections")]
+    BUNDLE[["Model bundle<br/>backend/models,<br/>nine files"]]
+    RESULTS[["results folder<br/>metrics and graphs"]]
+  end
+  TRAIN["Training notebook on Colab or Kaggle<br/>run once; the exported zip file with bundle<br/>and results is installed once<br/>with backend/artifacts.py"]
+  UI --> ROUTES
+  SIM -- "real packets on<br/>127.0.10.x" --> NIC
+  NIC -- "captured packets" --> MON
+  MON --> LIMITS
+  SVC --> DB
+  SVC --> BUNDLE
+  SVC --> RESULTS
+  TRAIN -.-> BUNDLE

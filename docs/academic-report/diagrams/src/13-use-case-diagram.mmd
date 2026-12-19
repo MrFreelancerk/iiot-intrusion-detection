@@ -1,0 +1,34 @@
+flowchart LR
+  OP(["Operator<br/>registered user"])
+  AD(["Administrator<br/>command line"])
+  subgraph SYS["IIoT intrusion detection application"]
+    UC1(["Register and sign in"])
+    UC2(["View the detection dashboard"])
+    UC3(["Upload a CSV file for<br/>offline prediction"])
+    UC4(["Download predictions as CSV"])
+    UC5(["Start and stop live capture"])
+    UC6(["Run the test environment<br/>with simulated devices"])
+    UC7(["Start a simulated attack"])
+    UC8(["Cancel learning or forget<br/>learned limits"])
+    UC9(["Receive anomaly alerts"])
+    UC10(["Inspect and filter stored<br/>detections"])
+    UC11(["View model evaluation<br/>results and graphs"])
+    UC12(["Install a model bundle"])
+    UC13(["Create accounts when<br/>registration is closed"])
+    UC14(["Reload the model bundle<br/>after a failed load"])
+  end
+  OP --- UC1
+  OP --- UC2
+  OP --- UC3
+  OP --- UC4
+  OP --- UC5
+  OP --- UC6
+  OP --- UC7
+  OP --- UC8
+  OP --- UC9
+  OP --- UC10
+  OP --- UC11
+  OP --- UC14
+  AD --- UC12
+  AD --- UC13
+  AD --- UC14
