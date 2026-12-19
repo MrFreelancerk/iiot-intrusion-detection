@@ -149,7 +149,7 @@ This question decides whether predictions for captured traffic are meaningful, a
 
 ### 13.9.1 Comparison with the published extractor on one capture file
 
-The script `training/feature_parity.py` reads a packet file of the dataset, replays every IPv4 and ARP packet through `summarise_packet`, forms windows of ten consecutive packets, runs `extract_features` and compares the result window by window with the CSV file that the dataset authors published for the same packet file. The recorded run used the file `Recon-PingSweep.pcap` with 22,943 packets, of which 22,619 were used, and compared 2,261 windows. A value counts as matching when it agrees within a tolerance of one part in a billion. The result is stored in `results/dataset/feature_parity.json`.
+A research script used during development, which is not part of the delivered package, reads a packet file of the dataset, replays every IPv4 and ARP packet through `summarise_packet`, forms windows of ten consecutive packets, runs `extract_features` and compares the result window by window with the CSV file that the dataset authors published for the same packet file. The recorded run used the file `Recon-PingSweep.pcap` with 22,943 packets, of which 22,619 were used, and compared 2,261 windows. A value counts as matching when it agrees within a tolerance of one part in a billion. The result was recorded on the development computer.
 
 Of the 39 columns of the published file, 26 matched, 12 differed and one has no counterpart in the live extractor. For the 25 model features the result is: 18 match and 7 differ. Table 13.5 lists the seven.
 
@@ -169,7 +169,7 @@ Two remarks limit this evidence. The comparison covers one capture file of one a
 
 ### 13.9.2 Effect on captured traffic with the threshold of the bundle
 
-The practical test was carried out on 13 December 2026 with the installed bundle and is recorded in `docs/live-feature-diagnosis.md` and `results/dataset/live_feature_diagnosis_final-03_normal_only.json`. The normal traffic of the four simulated devices was captured for 45 seconds, which gave 108 full windows. Table 13.6 shows the result.
+The practical test was carried out on 13 December 2026 with the installed bundle and is recorded in `docs/live-feature-diagnosis.md` and `evidence/live_feature_diagnosis_final-03_normal_only.json`. The normal traffic of the four simulated devices was captured for 45 seconds, which gave 108 full windows. Table 13.6 shows the result.
 
 **Table 13.6** Normal simulated traffic judged with the threshold of the bundle (0.7122)
 
@@ -220,7 +220,7 @@ Three further pairs, traffic of the computer itself to a broadcast address and t
 
 ![Figure 13.2 Panel "Learned limits" of the monitoring page after the documented run](../figures/screenshots/28-monitoring-learned-limits.png)
 
-Figure 13.2 shows how the page presents the same limits. The effect was measured in an acceptance run that is recorded in `results/dataset/local_baseline_acceptance_final-03.json`: after learning, the application judged 590 of 594 windows of normal traffic of the four simulated devices as normal and flagged all 513 windows that came from the address of the simulated attacker. Before learning it had judged none of 49 windows as normal. In a capture on the wireless adapter of the project computer, 307 of 313 windows were judged normal in the 64 seconds after learning; no attack was run on that network. The run made for this document confirmed the behaviour (Section 14.7).
+Figure 13.2 shows how the page presents the same limits. The effect was measured in an acceptance run that is recorded in `evidence/local_baseline_acceptance_final-03.json`: after learning, the application judged 590 of 594 windows of normal traffic of the four simulated devices as normal and flagged all 513 windows that came from the address of the simulated attacker. Before learning it had judged none of 49 windows as normal. In a capture on the wireless adapter of the project computer, 307 of 313 windows were judged normal in the 64 seconds after learning; no attack was run on that network. The run made for this document confirmed the behaviour (Section 14.7).
 
 The method has consequences that the page states as well.
 

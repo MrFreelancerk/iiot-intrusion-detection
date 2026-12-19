@@ -1,9 +1,10 @@
 # Live Monitoring — Feature Extractor and the Parity Gate
 
-**Status:** pipeline implemented; a first parity measurement exists on one official PCAP
-(§4a), but live capture on an interface is still unexercised. Live detections are labelled
-"experimental representation" throughout the UI and must not be presented as verified
-training-format inference.
+**Status:** pipeline implemented and used with the simulated test environment (§6) and on a
+real Wi-Fi network (§9); a parity measurement exists on one official PCAP (§4a). Live
+detections are labelled "experimental representation" throughout the UI and must not be
+presented as verified training-format inference. The sections are dated: later sections
+supersede the statements of earlier ones.
 
 ## 1. Authorization
 
@@ -66,8 +67,7 @@ schema and retrain both models; do not mask it at inference.
    matches, mean absolute difference and direction of bias per feature.
 5. Freeze the features whose difference is negligible; for the rest, document a unit or
    definition correction, or obtain approval to exclude them and retrain.
-6. Record the result in `results/dataset/feature_parity.csv` and reference it from the final
-   report.
+6. Record the result and reference it from the final report.
 
 ## 4a. Measured result — Tier 0 (2026-12-08)
 
@@ -86,21 +86,13 @@ CSV.
 
 Alignment: 22,943 packets → 324 non-IPv4/ARP frames discarded by both paths → 22,619 packets →
 2,261 full 10-packet windows. The released CSV has 2,262 rows; its last row has 9 packets and
-was excluded. Reproduction command:
-
-```bash
-# the two inputs above, plus the official extractor run on the PCAP
-.venv/bin/python -m training.feature_parity \
-  --pcap Recon-PingSweep.pcap \
-  --reference Recon-PingSweep.pcap.csv \
-  --official-run official_reproduction.csv
-```
+was excluded. The comparison was made with a development script on the development computer;
+the script and its output files are not part of the delivered package.
 
 Of the 39 columns the released extractor emits, **26 match within 1e-9** (`Rate`, the four
 counts, the service and protocol fractions, `Tot sum`, `Min`, `Max`, `AVG`, `Tot size`,
 `Number`, and mean TTL as `Duration`). Twelve differ; `IGMP` is not in the training schema.
-The full per-feature table is `results/dataset/feature_parity.csv`; inputs, hashes and counts
-are in `results/dataset/feature_parity.json`.
+The full per-feature table and the input hashes were kept with that script.
 
 | Feature | Reference mean | Live mean | Measured reason |
 |---|---|---|---|
@@ -132,7 +124,7 @@ Two live-pipeline defects were found and fixed while running the experiment:
 incoming/outgoing to match the paper and the reference source. The remaining differences above
 are **not** corrected: they need either the 46-column generator or approval to change the live
 representation, and `IAT` in particular needs an explicit decision before any live value can be
-trusted. The training `IAT` mean (8.3e7 in `results/dataset/feature_statistics.csv`) matches
+trusted. The training `IAT` mean (8.3e7 in the feature statistics of the notebook's dataset audit) matches
 neither seconds nor microseconds from this capture, so it remains unresolved.
 
 Until a capture whose CSV was produced by the same generator as the training rows is compared
@@ -210,7 +202,7 @@ still accepts every adapter. The response's `hidden` field counts the adapters l
 
 ### 6.4 Simulated devices
 
-`simulator/` (see `simulator/README.md`) runs five simulated devices and a simulated attacker
+`simulator/` runs five simulated devices and a simulated attacker
 on loopback addresses 127.0.10.x, with three rate-limited attacks. A capture on a loopback
 interface is stored with `batches.origin = 'simulated'`, the monitoring page shows
 "Simulated devices · test environment", and the dashboard lists such records as
@@ -223,15 +215,15 @@ browser console error from the application.
 
 ### 6.5 Still unverified
 
-- Capture of real devices (Wi-Fi hotspot or another shared network) on Windows.
+- Capture of real devices (Wi-Fi hotspot or another shared network) on Windows. Since done on
+  a real Wi-Fi network on 2026-12-18 (§9).
 - Whether packets are dropped at high rates: capture, inference and the simulator share one
   Python process, and the simulator's send rate fell well below its limit during capture.
 - Everything in §5 about live accuracy.
 
 ## 7. Live-feature diagnosis and corrections (2026-12-11)
 
-Full report: `docs/live-feature-diagnosis.md`. Data: `results/dataset/live_feature_diagnosis.json`
-(`python -m training.live_feature_diagnosis`).
+Full report: `docs/live-feature-diagnosis.md`.
 
 - **Six definitions corrected** against the training data itself (the scaler statistics and
   the 31 real rows of `reload_fixture.json`): `LLC`, `Srate`, `Drate`, `flow_duration`,
@@ -252,15 +244,15 @@ Full report: `docs/live-feature-diagnosis.md`. Data: `results/dataset/live_featu
   flag and protocol columns are 0/1 in the training data (fractions in the released
   extractor). A match in §4a therefore shows agreement with the released extractor, not with
   the training data.
-- **Proposed, awaiting the project owner:** retrain both models on the 25 columns that can be
-  reproduced live (`docs/live-feature-diagnosis.md` §5).
-- `results/dataset/feature_parity.csv` predates the corrections and was not regenerated here
-  (the official PCAP is not on the Windows computer).
+- **Done since:** both models were retrained on the 25 columns that can be reproduced live
+  (run `final-03`, installed on 2026-12-13; `docs/model-development.md` §5).
+- The parity table of §4a predates the corrections and was not measured again (the official
+  PCAP is not on the Windows computer).
 
 ## 8. Limits learned from the monitored network's normal traffic (2026-12-13)
 
 Measurements: `docs/live-feature-diagnosis.md` §8 and §9. API and page:
-`docs/web-application.md` §15. Record: `specs/architecture.md` §20.
+`docs/web-application.md` §15.
 
 - **Why.** The stage-1 threshold of a bundle is calibrated on the dataset's validation rows.
   With `final-03` (threshold 0.712) the normal traffic of the simulated devices scores 3 to

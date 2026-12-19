@@ -104,7 +104,7 @@ def hybrid_outputs(autoencoder, ann, values, threshold, n_classes, attack_thresh
     return errors, anomaly, final, gated_scores
 ```
 
-Five automated tests in `tests/test_inference_rule.py` check this function: records that the autoencoder calls normal never reach the classifier, only anomalous records are classified, an error equal to the threshold is normal, the optional attack threshold can only remove attack labels, and an empty batch is rejected.
+Five automated tests of the development test suite (Chapter 21) check this function: records that the autoencoder calls normal never reach the classifier, only anomalous records are classified, an error equal to the threshold is normal, the optional attack threshold can only remove attack labels, and an empty batch is rejected.
 
 ## 12.6 Six actual examples
 

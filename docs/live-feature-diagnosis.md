@@ -1,5 +1,10 @@
 # Live-feature diagnosis (2026-12-11)
 
+*A dated investigation record: each section states what was known on its date, and later
+sections supersede earlier ones. The current state is in §9 and §10: the models were retrained
+on the 25 columns that can be reproduced live (run `final-03`), and live monitoring judges each
+device against limits learned from the monitored network's own normal traffic.*
+
 **Question.** Why does every live batch look like an attack, and what would make live labels
 meaningful?
 
@@ -13,26 +18,19 @@ meaningful?
    and the reported accuracy partly reflects this column, until the model is retrained without
    it. **This needs a decision and a training run; it cannot be fixed in the extractor.**
 
-Everything below is measured and reproducible:
-
-```powershell
-.\.venv-win\Scripts\python -m training.live_feature_diagnosis
-```
-
-Output: `results/dataset/live_feature_diagnosis.json`. Run `final-02`, advisory cutoff 0.566.
+Everything below was measured on the project computer with a diagnosis script used during
+development (it is not part of the delivered package). Run `final-02`, advisory cutoff 0.566.
 
 *Note added later on 2026-12-11.* These measurements were taken while the ANN classified every
-record. The application has since returned to the two-stage rule
-(`specs/model-development.md` §19): a batch is passed to the ANN only when its reconstruction
+record. The application has since returned to the two-stage rule: a batch is passed to the ANN only when its reconstruction
 error is above the stage-1 threshold, 0.1184 for `final-02`, and a batch below it is reported
 BENIGN. The script has not been re-run under that rule, and the class it prints as SPOOFING and
 MIRAI is now named MITM and MALWARE. Every median error in §4 is far above 0.1184, so the
 finding stands: normal simulated traffic is still called anomalous. The feature findings (§2,
 §3) and the proposal (§5) do not depend on the decision rule.
 
-*Note added on 2026-12-12.* The project owner approved the proposal of §5
-(`specs/architecture.md` §18). `training/config.py` and the notebook now train on the 25 columns,
-and the script works with a bundle of either width: for a bundle without `IAT` it skips the
+*Note added on 2026-12-12.* The project owner approved the proposal of §5. The
+training notebook now trains on the 25 columns, and the script works with a bundle of either width: for a bundle without `IAT` it skips the
 `IAT` experiments of §3 and prints, for each kind of simulated traffic, the share of windows
 called normal. Sections 1 to 6 describe `final-02`; the first measurement of the model trained
 on the 25 columns is in §7 (not passed). One number was added from the stored measurement without
@@ -189,10 +187,9 @@ Median reconstruction error and labels, 540 simulated windows:
 
 ## 5. Proposal: retrain on the features that can be reproduced live
 
-A decision for the project owner. It changes the confirmed 46-feature contract
-(`specs/architecture.md` §9), so nothing was changed in `training/` when this was written.
-**Approved on 2026-12-12 and implemented in `training/config.py` (`REMOVED_FEATURES`) and the
-notebook; the training run is pending.**
+A decision for the project owner. It changes the confirmed 46-feature contract, so nothing
+was changed in the training code when this was written. **Approved on 2026-12-12,
+implemented in the notebook (`REMOVED_FEATURES`) and trained as run `final-03` (§7).**
 
 **Keep 25 of the 46 columns** (no new or invented features):
 
@@ -223,7 +220,7 @@ notebook; the training run is pending.**
   training data (the live extractor produces 0/1 with "any packet has the flag"), and
   `Duration` depends on the sender's operating system.
 
-**Acceptance check after retraining.** Run `python -m training.live_feature_diagnosis` again.
+**Acceptance check after retraining.** Measure again with the diagnosis script.
 Normal simulated traffic should sit within a few standard deviations on every feature, be
 labelled BENIGN in most windows, and the port scan should still be labelled RECON.
 
@@ -233,7 +230,7 @@ without meaningful labels.
 
 ## 6. Not verified
 
-- The parity table `results/dataset/feature_parity.csv` was measured with the previous
+- The parity table of `docs/live-monitoring.md` §4a was measured with the previous
   definitions and has not been regenerated (the official PCAP is not on this computer). `LLC`
   is expected to match there now; the other corrected columns are not produced by the released
   extractor.
@@ -250,16 +247,15 @@ below. The simulated attacks have not been measured yet.
 **What was installed.** `ciciot2023_artifacts_final-03 (2).zip`, exported on Kaggle on
 2026-12-12: 25 features, no `IAT`, two-stage rule, autoencoder `bottleneck-8` with the
 normalized anomaly score, threshold 0.7122 (highest balanced accuracy on validation rows).
-`python -m training.utils` reproduced its 31 stored rows on the project computer. The `final-02`
-bundle and its results are kept in `ciciot2023_artifacts_final-02/` and can be put back with
-`python -m backend.artifacts --bundle ciciot2023_artifacts_final-02`.
+Its 31 stored rows were reproduced on the project computer. The `final-02` bundle is no longer
+part of the package.
 
 **Method.** The application's own simulated devices were already running, so the script could
 not start a second set. Their traffic was captured on the loopback adapter for 45 seconds
 without starting any attack: 1,291 packets, 127 windows, of which 108 were full 10-packet
-windows between simulated devices, all from the four normal devices. They were scored with
-`python -m training.live_feature_diagnosis --windows ...`; the output is
-`results/dataset/live_feature_diagnosis_final-03_normal_only.json`. This is the "normal" part of
+windows between simulated devices, all from the four normal devices. They were scored with the
+diagnosis script (output: `docs/academic-report/evidence/live_feature_diagnosis_final-03_normal_only.json`).
+This is the "normal" part of
 the acceptance check of §5 only.
 
 | Device | Windows | Median error | Times the threshold | Called normal |
@@ -328,14 +324,14 @@ score above normal traffic, which decides whether any threshold can separate the
 **Open decisions for the project owner** (nothing below has been changed):
 
 1. Measure the simulated attacks with `final-03`: stop the application's simulated devices, run
-   `python -m training.live_feature_diagnosis`, and compare the errors of normal and attack
+   the diagnosis script, and compare the errors of normal and attack
    windows.
 2. Change the live flag columns from "any packet" to the rule the training rows support, and
    decide whether a loopback frame should be counted with an Ethernet header's length.
 3. If attacks score clearly above normal traffic: calibrate the stage-1 threshold on a recorded
    period of the monitored network's own normal traffic instead of on the dataset's validation
    rows. This is how an anomaly detector is normally fitted to a site; it would change the
-   frozen-threshold rule of `specs/model-development.md` and has to be stated in the report.
+   frozen-threshold rule of the model design and has to be stated in the report.
 
 *Later on 2026-12-13:* decisions 1 and 2 are answered by the measurement in §8, and decision 3
 became the proposal at the end of §8, with one limit per device instead of one for the network.
@@ -355,10 +351,9 @@ with 40 to 60 seconds of normal traffic and then a port scan, a UDP flood and a 
 of 10 seconds each. The windows were built as the application builds them, including the partial
 windows it flushes after five seconds, and scored with the installed `final-03` bundle and the
 application's current feature definitions. The attacking device was the simulated attacker (A
-and B), the camera (C), the operator panel (D) and the PLC (E). Output:
-`results/dataset/local_baseline_check_final-03.json`. The recordings and the three small scripts
-are kept in `captures/` on the project computer; that folder is not in the repository, which
-holds no packet data.
+and B), the camera (C), the operator panel (D) and the PLC (E). The
+recordings, the three small scripts and their output were kept on the development computer;
+the package holds no packet data.
 
 **Scores in recording A** (bundle threshold 0.712):
 
@@ -414,14 +409,13 @@ application records the score of every window per conversation and afterwards us
 limit for that conversation, and the bundle threshold for every conversation it has not learned.
 The step is optional, the bundle threshold stays the default, CSV uploads are not affected, and
 the page says which limit judged a window. It changes the rule that the stage-1 threshold comes
-only from the dataset's validation rows (`specs/model-development.md` AE-002), so the report
+only from the dataset's validation rows, so the report
 must state that live traffic is judged against limits calibrated on the monitored network's own
 normal traffic and that this was tested on the simulator only.
 
 ## 9. The learned limits in the application: acceptance run (2026-12-13)
 
-**Result.** The step proposed in §8 was built the same day (`specs/architecture.md` §20,
-`docs/web-application.md` §15). With `final-03` and limits learned in 180 seconds, the
+**Result.** The step proposed in §8 was built the same day (`docs/web-application.md` §15). With `final-03` and limits learned in 180 seconds, the
 application called 590 of the 594 normal-traffic batches of the four simulated devices normal
 (99.3%) and flagged all 513 batches that came from the simulated attacker's address. Before
 learning it had called none of 49 batches normal.
@@ -432,9 +426,8 @@ loopback capture, the learning period (default length) and the simulated attacks
 through the JSON API, as the monitoring page does it. Every figure is a count of detections the
 application stored; nothing was scored outside it. One run, about eight minutes, and a second
 one through the page itself (below). Output:
-`results/dataset/local_baseline_acceptance_final-03.json`. The stored rows of both runs and the
-two scripts that drove them are kept in `captures/` on the project computer, outside the
-repository.
+`docs/academic-report/evidence/local_baseline_acceptance_final-03.json`. The stored rows of both runs and
+the two scripts that drove them were kept on the development computer, outside the package.
 
 **Limits it learned** (bundle threshold 0.712):
 
@@ -496,10 +489,10 @@ The two batches not called normal in the third row were stored in the second in 
 ended and were still judged against the bundle threshold. The one suspected attack the page
 showed there is a multicast name lookup of the computer, which was not learned. Pictures from
 this run:
-`docs/frontend-audit/screenshots/after-monitoring-learning-desktop.png`,
-`docs/frontend-audit/screenshots/after-monitoring-learned-normal-desktop.png`,
-`docs/frontend-audit/screenshots/after-monitoring-learned-attack-desktop.png` (the port scan)
-and `docs/frontend-audit/screenshots/after-monitoring-learned-limits-desktop.png`.
+`docs/screenshots/monitoring-learning-desktop.png`,
+`docs/screenshots/monitoring-learned-normal-desktop.png`,
+`docs/screenshots/monitoring-learned-attack-desktop.png` (the port scan)
+and `docs/screenshots/monitoring-learned-limits-desktop.png`.
 
 **The project owner's own capture on Wi-Fi, the same morning.** From 09:52:42 to 09:56:45 IST
 the owner captured the computer's Wi-Fi adapter with the application, and the page started a
@@ -540,7 +533,7 @@ lookups. No attack was run on that network. Addresses are not recorded here.
 
 **Result.** On the project laptop's Wi-Fi (a phone hotspot, one laptop browsing the web, no
 attack), conversations that began after learning were all flagged under the rule of §9, because
-they kept the bundle threshold. With one limit per device profile (`specs/architecture.md` §24)
+they kept the bundle threshold. With one limit per device profile
 98% to 99% of the batches after learning were called normal. No attack was run on this network,
 so nothing here says how well attacks are found on it.
 

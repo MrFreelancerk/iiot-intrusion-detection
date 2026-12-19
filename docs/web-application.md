@@ -1,21 +1,22 @@
 # Web Application — Implementation Notes
 
-**Status:** implemented and unit-tested; **not yet verified against real trained models or
-live capture**. Read the "Verified / unverified" section before demonstrating.
+**Status:** implemented and in use with the installed `final-03` model on Windows, with CSV
+uploads, the simulated test environment and a real Wi-Fi network. Read the "Verified /
+unverified" section (§7) before demonstrating. Sections 9 onwards are dated change records;
+a later section supersedes an earlier one.
 
 ## 1. Stack
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.12/3.13 + Flask 3.1 |
+| Backend | Python 3.11–3.13 + Flask 3.1 |
 | Database | SQLite (single file, `backend/database/iiot.sqlite3`) |
 | Inference | `backend/detection/predictor.py` (TensorFlow/Keras, CPU only) |
 | Frontend | Hand-written HTML, CSS and JavaScript; no build step |
 | Charts | Chart.js 4.4.7, bundled at `frontend/assets/vendor/chart.umd.min.js` |
-| Graphs | PNGs produced by the training notebooks, served read-only from `results/` |
+| Graphs | PNGs produced by the training notebook, served read-only from `results/` |
 
-The React/Vite stack in the original architecture was replaced at the client's request; the
-change is recorded in `specs/architecture.md` §7.
+The React/Vite stack in the original architecture was replaced at the client's request.
 
 ## 2. Request flow
 
@@ -33,6 +34,9 @@ Browser --> Flask routes
 load so the UI can report it instead of retrying TensorFlow on every request.
 
 ## 3. Setup
+
+The start scripts `run.ps1` (Windows) and `run.sh` (Linux) do all of the following, including
+the installation of the model zip; see the README. The manual steps are:
 
 ```bash
 python3 -m venv .venv
@@ -91,8 +95,9 @@ identically on all three systems without extra privileges. The secret file and t
 are created automatically on first run on any OS, so a fresh checkout needs no OS-specific
 preparation beyond the venv.
 
-Verified end to end on Linux (WSL2). The Windows and macOS paths rest on the dependency-wheel
-check and the code audit above; they have not been executed.
+Verified end to end on Windows (the project laptop) and, in an earlier version, on Linux
+(WSL2). macOS rests on the dependency-wheel check and the code audit above; it has not been
+executed.
 
 ### Environment variables
 
@@ -109,7 +114,7 @@ check and the code audit above; they have not been executed.
 | `IIOT_CAPTURE_WINDOW` | `10` | packets per window (official extractor uses 10) |
 | `IIOT_CAPTURE_WINDOW_SECONDS` | `5` | flush a partial window after this long |
 | `IIOT_CAPTURE_GROUPING` | `conversation` | `conversation` groups packets per pair of addresses before windowing (one device per window); `interface` windows consecutive packets |
-| `IIOT_SIMULATOR_ENABLED` | `false` | shows the loopback-only device simulator on the monitoring page (`simulator/README.md`) |
+| `IIOT_SIMULATOR_ENABLED` | `false` | shows the loopback-only device simulator on the monitoring page (§12) |
 
 No secret is committed. The generated session key is written with `0600` permissions and is
 ignored by Git.
@@ -163,75 +168,39 @@ authentication failures return JSON `401`, never an HTML login page.
 panel reads stored output rather than recomputing it.
 
 Dashboard counters: total flows, normal, anomalous, and **detected attacks** — the last one
-requires `traffic_status = 'ANOMALY'` *and* a non-BENIGN category, matching the inference
-contract in `specs/model-development.md` §7.
+requires `traffic_status = 'ANOMALY'` *and* a non-BENIGN category, matching the two-stage
+inference contract (`docs/model-development.md`).
 
 ## 7. Verified / unverified
 
-**Verified in this environment (Python 3.12.13 venv, real `final-01` bundle, CPU inference):**
+State on 2026-12-19. Sections 9 onwards record each change with the checks made at the time.
 
-- 49 tests pass: `.venv/bin/python -m unittest discover -s tests` — 16 backend, 19
-  model-development, 6 artifact-import, 3 operating-point and 5 feature-parity tests
-- artifact import covers checksum verification, development-run refusal, zip extraction without
-  the audit cache, flat bundle plus results layout, bundle without results, missing source
-- login / registration / logout / session guard / page redirects
-- CSV upload validation (missing columns, empty file, wrong extension), chunked reading,
-  persistence, counts, batch download, history filters, CSV export
-- capture authorization refusal and interface validation
-- feature extraction produces finite values in schema order and reports missing schema names
-- all pages and static assets return `200` from a running Flask process; `/api/health`
-  reports `models_available: false` when no bundle is installed
-- with the real `final-01` bundle installed: `/api/health` reports `models_available: true`,
-  `python -m training.utils --models backend/models --results results` verified 31 held-out
-  fixture rows on CPU, and a 300-row CICIoT2023 sample uploaded through Flask returned real
-  predictions (294 anomalies, 196 ms)
+**Verified:**
 
-- all nine pages rendered in headless Chrome at 1440x1000 against the running server:
-  sidebar/topbar shell, dashboard stat cards and 24-hour activity chart, upload form, evaluation tables
-  and 16 graphs, monitoring panels, detection feed with pagination, history with filters and
-  paging, about page, login and register cards (autofocus lands on the username field)
-- no console error, page error or failed request on any page once `/assets/favicon.svg` was
-  added; the browser no longer requests a missing `/favicon.ico`
-- the monitoring panels show captured windows only: uploaded CSV batches are excluded from
-  `timeline`/`live_monitor_stats` (`test_monitoring_panels_ignore_uploaded_csv_batches`)
-- the monitoring device picker and per-device charts (§9) were checked with a stubbed DOM
-  and Chart.js against the real 60-row payload from the captured database: "All devices"
-  reproduces the previous aggregate view, one selected device filters every chart, ranking
-  list and the latest-batches table, and two selected devices produce one bar group per
-  device per bucket in the outcomes chart (six datasets, per-device stacks) and one series
-  per device in the reconstruction-error scatter
-- those multi-device chart configurations also render in headless Chrome with the vendored
-  Chart.js build: stacked per-device bars over the real time buckets, per-device scatter
-  series plus cutoff line, and the outcome legend toggles one outcome across all selected
-  devices — all with no console errors
+- The application runs on Windows with Python 3.11 and TensorFlow 2.21 (CPU inference) and the
+  real `final-03` bundle; at start the server log confirms "Model bundle verified: 25 features,
+  8 classes, detection threshold 0.7122".
+- Registration, sign-in, sign-out and the session guard; every page renders in a browser with no
+  script error (headless Edge checks in §13 to §20, light and dark theme, desktop to phone widths).
+- CSV upload: validation of missing columns, empty files and wrong extensions, prediction with the
+  real models, Detection & History, filters and CSV export.
+- Live capture with the simulated test environment on the loopback interface (§12, §15, §16) and
+  on a real Wi-Fi network (§17), including the learning period, learned limits and device profiles.
+- Learning-period records left out of the dashboard (§18), one workspace per account (§19) and the
+  time ranges (§20).
+- The bundle installer: checksum verification, refusal of development runs and installation from
+  the zip placed next to `run.ps1` (`docs/model-development.md` §3).
 
 **Not verified:**
 
-- Live capture on a real interface (needs root and an authorized network); every monitoring
-  panel was rendered with zero captured windows
-- The monitoring page itself was not driven in a logged-in browser after the device-picker
-  change: the picker and multi-series charts were verified through the stubbed harness and
-  a standalone headless render (above), not by clicking the live page
-- The UI at phone and tablet widths: only 1440x1000 was rendered
-- (Historical, before 2026-12-11: the error-vs-cutoff timeline, the per-source chart and
-  `/api/dashboard/sources` named here were removed, see §11.) The dashboard's outcome doughnut,
-  attack-category bar chart, error-vs-cutoff timeline and
-  per-source error chart were run against real `/api/dashboard` and `/api/dashboard/sources`
-  payloads (from the captured database in this checkout) and an empty payload with a stubbed
-  DOM and Chart.js: the expected series are built, deselecting a source drops its line and
-  refetches with `source=`, and an empty selection shows the explanation instead of a blank
-  canvas. None of them have been rendered in a browser since they were added
-- The per-source chart has never been fed by a running capture: the stored windows it was
-  checked against come from the earlier capture session in `backend/database/iiot.sqlite3`,
-  and source addresses are recorded per window, not per device
-- Interactive flows were exercised through the API, not by clicking the pages: upload and
-  prediction were tested over HTTP, and the pages were only rendered and inspected
-- TensorFlow on the target laptop; the app imports it lazily, so a missing TensorFlow only
-  disables prediction
-- The pinned stack is installed and exercised here: `.venv` runs Python 3.12.13 with
-  TensorFlow 2.21.0 and Keras 3.13.2, matching the export environment. The system Python 3.14
-  has no TensorFlow wheels, so always call the app and tests through `.venv/bin/python`.
-- Windows: the code paths are written for it but nothing was executed on Windows here.
+- Capture on IIoT hardware or an industrial network.
+- High packet rates: on the project laptop the capture falls behind a flood
+  (`docs/live-monitoring.md` §8).
+- The accuracy of live predictions: there is no labelled live traffic, so live detections are
+  shown as experimental.
+- The current version on Linux: `run.sh` exists, but the checks above were made on Windows.
+
+The automated test suite used during development is not part of the delivered package.
 
 ## 8. Demonstration checklist (fill in only what actually runs)
 
@@ -317,8 +286,8 @@ under `ann_primary` a score above the cutoff only means the batch looks unusual,
 classifier still decides the attack type.
 
 **Later on 2026-12-11: two-stage rule and the client's field names.** The client's requirement
-document names the fields every result must show, and the decision rule returned to two-stage
-(`specs/architecture.md` §15). All pages therefore use **reconstruction error** (was "anomaly
+document names the fields every result must show, and the decision rule returned to two-stage.
+All pages therefore use **reconstruction error** (was "anomaly
 score"), **detection threshold** (was "cutoff"), **prediction confidence** (was "classifier
 confidence") and **unclassified anomaly** (was "needs review"). "Suspected attack" and the
 packet-batch vocabulary are unchanged. The note under the reconstruction-error chart now says
@@ -442,7 +411,7 @@ the interface, the badge "Stopped 15:40:20 · its last 5 minutes" on both charts
 dot on the device cards. Nothing moves until the next capture starts, which clears the
 counters as before. Checked on 2026-12-12 by loading the page in headless Edge against real
 `DeviceStats` output, fifteen minutes after a stop: both charts still drawn, no script error
-(`docs/frontend-audit/screenshots/after-monitoring-stopped-capture-desktop.png`; the traffic in
+(`docs/screenshots/monitoring-stopped-capture-desktop.png`; the traffic in
 that picture is generated for the check, not captured).
 
 **Removed because the device views replace them:** the browser-sampled "Packets per second"
@@ -457,7 +426,7 @@ stand, minus the two removed lists.
 attacker and a target, and start a port scan, UDP flood or connection flood. A loopback capture
 shows the badge "Simulated devices · test environment" and is stored with
 `batches.origin = 'simulated'`; the dashboard lists such records as "Simulated devices (test)".
-See `simulator/README.md`.
+See `docs/live-monitoring.md` §6.4.
 
 **Known limits.** With "All sources" selected, dashboard totals count simulated batches
 together with CSV and live ones; the source selector of §13 separates them.
@@ -516,7 +485,7 @@ the project database (32,637 records) on the development laptop: the recent-aler
 from 1.1 s to under 10 ms; a full answer for all sources and all time takes about 1 to 1.4 s
 when the stored data has changed and 15 to 45 ms otherwise.
 
-**Checked.** `tests/test_dashboard_overview.py` (scope by source and by period, event
+**Checked.** Automated tests of the development suite (scope by source and by period, event
 grouping, device counting, rejected parameters, index added to older databases). Rendered in
 headless Edge against a copy of the project database: light and dark theme; widths 1920
 (six cards in a row), 1536 and 1366 (three), 820 (two) and 390 (one); every source and period.
@@ -612,13 +581,13 @@ per-address flagged counts come from the new `db.flagged_records_by_address`, fi
 
 ### Checked
 
-`tests/test_dashboard_overview.py` (scope by source and period, event grouping, device
+Automated tests of the development suite (scope by source and period, event grouping, device
 counting, rejected parameters, older databases) plus new tests: activity bucket widths per
 range (5-minute buckets for 1h, hourly for 24h, adaptive for all time) and affected-device
 counting (unclassified anomalies count, internet hosts excluded, one record naming the same
 address twice counts once, ten-address chart cap, CSV records associate no device);
-`tests/test_backend.py` activity shape test rewritten for the new contract. All 118 tests
-pass. Rendered in headless Chrome against a throwaway seeded database: all six KPI values
+the activity shape test rewritten for the new contract. All 118 tests
+passed. Rendered in headless Chrome against a throwaway seeded database: all six KPI values
 matched the seeded figures exactly (125 records, 7 devices, 7 events, 6 unclassified,
 5 affected devices, 17.60% anomaly rate), every source and period combination, chart
 instance reuse across polls, theme switch, recent-alert evidence, no console errors, and
@@ -628,16 +597,15 @@ zero horizontal overflow at widths 1920, 1366, 820 and 390.
 
 - No device registry or stable event identifiers exist: devices are addresses, and alert
   groups are display summaries, not incident records.
-- With the installed models nearly every live record is classified as an attack
-  (`docs/live-feature-diagnosis.md`), so the counts describe model output, not network
-  health.
+- Live records are judged by the models and the learned limits (§15, §17), so the counts
+  describe model output, not confirmed network health.
 - Attack-event grouping is a rule, not human confirmation, and CSV uploads give at most one
   event per attack type.
 
 ## 15. Limits learned from the network's normal traffic (2026-12-13)
 
-Reason and measurements: `docs/live-feature-diagnosis.md` §8 and §9. Recorded in
-`specs/architecture.md` §20. Code: `backend/detection/local_baseline.py`.
+Reason and measurements: `docs/live-feature-diagnosis.md` §8 and §9. Code:
+`backend/detection/local_baseline.py`.
 
 **What the server does.** While a capture runs, a learning period can be started. For its
 duration (180 seconds, or a number from 30 to 900 sent with the request) the server records
@@ -706,14 +674,13 @@ devices use the model's default threshold and can be marked by mistake. The clie
 threshold" are no longer used on the page. Text and layout only: no endpoint, field or rule
 changed. Checked in headless Edge against the running application: no script error, no
 horizontal overflow
-(`docs/frontend-audit/screenshots/after-monitoring-how-the-model-decided-desktop.png`).
+(`docs/screenshots/monitoring-how-the-model-decided-desktop.png`).
 
-**Checked on 2026-12-13.** `tests/test_local_baseline.py`: the rule, both directions of a
+**Checked on 2026-12-13.** Automated tests of the development suite: the rule, both directions of a
 conversation, too few batches, a silent network, cancelling, forgetting, another model bundle, a
 restart, an unreadable file, and the three endpoints. Two runs of the application itself with
 `final-03`, its simulated devices and a loopback capture
-(`results/dataset/local_baseline_acceptance_final-03.json`,
-`docs/live-feature-diagnosis.md` §9). In the first, driven through the API, 0 of 49 batches
+(`docs/live-feature-diagnosis.md` §9). In the first, driven through the API, 0 of 49 batches
 were called normal before learning; after it 590 of 594 normal-traffic batches of the four
 devices were, and all 513 batches from the attacker's address were flagged. In the second the
 page was opened in headless Edge and operated through its own buttons, with no script error
@@ -721,10 +688,10 @@ and no failed request: learning was shown one second after "Start test", the att
 unlocked when it ended, the last 60 batches then read 59 normal and 1 suspected attack, and a
 port scan appeared as suspected attacks among normal batches while it ran. Pictures from that
 run:
-`docs/frontend-audit/screenshots/after-monitoring-learning-desktop.png`,
-`docs/frontend-audit/screenshots/after-monitoring-learned-normal-desktop.png`,
-`docs/frontend-audit/screenshots/after-monitoring-learned-attack-desktop.png` and
-`docs/frontend-audit/screenshots/after-monitoring-learned-limits-desktop.png`.
+`docs/screenshots/monitoring-learning-desktop.png`,
+`docs/screenshots/monitoring-learned-normal-desktop.png`,
+`docs/screenshots/monitoring-learned-attack-desktop.png` and
+`docs/screenshots/monitoring-learned-limits-desktop.png`.
 
 **Known limits.**
 
@@ -858,11 +825,11 @@ like the rest of the interface.
   0 of 60 anomalous batches; a port scan was named in the strip while it ran and the count
   rose to 16 of 60, then 27 of 60; "Stop test" led to "Stopped" with the start button back.
   The page reported no script error and no failed request. Pictures of this run:
-  `docs/frontend-audit/screenshots/after-monitoring-card-ready-desktop.png`,
-  `docs/frontend-audit/screenshots/after-monitoring-card-learning-desktop.png`,
-  `docs/frontend-audit/screenshots/after-monitoring-card-monitoring-desktop.png`,
-  `docs/frontend-audit/screenshots/after-monitoring-card-attack-desktop.png` and
-  `docs/frontend-audit/screenshots/after-monitoring-card-stopped-desktop.png`.
+  `docs/screenshots/monitoring-card-ready-desktop.png`,
+  `docs/screenshots/monitoring-card-learning-desktop.png`,
+  `docs/screenshots/monitoring-card-monitoring-desktop.png`,
+  `docs/screenshots/monitoring-card-attack-desktop.png` and
+  `docs/screenshots/monitoring-card-stopped-desktop.png`.
 - The count right after learning was added after that run. It was checked by giving the page
   the 825 batches the run had recorded, as the server would have answered at 17 moments from
   one minute before the end of learning to 94 seconds after it, and comparing the card with a
@@ -886,8 +853,7 @@ The project owner pointed out that the chart area was a row of empty boxes. That
 of a server that has not captured anything since it started: packets per device, the protocol
 mix, suspected attacks per device and the device cards are counted in memory while a capture
 runs (§12), so a restart clears them, while the batch results above them come from the
-database and stay. A capture that was stopped keeps its charts, as before
-(`specs/architecture.md` §19).
+database and stay. A capture that was stopped keeps its charts, as before.
 
 In that state the page now shows one panel, "No capture to chart yet", in place of those four
 blocks, and "Attack types detected" takes the full width. The blocks return with the first
@@ -907,8 +873,8 @@ activity" and "Detection activity" by a separate change, which this section does
 ## 17. Monitoring that works on a real network (2026-12-18)
 
 Asked for by the project owner after a Wi-Fi capture with nothing attacking showed suspected
-attacks, a broadcast address as a device and an empty attack chart. Design record:
-`specs/architecture.md` §24; measurements: `docs/live-feature-diagnosis.md` §10.
+attacks, a broadcast address as a device and an empty attack chart. Measurements:
+`docs/live-feature-diagnosis.md` §10.
 
 **What "normal" is based on.** Learned limits now come in two kinds. A *conversation* (two
 addresses that talked while learning) has its own limit as before. A *device profile* pools all
@@ -970,9 +936,9 @@ Records stored before this change had no mark. The command
 .\.venv-win\Scripts\python -m backend.manage learning-periods --undo    # back up, then unmark
 ```
 
-finds the learning periods of earlier captures from the limits they produced
-(`specs/architecture.md` §25). It was applied to the project database on 2026-12-18 (7 periods,
-3,404 records; backup `backend/database/iiot.backup-20261218-233424.sqlite3`).
+finds the learning periods of earlier captures from the limits they produced. It was applied
+to the project database on 2026-12-18 (7 periods, 3,404 records), after a backup of the
+database.
 
 ## 19. One workspace per account (2026-12-18)
 
@@ -984,9 +950,8 @@ starts with an empty dashboard and an empty monitoring page.
 The server has one capture: while one account captures, every other account's monitoring page
 says "In use by another account", keeps Start disabled and shows none of that capture's traffic;
 the dashboard's capture badge says the same. Stopping, learning and the simulator are refused
-(403) to other accounts. Design record: `specs/architecture.md` §26. Pictures:
-`docs/frontend-audit/screenshots/after-new-account-dashboard-desktop.png` and
-`docs/frontend-audit/screenshots/after-new-account-monitoring-desktop.png`.
+(403) to other accounts. Pictures: `docs/screenshots/new-account-dashboard-desktop.png` and
+`docs/screenshots/new-account-monitoring-desktop.png`.
 
 ## 20. Time ranges and the client package (2026-12-18)
 
@@ -1000,12 +965,13 @@ month, with the account's own live batches only and the learning-period batches 
 On the project database a month takes about half a second, 15 minutes about 50 ms. The score
 chart under "How the model decided" and the batch table still show the latest batches.
 
-**Client package.** `release/iiot-intrusion-detection/` and
-`release/iiot-intrusion-detection-2026-12-19.zip` (ignored by Git) hold only what a client needs
-to install and run the application: `backend/` (without its database, secret, backups and the
-old `before-two-stage` model files), `frontend/`, `simulator/`, the result files the Model
-Evaluation page reads, `run.ps1`, `run.sh` and a client README. Tests, training code,
-specifications, development documents, captures, earlier model runs and virtual environments are
-left out. The package was started from its own folder and checked in headless Edge: registration,
-the dashboard's Week range, the test environment through the page's own buttons, the
-monitoring page's Hour range and all 18 evaluation graphs, with no script error.
+**Client package.** The delivered package holds what a client needs to install, run and
+understand the application: `backend/` (without its database, secret and backups), `frontend/`,
+`simulator/`, the result files the Model Evaluation page reads, `docs/`, the training notebook,
+`run.ps1`, `run.sh` and the README. The trained model is delivered separately as
+`ciciot2023_artifacts_final-03.zip` and installed by the start script
+(`docs/model-development.md` §3). Tests, specifications, captures, earlier model runs and
+virtual environments are not included. The package was started from its own folder and checked
+in headless Edge: registration, the dashboard's Week range, the test environment through the
+page's own buttons, the monitoring page's Hour range and all 18 evaluation graphs, with no
+script error.

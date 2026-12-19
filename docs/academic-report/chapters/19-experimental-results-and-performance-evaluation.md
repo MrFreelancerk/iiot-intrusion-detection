@@ -222,7 +222,7 @@ Table 19.9 gives the inference times that were measured in the cloud notebook an
 | Project laptop, AMD Ryzen 3 3250U | Classifier | 31 | 7.75 | 15.29 | 0.250 |
 | Project laptop, AMD Ryzen 3 3250U | Two-stage system | 31 | 15.11 | 36.98 | 0.487 |
 
-The measurement covers the execution of the models, the conversion of the results and the decision, on data that are already scaled and in memory. It excludes scaling, loading of the models, capture, feature extraction, file access and the pages. The file of the cloud measurement is named `colab_latency.json`, although the run that exported the installed bundle recorded a Kaggle input directory; the name is a leftover of earlier runs (Appendix E).
+The measurement covers the execution of the models, the conversion of the results and the decision, on data that are already scaled and in memory. It excludes scaling, loading of the models, capture, feature extraction, file access and the pages. The file of the cloud measurement is named `colab_latency.json`, although the run that exported the installed bundle recorded a Kaggle input directory; the name is a leftover of earlier runs.
 
 Two observations matter. A single record takes about 13 to 15 ms for both stages on either machine, and the time hardly grows with the batch size: 256 records need 15.9 ms on the cloud machine, which is 0.06 ms per record. The fixed cost of calling the models dominates. The laptop, with two cores, is only about ten per cent slower than the cloud processor for single records.
 

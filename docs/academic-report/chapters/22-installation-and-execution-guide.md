@@ -26,14 +26,16 @@ Table 22.1 lists what must be available before the installation begins.
 
 ## 22.3 Obtaining the project
 
-Copy the project folder to the computer, or clone the repository whose address is recorded in the project folder:
+Copy the delivered project folder to the computer, or unpack the delivered archive. The trained model is delivered separately as the archive `ciciot2023_artifacts_final-03.zip` (Section 22.5). The project folder contains no database and no learned limits, so the application starts with an empty history, which is the desired state for a demonstration.
+
+The source code is also kept in a Git repository:
 
 ```
 git clone https://github.com/MrFreelancerk/iiot-intrusion-detection.git
 cd iiot-intrusion-detection
 ```
 
-Three points must be known before relying on a clone. The documented state of the application contains changes that had not been committed when this document was written. The three binary model files are excluded from version control by the file `.gitignore`, so a clone does not contain a complete model bundle. The database and the learned limits are excluded as well, so a clone starts with an empty history, which is the desired state for a demonstration.
+The binary model files are excluded from version control, so a clone needs the model archive as well.
 
 ## 22.4 Installing the dependencies
 
@@ -59,7 +61,9 @@ The installation downloads TensorFlow and takes several minutes. A virtual envir
 
 ## 22.5 Setting up the model artifacts
 
-The folder `backend/models` must contain the nine files of one bundle: `autoencoder.keras`, `ann.keras`, `scaler.joblib`, `feature_schema.json`, `class_mapping.json`, `threshold.json`, `model_metadata.json`, `reload_fixture.json` and `manifest.json`. On the project laptop they are present. On a fresh copy of the repository the first three are missing and must be installed from the archive that the training notebook wrote:
+The folder `backend/models` must contain the nine files of one bundle: `autoencoder.keras`, `ann.keras`, `scaler.joblib`, `feature_schema.json`, `class_mapping.json`, `threshold.json`, `model_metadata.json`, `reload_fixture.json` and `manifest.json`. They are installed from the archive that the training notebook wrote.
+
+Place the archive `ciciot2023_artifacts_final-03.zip`, unchanged, in the project folder next to `run.ps1`. At every start the start script installs the newest `ciciot*.zip` it finds there, unless exactly that model is installed already, and it keeps the installed model when an archive is damaged. An archive in another folder can be named directly with `.\run.ps1 -Bundle C:\path\to\ciciot2023_artifacts_final-03.zip` (Linux: `IIOT_BUNDLE=/path/to/archive.zip ./run.sh`). The installation can also be run by hand:
 
 ```
 .\.venv-win\Scripts\python -m backend.artifacts --bundle C:\path\to\ciciot2023_artifacts_final-03.zip
@@ -67,13 +71,7 @@ The folder `backend/models` must contain the nine files of one bundle: `autoenco
 
 The command accepts the archive or the unpacked folder. It verifies the checksum of every file, copies the nine model files to `backend/models` and the result files to `results`, and prints what it installed. For the run `final-03` it also prints a warning that the division of the data was row-level and that the metrics are for development only; this warning is expected (Section 9.4). A run that was made with the setting `DEVELOPMENT = True` is refused unless the option `--allow-development` is given, and such a run must never be used for a report.
 
-The installed bundle can be checked on the local processor with
-
-```
-.\.venv-win\Scripts\python -m training.utils
-```
-
-which reloads the bundle, compares the 31 stored records and measures the inference time.
+At every start the server verifies the installed bundle and reports it in its log (Section 22.7).
 
 ## 22.6 Database initialisation and first account
 
@@ -85,11 +83,11 @@ No step is needed. At its first start the application creates the database file 
 .\.venv-win\Scripts\python -m backend.manage set-password analyst
 ```
 
-To start a demonstration with an empty history, stop the server and move the database file and, if present, the file `live_baseline.json` beside it to another place. Both are created again at the next start.
+Every account has its own workspace: a new account starts with an empty dashboard and an empty monitoring page. To start a demonstration with an empty history for every account, stop the server and move the database file and, if present, the files `live_baseline-account*.json` beside it (the learned limits of each account) to another place. They are created again when needed.
 
 ## 22.7 Starting the application
 
-The start scripts set the two settings that live monitoring needs, create the environment if it is missing and start the server.
+The start scripts set the two settings that live monitoring needs, create the environment if it is missing, install the model archive (Section 22.5), check the capture driver and start the server.
 
 On Windows:
 
@@ -160,17 +158,13 @@ The models are not trained locally. The notebook `training/notebooks/CICIoT2023_
 4. In the settings cell, keep `DEVELOPMENT = False` for a real run and choose a new `RUN_ID` whenever data or settings are changed. `DEVELOPMENT = True` runs a short check of the workflow whose numbers are not results.
 5. Run all cells. The notebook audits the data, prepares the partitions, trains four autoencoder candidates and the classifier, evaluates on the test partition, exports the bundle, checks the reload and runs the unknown-attack test. Each stage writes a completion marker, so a repeated run in the same session continues after the last finished stage.
 6. The last cell collects the models and results in one archive named `ciciot2023_artifacts_<run id>.zip` and offers it for download. On Kaggle the archive is written to the output folder of the session. Download it before the session ends, because the cloud storage of the session is deleted.
-7. Install the archive locally as described in Section 22.5 and restart the server.
+7. Place the archive in the project folder as described in Section 22.5 and restart the application.
 
 The total duration of a complete run was not recorded in the project. In the log of a Colab run by the project owner one autoencoder epoch took 3 to 6 seconds, and four candidates of 150 epochs each are trained.
 
-## 22.10 Running the automated tests
+## 22.10 Automated tests
 
-```
-.\.venv-win\Scripts\python -m unittest discover -s tests -v
-```
-
-On the project laptop the 139 tests took about five and a half minutes. The expected last lines are "Ran 139 tests" and "OK".
+The automated test suite of Chapter 21 belongs to the development repository and is not part of the delivered package. On the project laptop its 139 tests took about five and a half minutes and ended with "Ran 139 tests" and "OK".
 
 ## 22.11 Common problems and their remedies
 
@@ -194,4 +188,4 @@ Table 22.2 lists common problems with their causes and remedies.
 | "Missing required columns" after an upload | The file does not use the 25 exact feature names | Use a file in the format of the dataset; the sample file of the evidence folder shows the columns |
 | The evaluation page shows no results | The result files are not installed | Install the archive of the training run, which contains them |
 | The About page shows no navigation | Known defect of the page (Section 15.2) | Use the back button of the browser |
-| The dashboard shows a very high anomaly rate before any demonstration | Old test records in the database | Start with an empty database (Section 22.6) or select "Last hour" |
+| The dashboard shows a very high anomaly rate before any demonstration | Old test records in the database | Start with an empty database (Section 22.6) or select the period "Hour" |

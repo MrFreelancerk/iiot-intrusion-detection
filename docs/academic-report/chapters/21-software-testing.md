@@ -4,7 +4,7 @@
 
 The project was tested on three levels, and this chapter reports only what was actually executed.
 
-1. **Automated tests.** The folder `tests` holds 12 test files with 139 test functions written for the standard `unittest` framework of Python. They need no network, no dataset and no browser. Tests of the web application create the Flask application with a temporary database and, where the real models are not the subject, with a small stand-in for the predictor. Tests of the training code build small synthetic datasets and train small models on the processor.
+1. **Automated tests.** The folder `tests` of the development repository holds 12 test files with 139 test functions written for the standard `unittest` framework of Python. They need no network, no dataset and no browser. Tests of the web application create the Flask application with a temporary database and, where the real models are not the subject, with a small stand-in for the predictor. Tests of the training code build small synthetic datasets and train small models on the processor.
 2. **Verification of the installed models.** The installed bundle was loaded on the project laptop and applied to the 31 held-out records that were stored with it during export.
 3. **System test in the browser.** The complete application was started and operated through its pages in one documented run (Section 14.6).
 
@@ -14,7 +14,7 @@ All automated tests were executed for this document on 13 December 2026 at 13:24
 .venv-win\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The run ended with the lines "Ran 139 tests in 325.332s" and "OK". No test failed and none was skipped. The complete output is stored in `evidence/unit-tests-2026-12-13.log`.
+The run ended with the lines "Ran 139 tests in 325.332s" and "OK". No test failed and none was skipped. The complete output is stored in `evidence/unit-tests-2026-12-13.log`. The test suite is a development tool and is not part of the package delivered to the client; the file names in this chapter refer to the development repository.
 
 ## 21.2 Levels of testing
 

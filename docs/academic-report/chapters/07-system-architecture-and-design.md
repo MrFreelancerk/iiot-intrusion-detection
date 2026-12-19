@@ -34,7 +34,7 @@ Table 7.1 lists the components of the architecture with their responsibilities a
 | Bundle installation | Verifies and installs an exported archive | `backend/artifacts.py` |
 | Account management | Command line creation of users and password changes | `backend/manage.py` |
 | Simulator | Simulated devices and attacks on loopback addresses | `simulator/network.py` |
-| Training | Notebook, configuration and shared training code | `training/notebooks/CICIoT2023_Colab_Training.ipynb`, `training/config.py`, `training/utils.py` |
+| Training | Self-contained training notebook with its configuration | `training/notebooks/CICIoT2023_Colab_Training.ipynb` |
 
 ## 7.3 Complete project workflow
 

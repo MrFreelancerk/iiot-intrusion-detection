@@ -4,7 +4,7 @@
 
 Table A.1 lists the 46 numerical columns of the dataset in the order of the CSV files. All columns are numbers and are read by the project as 32-bit floating point values; the target is the text column `label` with 34 values (Table 8.2). The table has the following columns.
 
-1. **Description** is the short description published by the authors of the dataset [1], as stored in `training/config.py` and in the feature schema of the model bundle.
+1. **Description** is the short description published by the authors of the dataset [1], as stored in the configuration cell of the training notebook and in the feature schema of the model bundle.
 2. **Unit** is given where the project verified it or where it follows from the audited values. "Not verified" means that the project could not establish the unit. The ranges of the removed columns were not audited.
 3. **Purpose** states in one phrase what the column tells a detector. These phrases are explanations written for this document and are not taken from the dataset paper.
 4. **Use** states whether the installed bundle `final-03` reads the column, with its position in the input vector, or the recorded reason for its removal.

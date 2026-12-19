@@ -2,7 +2,7 @@
 
 ## 9.1 Overview
 
-Preprocessing turns the CSV files of Chapter 8 into three numerical arrays for training, validation and testing, and it fixes the transformations that every later record must pass through. The operations are implemented once, in the training notebook and in the matching module `training/utils.py`, and the part that is needed at inference is repeated identically in `backend/detection/preprocessing.py`. An automated test compares the shared definitions of the notebook with the Python modules, so that the two copies cannot drift apart unnoticed.
+Preprocessing turns the CSV files of Chapter 8 into three numerical arrays for training, validation and testing, and it fixes the transformations that every later record must pass through. The operations are implemented in the training notebook, and the part that is needed at inference is repeated identically in `backend/detection/preprocessing.py`. During development an automated test compared the shared definitions of the notebook with the Python modules, so that the copies could not drift apart unnoticed.
 
 Table 9.1 lists the preprocessing operations in the order of their application and names the place of their implementation.
 
@@ -12,13 +12,13 @@ Table 9.1 lists the preprocessing operations in the order of their application a
 |---|---|---|
 | 1 | Check the columns: every required feature present once, label column present | `align_features` in `backend/detection/preprocessing.py`; audit section of the notebook |
 | 2 | Parse the values as numbers and detect missing, non-numeric, infinite and overflowing values | `numeric_features` |
-| 3 | Remove invalid records, exclude conflicting vectors, keep one record of every other feature vector | `prepare_data` in `training/utils.py` |
-| 4 | Encode the labels: 34 original labels and 8 categories as whole numbers in a fixed order | `training/config.py`, `class_mapping.json` |
-| 5 | Select the 25 model features in a fixed order | `FEATURES` and `REMOVED_FEATURES` in `training/config.py` |
-| 6 | Divide the records into training, validation and test partitions | `split_indices` in `training/utils.py` |
+| 3 | Remove invalid records, exclude conflicting vectors, keep one record of every other feature vector | `prepare_data` in the notebook (section 7) |
+| 4 | Encode the labels: 34 original labels and 8 categories as whole numbers in a fixed order | Configuration cell of the notebook, `class_mapping.json` |
+| 5 | Select the 25 model features in a fixed order | `FEATURES` and `REMOVED_FEATURES` in the configuration cell of the notebook |
+| 6 | Divide the records into training, validation and test partitions | `split_indices` in the notebook (section 7) |
 | 7 | Transform every value with the signed logarithm | `compress_features` |
 | 8 | Standardise with a scaler fitted on the training partition | `scale_features`; file `scaler.joblib` |
-| 9 | Draw class-balanced batches for the training of the classifier | `class_sampling_probabilities` and `model_dataset` in `training/utils.py` |
+| 9 | Draw class-balanced batches for the training of the classifier | `class_sampling_probabilities` and `model_dataset` in the notebook (section 9) |
 
 ## 9.2 Data cleaning and invalid values
 
@@ -58,7 +58,7 @@ The notebook supports a second policy that keeps whole capture sessions together
 
 ## 9.5 Feature selection
 
-The installed models read 25 of the 46 columns. A column was kept only if a window of captured packets can reproduce its value, because the same models must also judge live traffic. Table 9.3 lists the 21 removed columns with the reason recorded for each in `training/config.py` and in the feature schema of the bundle.
+The installed models read 25 of the 46 columns. A column was kept only if a window of captured packets can reproduce its value, because the same models must also judge live traffic. Table 9.3 lists the 21 removed columns with the reason recorded for each in the configuration cell of the notebook and in the feature schema of the bundle.
 
 **Table 9.3** Removed columns and the reasons recorded for them
 

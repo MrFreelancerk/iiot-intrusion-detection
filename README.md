@@ -119,15 +119,15 @@ Everything about the project is in `docs/`:
 | Document | What it covers |
 |---|---|
 | `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, appendices, diagrams and figures |
-| `docs/client-requirements-review.md` | The client's requirement document, section by section, and how the project meets it |
 | `docs/model-development.md` | How the two models were trained on CICIoT2023 and how they were evaluated |
 | `docs/web-application.md` | How the web application works, page by page, and its JSON API |
 | `docs/live-monitoring.md` | How live capture turns packets into model inputs, and what is and is not verified |
 | `docs/live-feature-diagnosis.md` | Measurements of live traffic against the models, including the learned normal traffic |
 | `docs/deployment.md` | Running the application as a service: accounts, HTTPS, logging and backups |
-| `docs/security-monitoring-design.md` | The design of the monitoring screens and alerts |
-| `docs/dashboard-data-audit.md` | What every dashboard figure is computed from |
-| `docs/frontend-audit/` | Screenshots of every page and the audit of the interface |
+| `docs/screenshots/` | Pictures of the monitoring page and a new account's pages, referred to by the documents above |
+
+How the project meets the client's requirements, requirement by requirement, is in Appendix C of
+the report (`docs/academic-report/appendices/C-client-requirement-traceability-matrix.md`).
 
 The training notebook is `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Kaggle or
 Google Colab and produces the `ciciot2023_artifacts_<run>.zip` bundle that `run.ps1` installs. Its text

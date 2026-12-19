@@ -31,7 +31,7 @@ The frontend consists of eight HTML files, one stylesheet and seven script files
 
 The pages obtain their data by polling. The dashboard asks the server every 5 seconds, the monitoring page every 2 seconds and the detection page every 6 seconds. There is no WebSocket connection and no server push. Text that comes from the server is escaped before it is inserted into a page.
 
-One defect was found while the pages were inspected for this document. The page About Project loads `common.js` but no page script, and `mountShell` is called only by the page scripts. The About page is therefore displayed without the sidebar and without the top bar (Figure 16.16), and the operator has to use the back button of the browser to leave it. The defect exists in the committed version and in the working copy. It was not corrected, because this documentation task did not permit changes to the application; it is listed in Appendix E.
+One defect was found while the pages were inspected for this document. The page About Project loads `common.js` but no page script, and `mountShell` is called only by the page scripts. The About page is therefore displayed without the sidebar and without the top bar (Figure 16.16), and the operator has to use the back button of the browser to leave it. The defect exists in the committed version and in the working copy. It had not been corrected when this document was written.
 
 ## 15.3 Backend architecture
 

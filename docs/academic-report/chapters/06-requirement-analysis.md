@@ -2,7 +2,7 @@
 
 ## 6.1 Sources of the requirements
 
-The requirements were taken from four sources inside the project folder. The client's requirement document, which has twelve sections, is not stored in the repository; its content is recorded section by section in `docs/client-requirements-review.md`, dated 11 December 2026. The project constitution in `specs/constitution.md` and the working rules in `AGENTS.md` add requirements on simplicity, scientific integrity, hardware and security. The architecture specification in `specs/architecture.md` records the decisions taken during development. The files `specs/requirements.md`, `specs/plan.md` and `specs/tasks.md` exist but are empty, so no separate requirement specification could be consulted. Appendix C traces every client requirement to its implementation and evidence.
+The requirements were taken from two sources. The first is the client's requirement document, which has twelve sections; the project team reviewed it section by section on 11 December 2026. The second is the set of design rules and decisions recorded by the project team during development, which add requirements on simplicity, scientific integrity, hardware and security. Appendix C traces every client requirement to its implementation and evidence.
 
 The status words used in this chapter have fixed meanings. **Implemented** means that the code exists. **Tested** means that an automated test or a recorded run of the application exists. **Partly** means that the function works with a stated gap. **Not done** means that the requirement is open.
 
@@ -44,7 +44,7 @@ The ten nonfunctional requirements follow in Table 6.2, each with the way in whi
 | NFR-01 | Inference on an ordinary processor without a graphics processor | Both models are small dense networks; the predictor forces execution on the processor | Median 14.6 ms per record for the two stages on the project laptop (Section 19.10) |
 | NFR-02 | Identical preprocessing in training, file analysis and live monitoring | One feature schema and one fitted scaler are stored in the bundle and used by one predictor | `backend/detection/preprocessing.py`; test `test_preprocessing_is_grouped_by_vector_and_scaler_is_train_only` |
 | NFR-03 | Integrity of the model files | A manifest holds a SHA-256 checksum of every file; a mismatch stops loading and installation | Test `test_checksum_mismatch_stops_installation` |
-| NFR-04 | Secure handling of accounts | Salted password hashes, signed session cookie, lockout after repeated failures, generic failure message | `backend/routes/auth.py`; tests in `tests/test_backend.py` and `tests/test_production.py` |
+| NFR-04 | Secure handling of accounts | Salted password hashes, signed session cookie, lockout after repeated failures, generic failure message | `backend/routes/auth.py`; automated tests (Chapter 21) |
 | NFR-05 | Protection of the browser interface | Content Security Policy and further response headers; cross-site write requests are refused | `backend/security.py`; tests `test_security_headers_and_csp_hash_match_inline_script`, `test_cross_origin_writes_are_refused` |
 | NFR-06 | Capture only with explicit authorisation | Capture starts only when `IIOT_CAPTURE_AUTHORIZED=true`; otherwise the server answers with status 403 | Test `test_monitoring_requires_explicit_authorization` |
 | NFR-07 | No invented values | Missing models or results are reported as missing; live predictions are labelled experimental | Test `test_evaluation_reports_missing_outputs_without_inventing_metrics` |

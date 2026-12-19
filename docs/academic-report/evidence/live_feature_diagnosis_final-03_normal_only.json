@@ -1,0 +1,271 @@
+{
+  "run_id": "final-03",
+  "measured_utc": "2026-12-13T02:26:16Z",
+  "source": "loopback device simulator; 10-packet windows grouped per conversation; labels are the simulator's own description of what it sent",
+  "detection_threshold": 0.7122351929613637,
+  "windows_by_truth": {
+    "normal": 108
+  },
+  "normal_windows_in_distance_table": 108,
+  "model_features": 25,
+  "feature_transform": "signed_log1p_standard",
+  "mean_z_squared_over_model_features": {
+    "current": 2.117626097687008
+  },
+  "feature_distance": [
+    {
+      "feature": "Duration",
+      "training_mean": 4.208273141800554,
+      "training_std": 0.15234028623790394,
+      "live_median_current": 128.0,
+      "median_abs_z_current": 4.276867784951084,
+      "mean_z_squared_current": 18.2915980499524
+    },
+    {
+      "feature": "psh_flag_number",
+      "training_mean": 0.04944073553148117,
+      "training_std": 0.17839652493409852,
+      "live_median_current": 1.0,
+      "median_abs_z_current": 3.6082902694783754,
+      "mean_z_squared_current": 8.345914771990707
+    },
+    {
+      "feature": "ack_flag_number",
+      "training_mean": 0.08394695621330406,
+      "training_std": 0.22614266417101478,
+      "live_median_current": 1.0,
+      "median_abs_z_current": 2.6938756849788796,
+      "mean_z_squared_current": 4.6861556924636725
+    },
+    {
+      "feature": "Min",
+      "training_mean": 4.2312608882167995,
+      "training_std": 0.7013605663238226,
+      "live_median_current": 44.0,
+      "median_abs_z_current": 0.6053924597899907,
+      "mean_z_squared_current": 3.0190895641633713
+    },
+    {
+      "feature": "Std",
+      "training_mean": 0.9428274504394646,
+      "training_std": 1.781590563705649,
+      "live_median_current": 43.24350639359627,
+      "median_abs_z_current": 1.5261143485321675,
+      "mean_z_squared_current": 3.015367613106039
+    },
+    {
+      "feature": "fin_flag_number",
+      "training_mean": 0.03783647094262593,
+      "training_std": 0.1574631532226749,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.2402877763353302,
+      "mean_z_squared_current": 2.615043897218075
+    },
+    {
+      "feature": "Max",
+      "training_mean": 4.471795908093593,
+      "training_std": 1.04716325384179,
+      "live_median_current": 417.5,
+      "median_abs_z_current": 1.157470790645756,
+      "mean_z_squared_current": 2.3616518898803363
+    },
+    {
+      "feature": "Tot size",
+      "training_mean": 4.353060908870315,
+      "training_std": 0.8902149404804283,
+      "live_median_current": 88.6,
+      "median_abs_z_current": 0.44565469736597774,
+      "mean_z_squared_current": 2.249668610329495
+    },
+    {
+      "feature": "AVG",
+      "training_mean": 4.354064321419094,
+      "training_std": 0.8911099562237885,
+      "live_median_current": 88.6,
+      "median_abs_z_current": 0.4452070893379682,
+      "mean_z_squared_current": 2.243444370109652
+    },
+    {
+      "feature": "Tot sum",
+      "training_mean": 6.684226539566456,
+      "training_std": 0.8978218495972446,
+      "live_median_current": 886.0,
+      "median_abs_z_current": 0.48582429270761834,
+      "mean_z_squared_current": 2.1688448991730414
+    },
+    {
+      "feature": "UDP",
+      "training_mean": 0.19949788363281679,
+      "training_std": 0.31381840289216584,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.6357112323376656,
+      "mean_z_squared_current": 1.1517479538631323
+    },
+    {
+      "feature": "TCP",
+      "training_mean": 0.3787559360053551,
+      "training_std": 0.3450761511654561,
+      "live_median_current": 1.0,
+      "median_abs_z_current": 0.9110778693131035,
+      "mean_z_squared_current": 0.9653586211476299
+    },
+    {
+      "feature": "syn_flag_number",
+      "training_mean": 0.15912599502319502,
+      "training_std": 0.291507551380758,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.545872634411963,
+      "mean_z_squared_current": 0.7510121236530337
+    },
+    {
+      "feature": "Protocol Type",
+      "training_mean": 2.183753710831762,
+      "training_std": 0.7169509751769428,
+      "live_median_current": 6.0,
+      "median_abs_z_current": 0.3317431316942548,
+      "mean_z_squared_current": 0.4210891820911516
+    },
+    {
+      "feature": "Rate",
+      "training_mean": 4.0379766856655035,
+      "training_std": 3.375548914832818,
+      "live_median_current": 9.722249959120294,
+      "median_abs_z_current": 0.49447047066637423,
+      "mean_z_squared_current": 0.35437920394438366
+    },
+    {
+      "feature": "ICMP",
+      "training_mean": 0.07211039515406256,
+      "training_std": 0.21162043379794038,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.3407534606176787,
+      "mean_z_squared_current": 0.11611292092292386
+    },
+    {
+      "feature": "HTTPS",
+      "training_mean": 0.044932618371463895,
+      "training_std": 0.17066334564176613,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.26328218401261444,
+      "mean_z_squared_current": 0.06931750841845218
+    },
+    {
+      "feature": "rst_flag_number",
+      "training_mean": 0.04161037833378045,
+      "training_std": 0.1646532503141437,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.25271519544492177,
+      "mean_z_squared_current": 0.06386497000876502
+    },
+    {
+      "feature": "HTTP",
+      "training_mean": 0.033321982014220305,
+      "training_std": 0.14827907269223722,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.22472478016761158,
+      "mean_z_squared_current": 0.050501226821381334
+    },
+    {
+      "feature": "DNS",
+      "training_mean": 0.00012543281198772803,
+      "training_std": 0.009323500768953503,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.013453402868309837,
+      "mean_z_squared_current": 0.00018099404873704727
+    },
+    {
+      "feature": "IPv",
+      "training_mean": 0.6930406810027245,
+      "training_std": 0.008591188843866842,
+      "live_median_current": 1.0,
+      "median_abs_z_current": 0.012396370183013792,
+      "mean_z_squared_current": 0.00015366999371431344
+    },
+    {
+      "feature": "ARP",
+      "training_mean": 6.298948178193596e-05,
+      "training_std": 0.006607345459960882,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.009533250859008194,
+      "mean_z_squared_current": 9.088287194078047e-05
+    },
+    {
+      "feature": "SSH",
+      "training_mean": 4.187162083770313e-05,
+      "training_std": 0.005387155343638983,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.00777249181929459,
+      "mean_z_squared_current": 6.041162908100132e-05
+    },
+    {
+      "feature": "DHCP",
+      "training_mean": 2.1846063045758103e-06,
+      "training_std": 0.0012305482226006202,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.0017753114136062865,
+      "mean_z_squared_current": 3.15173061528075e-06
+    },
+    {
+      "feature": "SMTP",
+      "training_mean": 1.8205052538131757e-07,
+      "training_std": 0.0003552291869274587,
+      "live_median_current": 0.0,
+      "median_abs_z_current": 0.0005124875209606413,
+      "mean_z_squared_current": 2.6264345914038383e-07
+    }
+  ],
+  "model_outputs": {
+    "current_definitions": {
+      "normal": {
+        "windows": 108,
+        "median_reconstruction_error": 3.5606710981913627,
+        "share_labelled_normal": 0.0,
+        "predicted_categories": {
+          "DDOS": 69,
+          "MALWARE": 39
+        }
+      }
+    }
+  },
+  "real_rows": {
+    "rows": 31,
+    "class_counts": {
+      "DDOS": 13,
+      "DOS": 7,
+      "MALWARE": 5,
+      "BENIGN": 2,
+      "MITM": 1,
+      "RECON": 1,
+      "WEB": 1,
+      "BRUTEFORCE": 1
+    }
+  },
+  "real_rows_predictions": {
+    "unchanged": {
+      "iat": null,
+      "correct_of_rows": 26,
+      "changed_rows": [
+        {
+          "actual": "MITM",
+          "predicted": "BENIGN"
+        },
+        {
+          "actual": "WEB",
+          "predicted": "BENIGN"
+        },
+        {
+          "actual": "DOS",
+          "predicted": "DDOS"
+        },
+        {
+          "actual": "DOS",
+          "predicted": "DDOS"
+        },
+        {
+          "actual": "DDOS",
+          "predicted": "DOS"
+        }
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 ## C.1 Basis of the matrix
 
-The requirement document of the client is not stored in the repository. The matrix is therefore based on `docs/client-requirements-review.md`, in which the project team recorded the twelve sections of that document on 11 December 2026, and its numbering follows the sections of the client document as that review gives them. The status of each requirement was established anew for this document from the source code, the installed bundle `final-03`, the automated tests and the documented run. Where the review states a different status, the difference is explained in Appendix E.
+The requirement document of the client is not stored in the repository. The matrix is therefore based on the review in which the project team recorded the twelve sections of that document on 11 December 2026, and its numbering follows the sections of the client document as that review gives them. The status of each requirement was established anew for this document from the source code, the installed bundle `final-03`, the automated tests and the documented run; it replaces the statuses of the earlier review.
 
 The status words are: **Met**, the requirement is implemented and evidence of its working exists; **Partly**, it works with the stated gap; **Deviation**, the implementation differs from the wording of the requirement; **Corrected**, the requirement was changed in agreement with the client; **Not met**, the requirement is open.
 
@@ -12,13 +12,13 @@ The status words are: **Met**, the requirement is implemented and evidence of it
 
 | Section | Client requirement | Implementation | Verification evidence | Status |
 |---|---|---|---|---|
-| 2.1 | CICIoT2023 is used for training and evaluation | Training notebook; `training/config.py` | Dataset files with checksums in `model_metadata.json`; Tables 8.1 and 8.6 | Met |
-| 2.2 | Cleaning and preprocessing of the data | `prepare_data` in `training/utils.py`; `backend/detection/preprocessing.py` | Audit result (Table 8.6); automated tests of `tests/test_model_development.py` | Met |
+| 2.1 | CICIoT2023 is used for training and evaluation | Training notebook and its configuration cell | Dataset files with checksums in `model_metadata.json`; Tables 8.1 and 8.6 | Met |
+| 2.2 | Cleaning and preprocessing of the data | `prepare_data` in the training notebook; `backend/detection/preprocessing.py` | Audit result (Table 8.6); automated tests (Chapter 21) | Met |
 | 2.3 | "71 numerical features" | The dataset has 46 numerical columns; the models read 25 | Audit of the files. The requirements review records that the client agreed on 11 December 2026 that 71 was a mistake; that correspondence is not in the repository | Corrected |
 | 2.4 | Feature scaling | `compress_features`, `scale_features`; `scaler.joblib` | Table 9.4; `test_signed_log_transform_is_monotonic_and_defined_everywhere` | Met |
-| 2.5 | Handling of class imbalance | `class_sampling_probabilities` in `training/utils.py` | Table 9.5; `test_class_sampling_shares_follow_the_balance_setting` | Met |
+| 2.5 | Handling of class imbalance | `class_sampling_probabilities` in the training notebook | Table 9.5; `test_class_sampling_shares_follow_the_balance_setting` | Met |
 | 2.6 | Same feature names and order in training and testing | `feature_schema.json`; `align_features` | `test_reordered_features_ignore_metadata_and_labels` | Met |
-| 3.1 | Stage 1: autoencoder trained on benign traffic; reconstruction error against an optimised threshold gives normal or anomaly | Notebook section 8; `reconstruction_errors`; `threshold.json` | Chapter 10; `tests/test_inference_rule.py` | Met |
+| 3.1 | Stage 1: autoencoder trained on benign traffic; reconstruction error against an optimised threshold gives normal or anomaly | Notebook section 8; `reconstruction_errors`; `threshold.json` | Chapter 10; automated tests (Chapter 21) | Met |
 | 3.2 | Stage 2: only anomalous traffic is passed to the ANN, which names the category | `hybrid_outputs` in `backend/detection/predictor.py` | `test_only_anomalous_rows_are_classified`; reproduction of the 31 stored records (Section 21.5) | Met |
 | 3.3 | Confidence from the actual output probabilities of the model | `predict_batch` | Class probabilities stored with every detection; Figure 16.6 | Met |
 | 3.4 | Classes BENIGN, RECON, DOS, DDOS, MITM, MALWARE, WEB, BRUTEFORCE | `class_mapping.json` | Table 8.2. MITM is the spoofing group and MALWARE the Mirai group of the dataset | Met |
@@ -26,7 +26,7 @@ The status words are: **Met**, the requirement is implemented and evidence of it
 | 4.2 | Extraction of flow features | `feature_extraction.py` | `test_window_features_are_finite_and_schema_ordered`; comparison of Section 13.9 | Partly: windows per pair of addresses; 7 of 25 values differ from the dataset |
 | 4.3 | Same feature format as in training | `to_schema` | Section 13.9 | Partly: same names and order, values partly different |
 | 4.4 | Same preprocessing and scaling | One `Predictor` for files and capture | Chapter 12 | Met |
-| 4.5 to 4.8 | Autoencoder, threshold, ANN for anomalies, category | `hybrid_outputs` with one threshold per record; `local_baseline.py` | Documented run; `tests/test_local_baseline.py` | Met; the live threshold is a learned limit, an addition to the client document |
+| 4.5 to 4.8 | Autoencoder, threshold, ANN for anomalies, category | `hybrid_outputs` with one threshold per record; `local_baseline.py` | Documented run; automated tests (Chapter 21) | Met; the live threshold is a learned limit, an addition to the client document |
 | 4.9 | Immediate display of results | Monitoring page, refresh every 2 seconds | Figures 14.3 to 14.6 | Met |
 | 4.10 | Storage in attack logs | Table `detections`; Detection and History page | 842 windows stored in the documented run; Figure 16.7 | Met |
 | 4.11 | Continuous monitoring without CSV uploads | Capture thread of `LiveMonitor` | Documented run | Met |

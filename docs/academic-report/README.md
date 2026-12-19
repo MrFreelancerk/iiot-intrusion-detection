@@ -35,7 +35,6 @@ the viva examination. Nothing in this folder is read by the application.
 | 14 | Viva preparation guide | `chapters/27-viva-preparation.md` |
 | 15 | Verified bibliography | `chapters/26-references-and-bibliography.md` |
 | 16 | Information required before final submission | `appendices/D-information-required-before-final-submission.md` |
-| 17 | Documentation verification report | `appendices/E-documentation-verification-report.md` |
 
 ## Evidence
 
@@ -50,6 +49,8 @@ The folder `evidence/` holds the records behind the numbers of the document.
 | `page-texts-2026-12-13.json` | Text of every page as it was displayed |
 | `application-snapshot.json` | File list and checksums of the documented copy of the application |
 | `sample-upload-31-held-out-records.csv` | The 31 held-out dataset records of the bundle as a file for the upload page |
+| `live_feature_diagnosis_final-03_normal_only.json` | Scores of 108 windows of normal simulated traffic with the installed bundle (Chapter 13) |
+| `local_baseline_acceptance_final-03.json` | Record of the acceptance run of the learned limits (Chapter 13) |
 | `literature-search-results.json` | Record of the bibliographic check |
 
 ## Changing and rebuilding the document

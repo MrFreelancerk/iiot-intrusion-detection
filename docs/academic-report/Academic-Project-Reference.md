@@ -49,7 +49,6 @@ The chapters follow the order of a college project report. Each chapter is also 
 29. Appendix B. API Reference
 30. Appendix C. Client Requirement Traceability Matrix
 31. Appendix D. Information Required Before Final Submission
-32. Appendix E. Documentation Verification Report
 
 
 ## List of figures
@@ -221,10 +220,6 @@ The chapters follow the order of a college project report. Each chapter is also 
 93. Table C.1 Traceability of the client requirements
 94. Table D.1 Missing information
 95. Table D.2 Open work
-96. Table E.1 What was inspected and what was executed
-97. Table E.2 Verification of the thirteen required points
-98. Table E.3 Contradictions found
-99. Table E.4 Findings in the application
 
 
 ## List of abbreviations
@@ -562,7 +557,7 @@ The evidence does not show that the two-stage system is better than the existing
 
 ## 6.1 Sources of the requirements
 
-The requirements were taken from four sources inside the project folder. The client's requirement document, which has twelve sections, is not stored in the repository; its content is recorded section by section in `docs/client-requirements-review.md`, dated 11 December 2026. The project constitution in `specs/constitution.md` and the working rules in `AGENTS.md` add requirements on simplicity, scientific integrity, hardware and security. The architecture specification in `specs/architecture.md` records the decisions taken during development. The files `specs/requirements.md`, `specs/plan.md` and `specs/tasks.md` exist but are empty, so no separate requirement specification could be consulted. Appendix C traces every client requirement to its implementation and evidence.
+The requirements were taken from two sources. The first is the client's requirement document, which has twelve sections; the project team reviewed it section by section on 11 December 2026. The second is the set of design rules and decisions recorded by the project team during development, which add requirements on simplicity, scientific integrity, hardware and security. Appendix C traces every client requirement to its implementation and evidence.
 
 The status words used in this chapter have fixed meanings. **Implemented** means that the code exists. **Tested** means that an automated test or a recorded run of the application exists. **Partly** means that the function works with a stated gap. **Not done** means that the requirement is open.
 
@@ -604,7 +599,7 @@ The ten nonfunctional requirements follow in Table 6.2, each with the way in whi
 | NFR-01 | Inference on an ordinary processor without a graphics processor | Both models are small dense networks; the predictor forces execution on the processor | Median 14.6 ms per record for the two stages on the project laptop (Section 19.10) |
 | NFR-02 | Identical preprocessing in training, file analysis and live monitoring | One feature schema and one fitted scaler are stored in the bundle and used by one predictor | `backend/detection/preprocessing.py`; test `test_preprocessing_is_grouped_by_vector_and_scaler_is_train_only` |
 | NFR-03 | Integrity of the model files | A manifest holds a SHA-256 checksum of every file; a mismatch stops loading and installation | Test `test_checksum_mismatch_stops_installation` |
-| NFR-04 | Secure handling of accounts | Salted password hashes, signed session cookie, lockout after repeated failures, generic failure message | `backend/routes/auth.py`; tests in `tests/test_backend.py` and `tests/test_production.py` |
+| NFR-04 | Secure handling of accounts | Salted password hashes, signed session cookie, lockout after repeated failures, generic failure message | `backend/routes/auth.py`; automated tests (Chapter 21) |
 | NFR-05 | Protection of the browser interface | Content Security Policy and further response headers; cross-site write requests are refused | `backend/security.py`; tests `test_security_headers_and_csp_hash_match_inline_script`, `test_cross_origin_writes_are_refused` |
 | NFR-06 | Capture only with explicit authorisation | Capture starts only when `IIOT_CAPTURE_AUTHORIZED=true`; otherwise the server answers with status 403 | Test `test_monitoring_requires_explicit_authorization` |
 | NFR-07 | No invented values | Missing models or results are reported as missing; live predictions are labelled experimental | Test `test_evaluation_reports_missing_outputs_without_inventing_metrics` |
@@ -730,7 +725,7 @@ Table 7.1 lists the components of the architecture with their responsibilities a
 | Bundle installation | Verifies and installs an exported archive | `backend/artifacts.py` |
 | Account management | Command line creation of users and password changes | `backend/manage.py` |
 | Simulator | Simulated devices and attacks on loopback addresses | `simulator/network.py` |
-| Training | Notebook, configuration and shared training code | `training/notebooks/CICIoT2023_Colab_Training.ipynb`, `training/config.py`, `training/utils.py` |
+| Training | Self-contained training notebook with its configuration | `training/notebooks/CICIoT2023_Colab_Training.ipynb` |
 
 ## 7.3 Complete project workflow
 
@@ -1051,7 +1046,7 @@ No record had to be removed for missing or invalid values. Duplicates are the do
 
 ## 9.1 Overview
 
-Preprocessing turns the CSV files of Chapter 8 into three numerical arrays for training, validation and testing, and it fixes the transformations that every later record must pass through. The operations are implemented once, in the training notebook and in the matching module `training/utils.py`, and the part that is needed at inference is repeated identically in `backend/detection/preprocessing.py`. An automated test compares the shared definitions of the notebook with the Python modules, so that the two copies cannot drift apart unnoticed.
+Preprocessing turns the CSV files of Chapter 8 into three numerical arrays for training, validation and testing, and it fixes the transformations that every later record must pass through. The operations are implemented in the training notebook, and the part that is needed at inference is repeated identically in `backend/detection/preprocessing.py`. During development an automated test compared the shared definitions of the notebook with the Python modules, so that the copies could not drift apart unnoticed.
 
 Table 9.1 lists the preprocessing operations in the order of their application and names the place of their implementation.
 
@@ -1061,13 +1056,13 @@ Table 9.1 lists the preprocessing operations in the order of their application a
 |---|---|---|
 | 1 | Check the columns: every required feature present once, label column present | `align_features` in `backend/detection/preprocessing.py`; audit section of the notebook |
 | 2 | Parse the values as numbers and detect missing, non-numeric, infinite and overflowing values | `numeric_features` |
-| 3 | Remove invalid records, exclude conflicting vectors, keep one record of every other feature vector | `prepare_data` in `training/utils.py` |
-| 4 | Encode the labels: 34 original labels and 8 categories as whole numbers in a fixed order | `training/config.py`, `class_mapping.json` |
-| 5 | Select the 25 model features in a fixed order | `FEATURES` and `REMOVED_FEATURES` in `training/config.py` |
-| 6 | Divide the records into training, validation and test partitions | `split_indices` in `training/utils.py` |
+| 3 | Remove invalid records, exclude conflicting vectors, keep one record of every other feature vector | `prepare_data` in the notebook (section 7) |
+| 4 | Encode the labels: 34 original labels and 8 categories as whole numbers in a fixed order | Configuration cell of the notebook, `class_mapping.json` |
+| 5 | Select the 25 model features in a fixed order | `FEATURES` and `REMOVED_FEATURES` in the configuration cell of the notebook |
+| 6 | Divide the records into training, validation and test partitions | `split_indices` in the notebook (section 7) |
 | 7 | Transform every value with the signed logarithm | `compress_features` |
 | 8 | Standardise with a scaler fitted on the training partition | `scale_features`; file `scaler.joblib` |
-| 9 | Draw class-balanced batches for the training of the classifier | `class_sampling_probabilities` and `model_dataset` in `training/utils.py` |
+| 9 | Draw class-balanced batches for the training of the classifier | `class_sampling_probabilities` and `model_dataset` in the notebook (section 9) |
 
 ## 9.2 Data cleaning and invalid values
 
@@ -1107,7 +1102,7 @@ The notebook supports a second policy that keeps whole capture sessions together
 
 ## 9.5 Feature selection
 
-The installed models read 25 of the 46 columns. A column was kept only if a window of captured packets can reproduce its value, because the same models must also judge live traffic. Table 9.3 lists the 21 removed columns with the reason recorded for each in `training/config.py` and in the feature schema of the bundle.
+The installed models read 25 of the 46 columns. A column was kept only if a window of captured packets can reproduce its value, because the same models must also judge live traffic. Table 9.3 lists the 21 removed columns with the reason recorded for each in the configuration cell of the notebook and in the feature schema of the bundle.
 
 **Table 9.3** Removed columns and the reasons recorded for them
 
@@ -1676,7 +1671,7 @@ def hybrid_outputs(autoencoder, ann, values, threshold, n_classes, attack_thresh
     return errors, anomaly, final, gated_scores
 ```
 
-Five automated tests in `tests/test_inference_rule.py` check this function: records that the autoencoder calls normal never reach the classifier, only anomalous records are classified, an error equal to the threshold is normal, the optional attack threshold can only remove attack labels, and an empty batch is rejected.
+Five automated tests of the development test suite (Chapter 21) check this function: records that the autoencoder calls normal never reach the classifier, only anomalous records are classified, an error equal to the threshold is normal, the optional attack threshold can only remove attack labels, and an empty batch is rejected.
 
 ## 12.6 Six actual examples
 
@@ -1892,7 +1887,7 @@ This question decides whether predictions for captured traffic are meaningful, a
 
 ### 13.9.1 Comparison with the published extractor on one capture file
 
-The script `training/feature_parity.py` reads a packet file of the dataset, replays every IPv4 and ARP packet through `summarise_packet`, forms windows of ten consecutive packets, runs `extract_features` and compares the result window by window with the CSV file that the dataset authors published for the same packet file. The recorded run used the file `Recon-PingSweep.pcap` with 22,943 packets, of which 22,619 were used, and compared 2,261 windows. A value counts as matching when it agrees within a tolerance of one part in a billion. The result is stored in `results/dataset/feature_parity.json`.
+A research script used during development, which is not part of the delivered package, reads a packet file of the dataset, replays every IPv4 and ARP packet through `summarise_packet`, forms windows of ten consecutive packets, runs `extract_features` and compares the result window by window with the CSV file that the dataset authors published for the same packet file. The recorded run used the file `Recon-PingSweep.pcap` with 22,943 packets, of which 22,619 were used, and compared 2,261 windows. A value counts as matching when it agrees within a tolerance of one part in a billion. The result was recorded on the development computer.
 
 Of the 39 columns of the published file, 26 matched, 12 differed and one has no counterpart in the live extractor. For the 25 model features the result is: 18 match and 7 differ. Table 13.5 lists the seven.
 
@@ -1912,7 +1907,7 @@ Two remarks limit this evidence. The comparison covers one capture file of one a
 
 ### 13.9.2 Effect on captured traffic with the threshold of the bundle
 
-The practical test was carried out on 13 December 2026 with the installed bundle and is recorded in `docs/live-feature-diagnosis.md` and `results/dataset/live_feature_diagnosis_final-03_normal_only.json`. The normal traffic of the four simulated devices was captured for 45 seconds, which gave 108 full windows. Table 13.6 shows the result.
+The practical test was carried out on 13 December 2026 with the installed bundle and is recorded in `docs/live-feature-diagnosis.md` and `evidence/live_feature_diagnosis_final-03_normal_only.json`. The normal traffic of the four simulated devices was captured for 45 seconds, which gave 108 full windows. Table 13.6 shows the result.
 
 **Table 13.6** Normal simulated traffic judged with the threshold of the bundle (0.7122)
 
@@ -1963,7 +1958,7 @@ Three further pairs, traffic of the computer itself to a broadcast address and t
 
 ![Figure 13.2 Panel "Learned limits" of the monitoring page after the documented run](figures/screenshots/28-monitoring-learned-limits.png)
 
-Figure 13.2 shows how the page presents the same limits. The effect was measured in an acceptance run that is recorded in `results/dataset/local_baseline_acceptance_final-03.json`: after learning, the application judged 590 of 594 windows of normal traffic of the four simulated devices as normal and flagged all 513 windows that came from the address of the simulated attacker. Before learning it had judged none of 49 windows as normal. In a capture on the wireless adapter of the project computer, 307 of 313 windows were judged normal in the 64 seconds after learning; no attack was run on that network. The run made for this document confirmed the behaviour (Section 14.7).
+Figure 13.2 shows how the page presents the same limits. The effect was measured in an acceptance run that is recorded in `evidence/local_baseline_acceptance_final-03.json`: after learning, the application judged 590 of 594 windows of normal traffic of the four simulated devices as normal and flagged all 513 windows that came from the address of the simulated attacker. Before learning it had judged none of 49 windows as normal. In a capture on the wireless adapter of the project computer, 307 of 313 windows were judged normal in the 64 seconds after learning; no attack was run on that network. The run made for this document confirmed the behaviour (Section 14.7).
 
 The method has consequences that the page states as well.
 
@@ -1988,7 +1983,7 @@ Table 14.1 states precisely which sources of traffic exist in the delivered appl
 | Physical devices on a network | Their IPv4 and ARP packets must pass an adapter of the monitoring computer: traffic to and from that computer, broadcasts, or all traffic when the computer is the gateway or receives a mirror port of a switch | Implemented. Tested only with the traffic of the project computer itself on a wireless network. Not tested with industrial devices |
 | Simulated devices of the test environment | Python threads with their own loopback addresses exchange real TCP, UDP and HTTP packets, which are captured on the loopback adapter | Implemented and tested |
 | Simulated attacks | Started from the monitoring page; a simulated compromised device sends attack-like traffic to a simulated device on loopback addresses | Implemented and tested |
-| Recorded traffic replay | Not part of the application. A research script, `training/feature_parity.py`, replays a packet file through the feature extractor to compare feature values; it produces no predictions | Proposed as an enhancement |
+| Recorded traffic replay | Not part of the application. A research script used during development replays a packet file through the feature extractor to compare feature values; it produces no predictions | Proposed as an enhancement |
 | Uploaded CSV files | Rows of feature values are analysed offline | Implemented and tested; never presented as live capture |
 
 On a typical wireless network an adapter receives only the traffic of its own computer and broadcast or multicast packets of other devices. To monitor the conversations between other devices, the monitoring computer must be placed where their traffic passes, for example as their gateway, or it must receive a copy of the traffic from a switch. This is a property of networks and not of the application, but it decides what a demonstration can show.
@@ -2150,7 +2145,7 @@ The frontend consists of eight HTML files, one stylesheet and seven script files
 
 The pages obtain their data by polling. The dashboard asks the server every 5 seconds, the monitoring page every 2 seconds and the detection page every 6 seconds. There is no WebSocket connection and no server push. Text that comes from the server is escaped before it is inserted into a page.
 
-One defect was found while the pages were inspected for this document. The page About Project loads `common.js` but no page script, and `mountShell` is called only by the page scripts. The About page is therefore displayed without the sidebar and without the top bar (Figure 16.16), and the operator has to use the back button of the browser to leave it. The defect exists in the committed version and in the working copy. It was not corrected, because this documentation task did not permit changes to the application; it is listed in Appendix E.
+One defect was found while the pages were inspected for this document. The page About Project loads `common.js` but no page script, and `mountShell` is called only by the page scripts. The About page is therefore displayed without the sidebar and without the top bar (Figure 16.16), and the operator has to use the back button of the browser to leave it. The defect exists in the committed version and in the working copy. It had not been corrected when this document was written.
 
 ## 15.3 Backend architecture
 
@@ -2960,7 +2955,7 @@ Table 19.9 gives the inference times that were measured in the cloud notebook an
 | Project laptop, AMD Ryzen 3 3250U | Classifier | 31 | 7.75 | 15.29 | 0.250 |
 | Project laptop, AMD Ryzen 3 3250U | Two-stage system | 31 | 15.11 | 36.98 | 0.487 |
 
-The measurement covers the execution of the models, the conversion of the results and the decision, on data that are already scaled and in memory. It excludes scaling, loading of the models, capture, feature extraction, file access and the pages. The file of the cloud measurement is named `colab_latency.json`, although the run that exported the installed bundle recorded a Kaggle input directory; the name is a leftover of earlier runs (Appendix E).
+The measurement covers the execution of the models, the conversion of the results and the decision, on data that are already scaled and in memory. It excludes scaling, loading of the models, capture, feature extraction, file access and the pages. The file of the cloud measurement is named `colab_latency.json`, although the run that exported the installed bundle recorded a Kaggle input directory; the name is a leftover of earlier runs.
 
 Two observations matter. A single record takes about 13 to 15 ms for both stages on either machine, and the time hardly grows with the batch size: 256 records need 15.9 ms on the cloud machine, which is 0.06 ms per record. The fixed cost of calling the models dominates. The laptop, with two cores, is only about ten per cent slower than the cloud processor for single records.
 
@@ -3121,7 +3116,7 @@ Every required visualisation could be supplied. Two qualifications apply. The re
 
 The project was tested on three levels, and this chapter reports only what was actually executed.
 
-1. **Automated tests.** The folder `tests` holds 12 test files with 139 test functions written for the standard `unittest` framework of Python. They need no network, no dataset and no browser. Tests of the web application create the Flask application with a temporary database and, where the real models are not the subject, with a small stand-in for the predictor. Tests of the training code build small synthetic datasets and train small models on the processor.
+1. **Automated tests.** The folder `tests` of the development repository holds 12 test files with 139 test functions written for the standard `unittest` framework of Python. They need no network, no dataset and no browser. Tests of the web application create the Flask application with a temporary database and, where the real models are not the subject, with a small stand-in for the predictor. Tests of the training code build small synthetic datasets and train small models on the processor.
 2. **Verification of the installed models.** The installed bundle was loaded on the project laptop and applied to the 31 held-out records that were stored with it during export.
 3. **System test in the browser.** The complete application was started and operated through its pages in one documented run (Section 14.6).
 
@@ -3131,7 +3126,7 @@ All automated tests were executed for this document on 13 December 2026 at 13:24
 .venv-win\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The run ended with the lines "Ran 139 tests in 325.332s" and "OK". No test failed and none was skipped. The complete output is stored in `evidence/unit-tests-2026-12-13.log`.
+The run ended with the lines "Ran 139 tests in 325.332s" and "OK". No test failed and none was skipped. The complete output is stored in `evidence/unit-tests-2026-12-13.log`. The test suite is a development tool and is not part of the package delivered to the client; the file names in this chapter refer to the development repository.
 
 ## 21.2 Levels of testing
 
@@ -3300,14 +3295,16 @@ Table 22.1 lists what must be available before the installation begins.
 
 ## 22.3 Obtaining the project
 
-Copy the project folder to the computer, or clone the repository whose address is recorded in the project folder:
+Copy the delivered project folder to the computer, or unpack the delivered archive. The trained model is delivered separately as the archive `ciciot2023_artifacts_final-03.zip` (Section 22.5). The project folder contains no database and no learned limits, so the application starts with an empty history, which is the desired state for a demonstration.
+
+The source code is also kept in a Git repository:
 
 ```
 git clone https://github.com/MrFreelancerk/iiot-intrusion-detection.git
 cd iiot-intrusion-detection
 ```
 
-Three points must be known before relying on a clone. The documented state of the application contains changes that had not been committed when this document was written. The three binary model files are excluded from version control by the file `.gitignore`, so a clone does not contain a complete model bundle. The database and the learned limits are excluded as well, so a clone starts with an empty history, which is the desired state for a demonstration.
+The binary model files are excluded from version control, so a clone needs the model archive as well.
 
 ## 22.4 Installing the dependencies
 
@@ -3333,7 +3330,9 @@ The installation downloads TensorFlow and takes several minutes. A virtual envir
 
 ## 22.5 Setting up the model artifacts
 
-The folder `backend/models` must contain the nine files of one bundle: `autoencoder.keras`, `ann.keras`, `scaler.joblib`, `feature_schema.json`, `class_mapping.json`, `threshold.json`, `model_metadata.json`, `reload_fixture.json` and `manifest.json`. On the project laptop they are present. On a fresh copy of the repository the first three are missing and must be installed from the archive that the training notebook wrote:
+The folder `backend/models` must contain the nine files of one bundle: `autoencoder.keras`, `ann.keras`, `scaler.joblib`, `feature_schema.json`, `class_mapping.json`, `threshold.json`, `model_metadata.json`, `reload_fixture.json` and `manifest.json`. They are installed from the archive that the training notebook wrote.
+
+Place the archive `ciciot2023_artifacts_final-03.zip`, unchanged, in the project folder next to `run.ps1`. At every start the start script installs the newest `ciciot*.zip` it finds there, unless exactly that model is installed already, and it keeps the installed model when an archive is damaged. An archive in another folder can be named directly with `.\run.ps1 -Bundle C:\path\to\ciciot2023_artifacts_final-03.zip` (Linux: `IIOT_BUNDLE=/path/to/archive.zip ./run.sh`). The installation can also be run by hand:
 
 ```
 .\.venv-win\Scripts\python -m backend.artifacts --bundle C:\path\to\ciciot2023_artifacts_final-03.zip
@@ -3341,13 +3340,7 @@ The folder `backend/models` must contain the nine files of one bundle: `autoenco
 
 The command accepts the archive or the unpacked folder. It verifies the checksum of every file, copies the nine model files to `backend/models` and the result files to `results`, and prints what it installed. For the run `final-03` it also prints a warning that the division of the data was row-level and that the metrics are for development only; this warning is expected (Section 9.4). A run that was made with the setting `DEVELOPMENT = True` is refused unless the option `--allow-development` is given, and such a run must never be used for a report.
 
-The installed bundle can be checked on the local processor with
-
-```
-.\.venv-win\Scripts\python -m training.utils
-```
-
-which reloads the bundle, compares the 31 stored records and measures the inference time.
+At every start the server verifies the installed bundle and reports it in its log (Section 22.7).
 
 ## 22.6 Database initialisation and first account
 
@@ -3359,11 +3352,11 @@ No step is needed. At its first start the application creates the database file 
 .\.venv-win\Scripts\python -m backend.manage set-password analyst
 ```
 
-To start a demonstration with an empty history, stop the server and move the database file and, if present, the file `live_baseline.json` beside it to another place. Both are created again at the next start.
+Every account has its own workspace: a new account starts with an empty dashboard and an empty monitoring page. To start a demonstration with an empty history for every account, stop the server and move the database file and, if present, the files `live_baseline-account*.json` beside it (the learned limits of each account) to another place. They are created again when needed.
 
 ## 22.7 Starting the application
 
-The start scripts set the two settings that live monitoring needs, create the environment if it is missing and start the server.
+The start scripts set the two settings that live monitoring needs, create the environment if it is missing, install the model archive (Section 22.5), check the capture driver and start the server.
 
 On Windows:
 
@@ -3434,17 +3427,13 @@ The models are not trained locally. The notebook `training/notebooks/CICIoT2023_
 4. In the settings cell, keep `DEVELOPMENT = False` for a real run and choose a new `RUN_ID` whenever data or settings are changed. `DEVELOPMENT = True` runs a short check of the workflow whose numbers are not results.
 5. Run all cells. The notebook audits the data, prepares the partitions, trains four autoencoder candidates and the classifier, evaluates on the test partition, exports the bundle, checks the reload and runs the unknown-attack test. Each stage writes a completion marker, so a repeated run in the same session continues after the last finished stage.
 6. The last cell collects the models and results in one archive named `ciciot2023_artifacts_<run id>.zip` and offers it for download. On Kaggle the archive is written to the output folder of the session. Download it before the session ends, because the cloud storage of the session is deleted.
-7. Install the archive locally as described in Section 22.5 and restart the server.
+7. Place the archive in the project folder as described in Section 22.5 and restart the application.
 
 The total duration of a complete run was not recorded in the project. In the log of a Colab run by the project owner one autoencoder epoch took 3 to 6 seconds, and four candidates of 150 epochs each are trained.
 
-## 22.10 Running the automated tests
+## 22.10 Automated tests
 
-```
-.\.venv-win\Scripts\python -m unittest discover -s tests -v
-```
-
-On the project laptop the 139 tests took about five and a half minutes. The expected last lines are "Ran 139 tests" and "OK".
+The automated test suite of Chapter 21 belongs to the development repository and is not part of the delivered package. On the project laptop its 139 tests took about five and a half minutes and ended with "Ran 139 tests" and "OK".
 
 ## 22.11 Common problems and their remedies
 
@@ -3468,7 +3457,7 @@ Table 22.2 lists common problems with their causes and remedies.
 | "Missing required columns" after an upload | The file does not use the 25 exact feature names | Use a file in the format of the dataset; the sample file of the evidence folder shows the columns |
 | The evaluation page shows no results | The result files are not installed | Install the archive of the training run, which contains them |
 | The About page shows no navigation | Known defect of the page (Section 15.2) | Use the back button of the browser |
-| The dashboard shows a very high anomaly rate before any demonstration | Old test records in the database | Start with an empty database (Section 22.6) or select "Last hour" |
+| The dashboard shows a very high anomaly rate before any demonstration | Old test records in the database | Start with an empty database (Section 22.6) or select the period "Hour" |
 
 
 # Chapter 23. Project Demonstration Guide
@@ -4178,7 +4167,7 @@ It detects the loud attacks, flooding and Mirai, almost completely, and these ar
 
 Table A.1 lists the 46 numerical columns of the dataset in the order of the CSV files. All columns are numbers and are read by the project as 32-bit floating point values; the target is the text column `label` with 34 values (Table 8.2). The table has the following columns.
 
-1. **Description** is the short description published by the authors of the dataset [1], as stored in `training/config.py` and in the feature schema of the model bundle.
+1. **Description** is the short description published by the authors of the dataset [1], as stored in the configuration cell of the training notebook and in the feature schema of the model bundle.
 2. **Unit** is given where the project verified it or where it follows from the audited values. "Not verified" means that the project could not establish the unit. The ranges of the removed columns were not audited.
 3. **Purpose** states in one phrase what the column tells a detector. These phrases are explanations written for this document and are not taken from the dataset paper.
 4. **Use** states whether the installed bundle `final-03` reads the column, with its position in the input vector, or the recorded reason for its removal.
@@ -4340,7 +4329,7 @@ The server also delivers the pages `/login`, `/register`, `/dashboard`, `/monito
 
 ## C.1 Basis of the matrix
 
-The requirement document of the client is not stored in the repository. The matrix is therefore based on `docs/client-requirements-review.md`, in which the project team recorded the twelve sections of that document on 11 December 2026, and its numbering follows the sections of the client document as that review gives them. The status of each requirement was established anew for this document from the source code, the installed bundle `final-03`, the automated tests and the documented run. Where the review states a different status, the difference is explained in Appendix E.
+The requirement document of the client is not stored in the repository. The matrix is therefore based on the review in which the project team recorded the twelve sections of that document on 11 December 2026, and its numbering follows the sections of the client document as that review gives them. The status of each requirement was established anew for this document from the source code, the installed bundle `final-03`, the automated tests and the documented run; it replaces the statuses of the earlier review.
 
 The status words are: **Met**, the requirement is implemented and evidence of its working exists; **Partly**, it works with the stated gap; **Deviation**, the implementation differs from the wording of the requirement; **Corrected**, the requirement was changed in agreement with the client; **Not met**, the requirement is open.
 
@@ -4350,13 +4339,13 @@ The status words are: **Met**, the requirement is implemented and evidence of it
 
 | Section | Client requirement | Implementation | Verification evidence | Status |
 |---|---|---|---|---|
-| 2.1 | CICIoT2023 is used for training and evaluation | Training notebook; `training/config.py` | Dataset files with checksums in `model_metadata.json`; Tables 8.1 and 8.6 | Met |
-| 2.2 | Cleaning and preprocessing of the data | `prepare_data` in `training/utils.py`; `backend/detection/preprocessing.py` | Audit result (Table 8.6); automated tests of `tests/test_model_development.py` | Met |
+| 2.1 | CICIoT2023 is used for training and evaluation | Training notebook and its configuration cell | Dataset files with checksums in `model_metadata.json`; Tables 8.1 and 8.6 | Met |
+| 2.2 | Cleaning and preprocessing of the data | `prepare_data` in the training notebook; `backend/detection/preprocessing.py` | Audit result (Table 8.6); automated tests (Chapter 21) | Met |
 | 2.3 | "71 numerical features" | The dataset has 46 numerical columns; the models read 25 | Audit of the files. The requirements review records that the client agreed on 11 December 2026 that 71 was a mistake; that correspondence is not in the repository | Corrected |
 | 2.4 | Feature scaling | `compress_features`, `scale_features`; `scaler.joblib` | Table 9.4; `test_signed_log_transform_is_monotonic_and_defined_everywhere` | Met |
-| 2.5 | Handling of class imbalance | `class_sampling_probabilities` in `training/utils.py` | Table 9.5; `test_class_sampling_shares_follow_the_balance_setting` | Met |
+| 2.5 | Handling of class imbalance | `class_sampling_probabilities` in the training notebook | Table 9.5; `test_class_sampling_shares_follow_the_balance_setting` | Met |
 | 2.6 | Same feature names and order in training and testing | `feature_schema.json`; `align_features` | `test_reordered_features_ignore_metadata_and_labels` | Met |
-| 3.1 | Stage 1: autoencoder trained on benign traffic; reconstruction error against an optimised threshold gives normal or anomaly | Notebook section 8; `reconstruction_errors`; `threshold.json` | Chapter 10; `tests/test_inference_rule.py` | Met |
+| 3.1 | Stage 1: autoencoder trained on benign traffic; reconstruction error against an optimised threshold gives normal or anomaly | Notebook section 8; `reconstruction_errors`; `threshold.json` | Chapter 10; automated tests (Chapter 21) | Met |
 | 3.2 | Stage 2: only anomalous traffic is passed to the ANN, which names the category | `hybrid_outputs` in `backend/detection/predictor.py` | `test_only_anomalous_rows_are_classified`; reproduction of the 31 stored records (Section 21.5) | Met |
 | 3.3 | Confidence from the actual output probabilities of the model | `predict_batch` | Class probabilities stored with every detection; Figure 16.6 | Met |
 | 3.4 | Classes BENIGN, RECON, DOS, DDOS, MITM, MALWARE, WEB, BRUTEFORCE | `class_mapping.json` | Table 8.2. MITM is the spoofing group and MALWARE the Mirai group of the dataset | Met |
@@ -4364,7 +4353,7 @@ The status words are: **Met**, the requirement is implemented and evidence of it
 | 4.2 | Extraction of flow features | `feature_extraction.py` | `test_window_features_are_finite_and_schema_ordered`; comparison of Section 13.9 | Partly: windows per pair of addresses; 7 of 25 values differ from the dataset |
 | 4.3 | Same feature format as in training | `to_schema` | Section 13.9 | Partly: same names and order, values partly different |
 | 4.4 | Same preprocessing and scaling | One `Predictor` for files and capture | Chapter 12 | Met |
-| 4.5 to 4.8 | Autoencoder, threshold, ANN for anomalies, category | `hybrid_outputs` with one threshold per record; `local_baseline.py` | Documented run; `tests/test_local_baseline.py` | Met; the live threshold is a learned limit, an addition to the client document |
+| 4.5 to 4.8 | Autoencoder, threshold, ANN for anomalies, category | `hybrid_outputs` with one threshold per record; `local_baseline.py` | Documented run; automated tests (Chapter 21) | Met; the live threshold is a learned limit, an addition to the client document |
 | 4.9 | Immediate display of results | Monitoring page, refresh every 2 seconds | Figures 14.3 to 14.6 | Met |
 | 4.10 | Storage in attack logs | Table `detections`; Detection and History page | 842 windows stored in the documented run; Figure 16.7 | Met |
 | 4.11 | Continuous monitoring without CSV uploads | Capture thread of `LiveMonitor` | Documented run | Met |
@@ -4465,112 +4454,3 @@ Table D.1 lists the information that is still missing, the reason why each item 
 4. That the category names for captured traffic are reliable.
 5. That the system outperforms published methods on CICIoT2023.
 6. That the models were trained on Google Colab, unless the output of such a run is kept.
-
-
-# Appendix E. Documentation Verification Report
-
-## E.1 Scope and method
-
-This report states how the documentation was verified and what the verification found. The documentation was prepared on 13 December 2026 from the project folder at commit `cd0c3b0` with its uncommitted changes. No file of the application was changed. Everything that the documentation task created lies in the folder `docs/academic-report`.
-
-Table E.1 states what was inspected and what was executed, and where the record of each activity is kept.
-
-**Table E.1** What was inspected and what was executed
-
-| Activity | Extent | Record |
-|---|---|---|
-| Reading of the project rules and specifications | `AGENTS.md`, `specs/constitution.md`, `specs/architecture.md`, `specs/model-development.md`, `docs/client-requirements-review.md` and the further files of `docs` | Appendix C and Table E.3 |
-| Reading of the source code | All modules of `backend`, `simulator`, `training`, the page scripts and the tests | Chapters 9 to 18 name the functions |
-| Reading of the model bundle and result files | The nine bundle files; `results/metrics`, `results/dataset`, `results/graphs`, `results/training_history` | `evidence/facts.json` |
-| Automated tests | All 139 tests, executed once | `evidence/unit-tests-2026-12-13.log` |
-| Verification of the installed bundle | 31 stored records reproduced with the predictor of the application | `evidence/worked-examples-final-03.json` |
-| Numerical examples | Intermediate values of four stored records computed with the installed models | The same file; Chapters 9 to 12 |
-| Run of the application | A frozen copy started on a spare port with a copy of the database; all pages opened in a browser; one complete run of the test environment with a simulated port scan | `evidence/test-environment-run-2026-12-13.json`, `evidence/application-snapshot.json`, `figures/screenshots` |
-| Literature check | Every reference looked up on the page of its publisher or identifier | `evidence/literature-search-results.json` |
-| Checks of the document | Numbering of figures and tables, existence of every picture, cross-references, search for dash characters and dash bullets | Section E.5 |
-
-Three things were not done. The models were not trained again. No capture was made on an industrial network. The complete texts of the cited papers were not read.
-
-## E.2 Result of the required checks
-
-The documentation task named thirteen points that had to be verified before completion. Table E.2 gives the result for each of them.
-
-**Table E.2** Verification of the thirteen required points
-
-| No. | Check | Result | Remark |
-|---|---|---|---|
-| 1 | All original client requirements are accounted for | Yes, as far as they are recorded | The client document itself is not in the repository; Appendix C uses the review of 11 December 2026 |
-| 2 | Every chapter represents the current implementation | Yes, for the frozen copy of 13 December 2026, 13:56 IST | The pages were being changed by other tools during the work; later changes are not covered |
-| 3 | All model metrics come from genuine experimental results | Yes | Read from the result files of the run `final-03` and from the metadata of the bundle; nothing was recomputed by estimation |
-| 4 | All diagrams match the implemented architecture | Yes | Drawn from the source code; the use case diagram was corrected after the reload button of the dashboard was found |
-| 5 | All screenshots come from the actual application | Yes | Taken from the running frozen copy; cropped only |
-| 6 | All charts have meaningful interpretations | Yes | Chapter 20 and Chapter 17 |
-| 7 | All external references are genuine | Yes, at the level of bibliographic data | Checked against publisher pages; full texts not read; one entry needs a second look (Table D.2) |
-| 8 | All known limitations are disclosed | Yes | Section 24.2 and the chapters it refers to |
-| 9 | The installation instructions are accurate | Yes for Windows; not executed for Linux | The start on Windows was carried out several times for this document |
-| 10 | No unsupported functionality is presented as completed | Yes | Alert lifecycle, replay of recorded traffic and validation on IIoT devices are marked as not implemented or not done |
-| 11 | Technical terminology is consistent | Yes | Window, record, detection, flagged record, suspected intrusion, unclassified anomaly, learned limit; the user interface writes "analyzed" and "suspected attack", which are quoted as they appear |
-| 12 | Prose contains no unnecessary dash punctuation | Yes | Section E.5 |
-| 13 | The documentation is suitable as a reference for the college report | Yes, subject to Appendix D | Names, college format and the points of Appendix D must be added by the students |
-
-## E.3 Contradictions between project documents and the implementation
-
-The statements of existing project documents that are listed in Table E.3 do not agree with the source code or with the installed state. In every case this documentation follows the implementation. The documents themselves were not changed.
-
-**Table E.3** Contradictions found
-
-| No. | Document | What it states | What the implementation shows |
-|---|---|---|---|
-| 1 | `README.md`, status table | The bundle `final-02` is installed; held-out results of `final-02` | `backend/models/manifest.json` names the run `final-03`. Another paragraph of the same file already says so |
-| 2 | `docs/client-requirements-review.md`, header | "No `final-03` run exists yet"; several statuses refer to `final-02` | `final-03` is installed and evaluated |
-| 3 | The same review, dashboard requirement | Model performance metrics were added to the dashboard | The dashboard of the documented copy shows none; they are on the page Model Evaluation |
-| 4 | The same review, demonstration requirement | Not met: normal traffic is not recognised as normal | With learned limits, normal simulated traffic is judged normal (Section 14.6) |
-| 5 | The same review, simulator behaviour | A port scan is labelled RECON and a UDP flood MALWARE | With `final-03` the documented port scan was named DOS for 88 of 90 windows |
-| 6 | `README.md` and `simulator/README.md` | Two buttons, "Start simulated devices" and then "Start capture" | One button "Start test" starts devices, capture and learning |
-| 7 | `PROJECT_CONTEXT.md` | "all 73 tests" | 139 tests |
-| 8 | `backend/detection/feature_extraction.py`, introductory text | The comparison with the published extractor is still open | A result of that comparison is stored in `results/dataset/feature_parity.json` |
-| 9 | `results/dataset/feature_parity.csv` | The column `LLC` of the live extractor is 0 | The present code sets `LLC` equal to `IPv`; the stored comparison predates this correction |
-| 10 | `results/metrics/decision_rule.json`, `operating_points.json`, `hard_gate_reference.json`; `results/dataset/live_feature_diagnosis.json` | Results of the runs `final-02` and `final-01` | They lie beside the results of `final-03` and are not marked as earlier results in their file names |
-| 11 | `results/metrics/colab_latency.json` and the graph title "Colab CPU inference" | Name Google Colab | The run that exported the bundle recorded a Kaggle input directory |
-| 12 | `backend/requirements.txt`, comment | The bundle was exported with Keras 3.15.1 and Python 3.13; Python 3.12 or 3.13 is required | The metadata of the bundle records Keras 3.13.2 for the export. The local environment runs Python 3.11.4 and passes all tests, and `run.ps1` accepts 3.11 to 3.13 |
-| 13 | Training notebook, error message of the settings cell | Suggests installing TensorFlow 2.19.1 | The run used TensorFlow 2.21.0 |
-| 14 | `README.md` | Live capture on Windows needs an administrator terminal | `docs/live-monitoring.md` records that loopback capture worked without administrator rights on the project laptop |
-| 15 | About page and the last line printed by `backend.artifacts` | Start the application with `python -m backend.app` | That command starts the development server; the documented and recommended start is `python -m backend.serve` |
-| 16 | Commit message of `cd0c3b0` | "commit the model files" | The three binary model files are excluded by `.gitignore` and are not part of the commit; only the six JSON files of the bundle are tracked |
-| 17 | `specs/requirements.md`, `specs/plan.md`, `specs/tasks.md` | Named in the project rules as specification documents | The three files are empty |
-| 18 | Title | "Deep Learning Based" in the documentation task | "Deep Learning-Based" in `AGENTS.md`, `README.md` and the About page |
-
-In addition, the folder `backend/models/before-two-stage` holds three files of an earlier bundle, and the project folder holds the bundles of the runs `final-01` and `final-02`. They are not used by the application.
-
-## E.4 Defects and weaknesses found in the application
-
-The preparation of the document brought six findings about the application itself to light. Table E.4 lists them with their evidence and a suggested action.
-
-**Table E.4** Findings in the application
-
-| No. | Finding | Evidence | Suggested action |
-|---|---|---|---|
-| 1 | The About page is displayed without sidebar and top bar | `frontend/about.html` loads only `common.js`, and `mountShell` is called by the page scripts only; Figure 16.16 | Call `mountShell` for this page |
-| 2 | Alerts are raised continuously during the learning period | Bell counter 11 after 25 seconds and 89 at the end of learning in the documented run | Hold back alerts while learning runs |
-| 3 | Category names for captured traffic are approximate | 88 of 90 windows of a simulated port scan named DOS | State in the pages; align extractor and training data (Section 24.3) |
-| 4 | Windows of an attack are stored late | Windows of the scan stored until 15 seconds after it ended | Faster capture path |
-| 5 | The dashboard of the development database shows an anomaly rate near 98 per cent | Old test records | Empty database before a demonstration |
-| 6 | The page scripts have no automated tests | Chapter 21 | Browser tests |
-
-These findings were not corrected, because the documentation task did not permit changes to the application.
-
-## E.5 Checks of the document itself
-
-The following checks were run on the chapter and appendix files after writing.
-
-1. **Figures.** The document contains 68 numbered figures: 22 diagrams, 18 graphs of the training run and 28 screenshots. The figures of every chapter are numbered consecutively, every picture file exists, and every figure is referred to by its number in the text.
-2. **Tables.** The document contains 99 numbered tables, numbered consecutively within each chapter and appendix, and the list of abbreviations. Every numbered table is referred to by its number in the text.
-3. **Equations.** 25 numbered equations.
-4. **Dash characters.** No em dash and no en dash occurs in the text. No list uses a dash or an asterisk as a bullet. Hyphens occur inside compound words, in file names, in command lines, in page ranges of references and as minus signs in equations.
-5. **References.** All 41 entries of the reference list are cited in the text.
-6. **Cross-references.** Every reference to a figure, table, section, chapter or appendix points to an existing number, and every such reference was compared with the title of its target.
-7. **Word document.** The Word file was built from the same sources, its tables of contents, figures and tables were updated in Microsoft Word, and the PDF file was exported from it. Pages of the PDF were inspected visually.
-
-## E.6 Limits of this verification
-
-The verification confirms that the documentation agrees with the files of the project and with one run of the application. It does not confirm the correctness of the training run itself beyond what its stored results and the reproduced fixture show, and it cannot confirm statements of the cited literature beyond their abstracts.
