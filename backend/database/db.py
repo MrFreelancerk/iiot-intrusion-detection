@@ -622,37 +622,6 @@ def outcomes_by_source(path, source="all", since=None, user_id=None):
     return sorted(items, key=lambda item: order.get(item["source"], 99))
 
 
-def protocol_outcomes(path, source="all", since=None, user_id=None, limit=6):
-    """Protocol distribution split by detection outcome, busiest protocol first."""
-    scope, params = _scope(source, since, user_id=user_id)
-    with connection(path) as con:
-        rows = con.execute(f"""
-            SELECT COALESCE(NULLIF(UPPER(TRIM(d.protocol)), ''), 'OTHER') AS protocol,
-                   COALESCE(SUM(d.traffic_status = 'NORMAL'), 0) AS normal,
-                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'), 0) AS unclassified,
-                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'), 0) AS attacks
-            FROM detections AS d INDEXED BY idx_detections_scope
-            WHERE 1 = 1{scope}
-            GROUP BY protocol
-        """, params).fetchall()
-    items = sorted(
-        [dict(row) for row in rows],
-        key=lambda row: (-(row["normal"] + row["unclassified"] + row["attacks"]), row["protocol"]),
-    )
-    if len(items) <= limit:
-        return items
-    head = items[:limit]
-    tail = items[limit:]
-    other = next((item for item in head if item["protocol"] == "OTHER"), None)
-    if other is None:
-        other = {"protocol": "OTHER", "normal": 0, "unclassified": 0, "attacks": 0}
-        head.append(other)
-    for item in tail:
-        for key in ("normal", "unclassified", "attacks"):
-            other[key] += item[key]
-    return head
-
-
 def attack_confidence_tiers(path, source="all", since=None, user_id=None):
     """Classified attacks grouped by category and ANN confidence tier."""
     scope, params = _scope(source, since, user_id=user_id)
@@ -672,8 +641,11 @@ def attack_confidence_tiers(path, source="all", since=None, user_id=None):
     )
 
 
-def device_outcomes(path, source="all", since=None, user_id=None):
-    """Traffic outcome breakdown per IP address (deduplicated per record)."""
+def pair_outcomes(path, source="all", since=None, user_id=None):
+    """Outcome counts of every (sending address, receiving address) pair of the scope.
+
+    Records without addresses (uploaded files) are left out.
+    """
     scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         pairs = con.execute(f"""
@@ -685,59 +657,115 @@ def device_outcomes(path, source="all", since=None, user_id=None):
             WHERE (d.source_ip IS NOT NULL OR d.destination_ip IS NOT NULL){scope}
             GROUP BY d.source_ip, d.destination_ip
         """, params).fetchall()
+    return [dict(row) for row in pairs]
+
+
+def device_outcomes(path, source="all", since=None, user_id=None, pairs=None):
+    """Traffic outcome breakdown per IP address (deduplicated per record).
+
+    `pairs` is the result of `pair_outcomes` for the same scope, when the caller has it.
+    """
+    if pairs is None:
+        pairs = pair_outcomes(path, source, since, user_id)
     totals = {}
-    for source_ip, destination_ip, normal, unclassified, attacks in pairs:
-        for address in {source_ip, destination_ip}:
+    for pair in pairs:
+        for address in {pair["source_ip"], pair["destination_ip"]}:
             if address is None:
                 continue
             entry = totals.setdefault(address, {"address": address, "normal": 0, "unclassified": 0, "attacks": 0})
-            entry["normal"] += normal
-            entry["unclassified"] += unclassified
-            entry["attacks"] += attacks
+            entry["normal"] += pair["normal"]
+            entry["unclassified"] += pair["unclassified"]
+            entry["attacks"] += pair["attacks"]
     return sorted(
         totals.values(),
         key=lambda row: (-(row["unclassified"] + row["attacks"]), -row["normal"], row["address"]),
     )
 
 
-def attack_protocol_matrix(path, source="all", since=None, user_id=None, max_protocols=6):
-    """Classified attack counts cross-tabulated by attack category and protocol."""
+def conversation_outcomes(pairs, limit=6):
+    """The conversations to show first: those with suspected attacks, then the busiest.
+
+    A conversation is one direction of a pair of addresses (sender, receiver), so an
+    attacker and its target stay apart from the target's answers. On a network without
+    an attack the list is its main flows; an attack moves to the top. `count` is the
+    number of conversations in the scope, of which `items` holds the first `limit`.
+    """
+    rows = [pair for pair in pairs if pair["source_ip"] and pair["destination_ip"]]
+    rows.sort(key=lambda row: (-row["attacks"], -(row["normal"] + row["unclassified"] + row["attacks"]),
+                               row["source_ip"], row["destination_ip"]))
+    return {"count": len(rows), "items": rows[:limit]}
+
+
+def upload_outcomes(path, source="all", since=None, user_id=None, limit=6):
+    """Outcome counts per uploaded file of the scope, newest first.
+
+    Uploaded records carry no addresses, so the file is what they can be told apart by.
+    `count` is the number of files in the scope, of which `items` holds the newest `limit`.
+    """
     scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
         rows = con.execute(f"""
-            SELECT d.predicted_category AS category,
+            SELECT b.id AS batch_id, b.filename, b.created_at,
+                   COALESCE(SUM(d.traffic_status = 'NORMAL'), 0) AS normal,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'), 0) AS unclassified,
+                   COALESCE(SUM(d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'), 0) AS attacks
+            FROM detections AS d INDEXED BY idx_detections_scope
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE b.mode = 'csv'{scope}
+            GROUP BY b.id
+            ORDER BY b.id DESC
+        """, params).fetchall()
+    return {"count": len(rows), "items": [dict(row) for row in rows[:limit]]}
+
+
+def verdict_protocol_matrix(path, source="all", since=None, user_id=None, max_protocols=6):
+    """Every record of the scope cross-tabulated by verdict and protocol.
+
+    The rows are "Normal", "Unconfirmed" (anomalies without a reported attack) and one
+    row per attack category, so the matrix has content on a network without an attack
+    and shows the attacks beside the ordinary traffic when there are some. The busiest
+    `max_protocols` protocols are columns; the others are added up under OTHER, which
+    also holds records stored without a protocol.
+    """
+    scope, params = _scope(source, since, user_id=user_id)
+    with connection(path) as con:
+        rows = con.execute(f"""
+            SELECT CASE WHEN d.traffic_status = 'NORMAL' THEN 'normal'
+                        WHEN d.predicted_category = 'BENIGN' THEN 'unclassified'
+                        ELSE 'attack' END AS kind,
+                   CASE WHEN d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'
+                        THEN d.predicted_category END AS category,
                    COALESCE(NULLIF(UPPER(TRIM(d.protocol)), ''), 'OTHER') AS protocol,
                    COUNT(*) AS count
             FROM detections AS d INDEXED BY idx_detections_scope
-            WHERE d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'{scope}
-            GROUP BY d.predicted_category, protocol
+            WHERE 1 = 1{scope}
+            GROUP BY kind, category, protocol
         """, params).fetchall()
     if not rows:
-        return {"categories": [], "protocols": [], "rows": []}
+        return {"protocols": [], "rows": []}
 
-    proto_totals, cat_totals, raw_map = {}, {}, {}
-    for category, protocol, count in rows:
-        proto_totals[protocol] = proto_totals.get(protocol, 0) + count
-        cat_totals[category] = cat_totals.get(category, 0) + count
-        raw_map[(category, protocol)] = raw_map.get((category, protocol), 0) + count
-
-    sorted_protos = sorted(proto_totals, key=lambda proto: (-proto_totals[proto], proto))
-    protocols = sorted_protos[:max_protocols]
-    overflow = set(sorted_protos[max_protocols:])
-    if overflow and "OTHER" not in protocols:
+    protocol_totals = {}
+    for row in rows:
+        protocol_totals[row["protocol"]] = protocol_totals.get(row["protocol"], 0) + row["count"]
+    ranked = sorted(protocol_totals, key=lambda name: (name == "OTHER", -protocol_totals[name], name))
+    protocols = [name for name in ranked if name != "OTHER"][:max_protocols]
+    overflow = set(ranked) - set(protocols)
+    if overflow:
         protocols.append("OTHER")
 
-    categories = sorted(cat_totals, key=lambda cat: (-cat_totals[cat], cat))
-    matrix_rows = []
-    for category in categories:
-        counts = {proto: 0 for proto in protocols}
-        for (cat, proto), count in raw_map.items():
-            if cat != category:
-                continue
-            target = "OTHER" if proto in overflow else proto
-            counts[target] = counts.get(target, 0) + count
-        matrix_rows.append({"category": category, "total": cat_totals[category], "counts": counts})
-    return {"categories": categories, "protocols": protocols, "rows": matrix_rows}
+    grouped = {}
+    for row in rows:
+        key = (row["kind"], row["category"])
+        counts = grouped.setdefault(key, {name: 0 for name in protocols})
+        counts["OTHER" if row["protocol"] in overflow else row["protocol"]] += row["count"]
+
+    def entry(kind, category=None):
+        counts = grouped.get((kind, category), {name: 0 for name in protocols})
+        return {"kind": kind, "category": category, "total": sum(counts.values()), "counts": counts}
+
+    attacks = sorted((entry("attack", category) for kind, category in grouped if kind == "attack"),
+                     key=lambda item: (-item["total"], item["category"]))
+    return {"protocols": protocols, "rows": [entry("normal"), entry("unclassified"), *attacks]}
 
 
 def attack_category_breakdown(path, source="all", since=None, user_id=None):

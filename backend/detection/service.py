@@ -185,6 +185,8 @@ class DetectionService:
                         result.update(annotations)
                 if mode == "live":
                     self._attach_live_metadata(predicted, chunk)
+                else:
+                    self._attach_upload_protocol(predicted, chunk)
                 if review is not None:
                     review(predicted)
                 db.insert_detections(self.settings.database_path, batch_id, predicted)
@@ -214,6 +216,28 @@ class DetectionService:
             for column in ("source_ip", "destination_ip", "protocol"):
                 if column not in result and column in row and pd.notna(row[column]):
                     result[column] = row[column]
+
+    # The protocol indicators of the dataset format that name a transport or link protocol.
+    UPLOAD_PROTOCOLS = ("TCP", "UDP", "ICMP", "ARP")
+
+    @classmethod
+    def _attach_upload_protocol(cls, results, chunk):
+        """Name the protocol of uploaded records, which carry indicators and no name.
+
+        A record of the dataset format says how much of its flow was TCP, UDP, ICMP or
+        ARP; the largest of the four is stored as its protocol, so the dashboard can
+        show uploads by protocol like captured traffic. A record with none of them
+        keeps no protocol.
+        """
+        columns = [name for name in cls.UPLOAD_PROTOCOLS if name in chunk.columns]
+        if not columns:
+            return
+        shares = chunk[columns].apply(pd.to_numeric, errors="coerce").fillna(0.0)
+        strongest = shares.idxmax(axis=1)
+        present = shares.max(axis=1) > 0
+        for result, name, found in zip(results, strongest, present):
+            if found and not result.get("protocol"):
+                result["protocol"] = name
 
     def predict_records(self, records, user_id, mode="live", filename=None, origin=None,
                         thresholds=None, annotations=None, learning=False, review=None):

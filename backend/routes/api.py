@@ -123,17 +123,22 @@ def _dashboard_data(path, source="all", period="all", since=None, user_id=None):
     # Addresses seen in flagged records (attacks and unclassified anomalies).
     affected = [row for row in db.flagged_records_by_address(path, **scope)
                 if is_local_address(row["address"], broadcasts)]
-    device_rows = [row for row in db.device_outcomes(path, **scope)
+    # One pass over the address pairs serves the devices and the conversations.
+    pairs = db.pair_outcomes(path, **scope)
+    device_rows = [row for row in db.device_outcomes(path, pairs=pairs, **scope)
                    if is_local_address(row["address"], broadcasts)]
     events = db.attack_events(path, **scope)
     return {
         "summary": db.summary(path, **scope),
         "categories": db.category_distribution(path, **scope),
-        "attack_categories": db.category_distribution(path, attacks_only=True, **scope),
         "outcomes_by_source": db.outcomes_by_source(path, **scope),
-        "protocol_outcomes": db.protocol_outcomes(path, **scope),
         "attack_confidence_tiers": db.attack_confidence_tiers(path, **scope),
-        "attack_protocol_matrix": db.attack_protocol_matrix(path, **scope),
+        # Panels that have content with and without attacks: every record by verdict and
+        # protocol, the conversations (or uploaded files) the records came from, and (below)
+        # how far the records were from the limit that judged them.
+        "verdict_protocol_matrix": db.verdict_protocol_matrix(path, **scope),
+        "conversations": db.conversation_outcomes(pairs),
+        "uploads": db.upload_outcomes(path, **scope),
         "attack_category_breakdown": db.attack_category_breakdown(path, **scope),
         "error_ratio_buckets": db.error_ratio_buckets(path, **scope),
         "recent": db.recent(path, 10, user_id=user_id),

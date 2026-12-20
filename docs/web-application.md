@@ -125,7 +125,7 @@ ignored by Git.
 |---|---|---|
 | `/login` | `index.html` | sign in |
 | `/register` | `register.html` | create account |
-| `/dashboard` | `dashboard.html` | security overview with a source and period selector, six KPI cards (§14), network activity over the selected time, detection outcomes, suspicious-activity trend, attack categories, most affected devices, recent detection alerts and system status (§14) |
+| `/dashboard` | `dashboard.html` | security overview with a source and period selector, six KPI cards (§14), traffic and flagged records over the selected time, traffic outcomes with the attack types, records by verdict and protocol, scores against the limit, top conversations, devices by outcome, recent detection alerts and system status (§14, §23) |
 | `/upload` | `upload.html` | CSV upload, preview, download predictions |
 | `/evaluation` | `evaluation.html` | held-out metrics, class-wise report, 13 training graphs, provenance |
 | `/monitoring` | `monitoring.html` | one "Live monitoring" card that starts and stops a capture on a real network or the simulated test environment and learns normal traffic after every start (§15, §16), packet counters, device filter, traffic breakdown over time, packets per second by device, protocol mix, suspected attacks per device, device cards, anomaly-score chart |
@@ -141,7 +141,7 @@ ignored by Git.
 | GET | `/api/auth/session` | current user |
 | GET | `/api/health` | unauthenticated readiness: model bundle and capture authorization |
 | GET | `/api/model/status`, POST `/api/model/reload` | bundle state |
-| GET | `/api/dashboard` | summary, scope-aware activity buckets, attack categories, recent detections, KPI figures and system status; optional `source` (`all`, `csv`, `live`, `simulated`) and `range` (`1h`, `24h`, `all`) limit the stored records it covers (§14) |
+| GET | `/api/dashboard` | summary, scope-aware activity buckets, attack types, records by verdict and protocol, score bands, conversations and uploaded files by outcome, recent detections, KPI figures and system status; optional `source` (`all`, `csv`, `live`, `simulated`) and `range` (`1h`, `24h`, `7d`, `30d`, `all`) limit the stored records it covers (§14, §23) |
 | POST | `/api/upload` | multipart `file`; returns counts + first 100 results |
 | GET | `/api/batches/<id>/predictions.csv` | download one batch |
 | GET | `/api/detections` | filters `category`, `status`, `limit`, `offset` |
@@ -1057,3 +1057,48 @@ device, one by a learned device) and a live Wi-Fi capture of eight minutes; head
 loaded the monitoring page in each state without a script error. **Not checked:** a second
 device joining a real network, a real change of network during a capture, an attack on a real
 network, and a capture from the gateway of a network or a mirror port.
+
+## 23. Dashboard panels that have content with and without attacks (2026-12-20)
+
+On a network without an attack three of the dashboard's panels were empty: the attack ×
+protocol matrix, the attack categories and the attack incidents drew attack records only.
+An empty panel says nothing about a healthy network. The three panels now cover every
+record of the selection and show the attacks among them when there are some.
+
+| Panel | Before | Now | Without attacks | With attacks |
+|---|---|---|---|---|
+| Traffic by verdict and protocol | Attack type × protocol, attack records only | Verdict × protocol for every record: the rows "Normal" and "Unconfirmed", then one row per attack type; a row is shaded in its own colour, darker for more records (logarithmic), with a total | Normal and unconfirmed traffic per protocol; a row "Suspected attacks" with a dash in every cell | One row per attack type beside the ordinary traffic |
+| Score against the limit | (Detected attack categories, a ring of attack records) | Records by reconstruction error ÷ the limit that judged them, in five bands, the limit drawn between the second and the third | How far normal traffic stays below its limits, and how far the few isolated anomalies are above them | The bands above the limit fill with attack records |
+| Top conversations | (Attack incidents by type, bars of attack bursts) | The busiest sender → receiver pairs with their outcome split; conversations with suspected attacks come first; uploaded files, which carry no addresses, are listed by file name | The main flows of the network | Attacker → target at the top |
+| Traffic outcomes | Three rows: normal, suspected attacks, unconfirmed | The same rows; under "Suspected attacks" one line per attack type with records, separate incidents and the classifier's mean confidence | Unchanged | Attack types and incidents, which the two removed charts showed |
+
+- **Uploaded files by protocol.** A record of the dataset format has no protocol name, only
+  the shares of its flow that were TCP, UDP, ICMP or ARP. The largest of the four is now
+  stored as the record's protocol when a file is analysed (`DetectionService._attach_upload_protocol`),
+  so uploads appear in the matrix by protocol. A record with none of the four (the GRE floods
+  of the sample file) and every record uploaded before this change appear under OTHER.
+- **A selection of uploaded files only** has no devices: the panel "Devices by traffic outcome"
+  steps aside and the other two share the row.
+- **One or two time buckets** (the first minutes of a capture, one uploaded file) drew an
+  invisible line in "Traffic & threats over time"; the values are now drawn as points.
+- **Narrow screens.** The outcomes panel kept half the width below 760 px because the
+  two-column rule was more specific than the one-column rule; it now takes the full width.
+- **Server.** `db.verdict_protocol_matrix` (replaces `attack_protocol_matrix` and the unused
+  `protocol_outcomes`), `db.pair_outcomes` read once for the devices and for
+  `db.conversation_outcomes`, `db.upload_outcomes`; `GET /api/dashboard` returns
+  `verdict_protocol_matrix`, `conversations`, `uploads` and no longer `attack_protocol_matrix`,
+  `protocol_outcomes` and `attack_categories`. The score bands were already returned
+  (`error_ratio_buckets`) and are now shown. A click on a cell opens the records of that
+  verdict as before.
+- **Checked** in headless Edge, light and dark, 1,600 and 400 px wide, without a script error:
+  a new account (every panel says that nothing was analysed), a capture without attacks, a
+  capture with a scan by a never-learned device and a flood by a learned device, the sample
+  upload alone, and all three together; and a copy of the owner's capture of 7,364 records
+  without an attack (matrix: 7,136 TCP, 179 UDP and 15 ARP normal, 26 TCP and 8 UDP
+  unconfirmed; 99.5% of the records at or below their limit). The clicks of the matrix and of
+  the attack types were checked against the filters they open.
+- **Not changed.** Chapters 16 and 17 of the report and their screenshots still describe the
+  earlier dashboard.
+
+Pictures: `docs/screenshots/dashboard-no-attack-desktop.png`,
+`docs/screenshots/dashboard-attack-desktop.png`, `docs/screenshots/new-account-dashboard-desktop.png`.

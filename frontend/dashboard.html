@@ -111,53 +111,40 @@
 
         <div class="card chart-card span-7">
           <div class="card-header">
-            <h2>Attack × protocol threat matrix</h2>
-            <ul class="heatmap-legend" aria-label="Intensity scale">
-              <li><span class="heatmap-swatch tier-0" aria-hidden="true"></span>0</li>
-              <li><span class="heatmap-swatch tier-1" aria-hidden="true"></span>Low</li>
-              <li><span class="heatmap-swatch tier-2" aria-hidden="true"></span>Med</li>
-              <li><span class="heatmap-swatch tier-3" aria-hidden="true"></span>High</li>
-              <li><span class="heatmap-swatch tier-4" aria-hidden="true"></span>Peak</li>
+            <h2>Traffic by verdict and protocol</h2>
+            <ul class="heatmap-legend" aria-label="Row colours; a darker cell holds more records">
+              <li><span class="heatmap-swatch tone-normal tier-3" aria-hidden="true"></span>Normal</li>
+              <li><span class="heatmap-swatch tone-unclassified tier-3" aria-hidden="true"></span>Unconfirmed</li>
+              <li><span class="heatmap-swatch tone-attack tier-3" aria-hidden="true"></span>Attack</li>
             </ul>
           </div>
-          <p class="hint" id="heatmap-note">Classified attack volume across protocols · Click any cell to inspect</p>
+          <p class="hint" id="heatmap-note">Every analyzed record by verdict and protocol · Click a cell to inspect</p>
           <div id="protocol-heatmap" class="heatmap-wrap hidden"></div>
-          <p id="heatmap-empty" class="empty hidden">No classified attack records in this selection.</p>
+          <p id="heatmap-empty" class="empty hidden">No analyzed records in this selection.</p>
         </div>
       </section>
 
-      <section class="grid grid-3 dash-enter dash-section-3" style="margin-top:18px">
-        <div class="card chart-card dash-donut-card">
+      <section class="grid grid-3 dash-enter dash-section-3" id="evidence-row" style="margin-top:18px">
+        <div class="card chart-card">
           <div class="card-header">
-            <h2>Detected attack categories</h2>
+            <h2>Score against the limit</h2>
           </div>
-          <p class="hint" id="category-note">Share of classified attacks · Click slice or row to inspect</p>
-          <div id="category-donut-wrap" class="attack-donut-layout hidden">
-            <div class="attack-donut-box">
-              <canvas id="category-donut-chart" role="img" aria-label="Detected attack categories share"
-                      aria-describedby="category-note"></canvas>
-              <div class="attack-donut-center" aria-hidden="true">
-                <strong id="category-top-pct">—</strong>
-                <span id="category-top-name"></span>
-              </div>
-            </div>
-            <ul id="category-donut-list" class="attack-donut-legend" aria-label="Detected attack categories, by record count"></ul>
-          </div>
-          <p id="category-empty" class="empty hidden">No attacks detected yet.</p>
+          <p class="hint" id="score-note">How far each record was from the limit that judged it</p>
+          <ul id="score-bands" class="score-bands hidden"
+              aria-label="Records by reconstruction error as a multiple of their limit"></ul>
+          <p id="score-empty" class="empty hidden">No analyzed records in this selection.</p>
         </div>
 
         <div class="card chart-card">
           <div class="card-header">
-            <h2>Attack incidents by type</h2>
+            <h2 id="conversations-title">Top conversations</h2>
           </div>
-          <p class="hint" id="incidents-note">Separate attack bursts (60s+ apart) · Click bar to inspect</p>
-          <div class="chart-box incidents-chart-box" id="incidents-box">
-            <canvas id="incidents-chart" role="img" aria-label="Count of separate attack incidents grouped by attack type"></canvas>
-          </div>
-          <p id="incidents-empty" class="empty hidden">No attack incidents recorded in this selection.</p>
+          <p class="hint" id="conversations-note">Sender to receiver · suspected attacks first, then busiest</p>
+          <ul id="conversations-ranked" class="device-list hidden" aria-label="Conversations and uploaded files by traffic outcome"></ul>
+          <p id="conversations-empty" class="empty hidden">No analyzed records in this selection.</p>
         </div>
 
-        <div class="card chart-card">
+        <div class="card chart-card" id="devices-card">
           <div class="card-header">
             <h2>Devices by traffic outcome</h2>
           </div>

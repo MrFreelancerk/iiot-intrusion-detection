@@ -523,7 +523,8 @@ body.sidebar-open .sidebar-scrim { opacity: 1; pointer-events: auto; }
   .grid-bento .span-7, .grid-bento .span-8 { grid-column: span 12; }
 }
 @media (max-width: 760px) {
-  .grid-bento > * { grid-column: span 12; }
+  /* As specific as the two-column rule above, so a narrow screen really gets one column. */
+  .grid-bento > *, .grid-bento > [class*="span-"] { grid-column: span 12; }
 }
 
 .stat { position: relative; overflow: hidden; }
@@ -785,6 +786,35 @@ input:focus, select:focus { outline: none; border-color: var(--accent-text); }
 }
 .outcome-count { font-size: 0.9rem; font-weight: 700; color: var(--text); }
 .outcome-share { font-size: 0.75rem; color: var(--muted); min-width: 44px; text-align: right; }
+/* The attack types of the selection, listed under "Suspected attacks" when there are some. */
+.outcome-types {
+  list-style: none; margin: -4px 0 0 4px; padding: 0;
+  display: grid; gap: 2px; border-left: 2px solid var(--danger);
+}
+.outcome-type {
+  display: grid; grid-template-columns: auto minmax(74px, auto) minmax(0, 1fr) 56px auto;
+  align-items: center; gap: 8px; width: 100%; padding: 6px 13px 6px 12px;
+  background: transparent; border: 0; font: inherit; color: inherit; text-align: left;
+  cursor: pointer; transition: background-color 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .outcome-type:hover { background: var(--row-hover); }
+}
+.outcome-type:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.outcome-type-swatch { width: 8px; height: 8px; flex: none; }
+.outcome-type-name { font-family: var(--font-mono); font-size: 0.76rem; font-weight: 600; color: var(--text); }
+.outcome-type-details {
+  font-size: 0.72rem; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.outcome-type-track { display: block; height: 4px; background: var(--surface-2); overflow: hidden; }
+.outcome-type-track span { display: block; height: 100%; background: var(--danger); }
+.outcome-type .outcome-share { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  /* On a narrow screen the attack types keep their figures; the small share bar gives way. */
+  .outcome-type { grid-template-columns: auto minmax(74px, auto) minmax(0, 1fr) auto; }
+  .outcome-type-track { display: none; }
+}
 
 /* Dashboard attack-category donut card: chart centered above 2-column side-by-side labels */
 .dash-donut-card { container-type: inline-size; }
@@ -887,6 +917,52 @@ input:focus, select:focus { outline: none; border-color: var(--accent-text); }
 [data-theme="light"] .heatmap-cell.tier-2, [data-theme="light"] .heatmap-swatch.tier-2 { background: rgba(183, 121, 31, 0.18); }
 [data-theme="light"] .heatmap-cell.tier-3, [data-theme="light"] .heatmap-swatch.tier-3 { background: rgba(184, 50, 50, 0.22); }
 [data-theme="light"] .heatmap-cell.tier-4, [data-theme="light"] .heatmap-swatch.tier-4 { background: rgba(184, 50, 50, 0.34); }
+/* Traffic by verdict and protocol: a row keeps the colour of its verdict (normal, unconfirmed,
+   attack) and a cell is darker the more records it holds, so thousands of normal records in
+   green never read as a threat and a handful of attack records in red still show. */
+.heatmap-row-head { display: inline-flex; align-items: center; gap: 7px; }
+.heatmap-row-dot { width: 8px; height: 8px; flex: none; background: var(--muted); }
+.heatmap-total-head { text-align: right; }
+.heatmap-total {
+  padding: 0 6px; text-align: right; color: var(--text);
+  font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.heatmap-row-head.tone-normal, .heatmap-cell.tone-normal, .heatmap-swatch.tone-normal { --tone: var(--success); }
+.heatmap-row-head.tone-unclassified, .heatmap-cell.tone-unclassified, .heatmap-swatch.tone-unclassified { --tone: var(--warning); }
+.heatmap-row-head.tone-attack, .heatmap-cell.tone-attack, .heatmap-swatch.tone-attack { --tone: var(--danger); }
+.heatmap-row-head[class*="tone-"] .heatmap-row-dot { background: var(--tone); }
+.heatmap-cell[class*="tone-"].tier-1, .heatmap-swatch[class*="tone-"].tier-1 {
+  background: color-mix(in srgb, var(--tone) 12%, transparent); border-color: transparent;
+}
+.heatmap-cell[class*="tone-"].tier-2, .heatmap-swatch[class*="tone-"].tier-2 {
+  background: color-mix(in srgb, var(--tone) 22%, transparent); border-color: transparent;
+}
+.heatmap-cell[class*="tone-"].tier-3, .heatmap-swatch[class*="tone-"].tier-3 {
+  background: color-mix(in srgb, var(--tone) 34%, transparent); border-color: transparent;
+}
+.heatmap-cell[class*="tone-"].tier-4, .heatmap-swatch[class*="tone-"].tier-4 {
+  background: color-mix(in srgb, var(--tone) 48%, transparent);
+  border-color: color-mix(in srgb, var(--tone) 60%, transparent);
+}
+
+/* Score against the limit: five bands of error / limit, the limit drawn between them. */
+.score-bands { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--row-line); }
+.score-band { display: grid; gap: 6px; padding: 9px 6px; border-bottom: 1px solid var(--row-line); }
+.score-band:last-child { border-bottom: 0; }
+.score-band-label { font-family: var(--font-mono); font-weight: 550; color: var(--text); }
+.score-limit {
+  display: flex; align-items: center; gap: 8px; padding: 3px 6px;
+  font-family: var(--font-mono); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.score-limit::before, .score-limit::after { content: ""; flex: 1; border-top: 1px dashed var(--border-strong); }
+/* A conversation or a file opens nothing: no pointer that promises it. A long file name is
+   cut short with an ellipsis instead of pushing the counts out of the panel. */
+.device-row.conversation-row { cursor: default; grid-template-columns: minmax(0, 1fr); }
+.conversation-row .device-addr { flex: 1 1 auto; }
+.device-addr-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Two panels where the third does not apply (uploaded files have no devices). */
+.grid-3.two-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* Devices by traffic outcome breakdown */
 .device-legend {
@@ -1256,7 +1332,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent-text); }
   .main { padding: 0 16px 40px; }
   .topbar { min-block-size: 0; padding: 12px 0; gap: 10px 12px; flex-wrap: wrap; }
   .topbar-title h1 { font-size: 1.18rem; }
-  .grid-4, .grid-3, .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .grid-4, .grid-3, .grid-3.two-up, .grid-2 { grid-template-columns: minmax(0, 1fr); }
   .status-strip-meta { margin-left: 0; }
   .alert-link { margin-left: 0; }
   .alert-inspector-inner { padding-inline-start: 16px; }
