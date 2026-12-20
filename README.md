@@ -78,10 +78,31 @@ again while it runs only opens the browser.
 | Model Evaluation | The model's measured accuracy, confusion matrices and graphs. |
 
 **Live monitoring.** Choose the interface (for example "Wi-Fi") and press **Start capture**.
-The first capture on an interface first *learns the network's normal traffic* (3 minutes by
+The first capture on a network first *learns the network's normal traffic* (3 minutes by
 default; 5, 10 or 15 can be chosen under **Learn for**) and then checks every batch against what
-it learned. Start learning only while the network is known to be free of attacks: anything
-running meanwhile is learned as normal. Use **Learn again** after the network has changed.
+it learned. Nothing is judged before that: the model's own threshold was set on the training
+dataset and calls nearly all traffic of a real network unusual. Start learning only while the
+network is known to be free of attacks: anything running meanwhile is learned as normal.
+
+What was learned belongs to one network (its address range, for example `192.168.1.0/24`).
+On another network the same laptop learns again by itself: at the next start, or during a
+capture when the Wi-Fi joins another network. The limits of the last networks are kept, so
+returning to a learned network needs no new learning. Two networks that use the same address
+range cannot be told apart; press **Learn again** there, and whenever the devices or the use
+of a network have changed.
+
+**What a laptop can see.** A laptop that is one of several devices on a Wi-Fi network or a
+phone hotspot captures its own traffic and what the other devices send to everybody (name and
+service discovery, address lookups), not what they exchange with the internet or with each
+other. The page then lists the other devices with a few batches each. To monitor all traffic of
+a network, the capturing computer must be the gateway of that network or be connected to a
+mirror port of its switch.
+
+**New devices.** A device that joins after learning is marked **New since learning** on its
+card. There is nothing to compare its traffic with, so its batches count as unusual, but being
+new is not an attack: it is reported as a suspected attacker only when it sends at least 40
+unusual batches within a minute, as a flood or a scan does. If the device belongs to the
+network, press **Learn again** to include it.
 
 **Isolated anomalies and suspected attacks.** On every real network a small share of ordinary
 batches looks unusual: the first packets of a connection to a new server, an update, a burst of
@@ -93,7 +114,8 @@ quiet network therefore shows some isolated anomalies and 0 suspected attacks.
 **Test environment.** Without IIoT hardware, choose **Test environment** and press
 **Start test**: simulated devices on this computer's loopback addresses exchange traffic, and
 attacks can be started from the page. This shows how the monitor works; it says nothing about
-the accuracy on a real network.
+the accuracy on a real network. The results of the test environment and of real networks are
+shown apart: a simulated attack is never counted on the "Real network" view.
 
 **Accounts.** Each account has its own workspace: its dashboard, history, alerts and learned
 normal traffic cover only the files it uploaded and the captures it started. The server runs
@@ -137,7 +159,7 @@ Everything about the project is in `docs/`:
 | Document | What it covers |
 |---|---|
 | `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, diagrams and figures |
-| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 95 questions with answers, and what to settle before the submission and the viva |
+| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 98 questions with answers, and what to settle before the submission and the viva |
 | `docs/requirements-traceability.md` | Every client requirement with its implementation, evidence and status |
 | `docs/feature-dictionary.md` | The 46 dataset columns and the 25 the models read |
 | `docs/api-reference.md` | The JSON interface of the web application |
@@ -161,11 +183,17 @@ the questions reviewers ask most often, with short answers and the limitations t
   mostly the first packets of connections to websites it had not seen before. They are shown
   as isolated anomalies; judged with the confirmation rule, a 75-minute capture of such
   traffic contained no suspected attack.
-* An attack is confirmed after its eighth anomalous batch (within about three seconds for the
-  simulated attacks). A slow attack with fewer anomalous batches per minute, or one that is a small part
-  of a busy device's traffic, stays visible as isolated anomalies only. A device that joins
-  after learning is judged by the strict default threshold and can be reported until the
-  network is learned again.
+* An attack by a learned device is confirmed after its eighth anomalous batch (about two
+  seconds for the simulated flood), an attack by a device that was never learned after its
+  40th (three seconds for the simulated floods, seven for the port scan). A slower attack, or
+  one that is a small part of a busy device's traffic, stays visible as isolated anomalies only.
+* A capture on a laptop that is one of several devices on a Wi-Fi network or a hotspot does not
+  contain the traffic between the other devices and the internet. Only a capture from the
+  gateway of the network or from a mirror port does; neither was tried in this project.
+* What was learned is kept per network address range. Two networks with the same range share
+  it; press **Learn again** on the second one.
+* Not tested: a further device joining a real network during a capture, a change of network
+  during a capture (checked with a simulated change only), and an attack on a real network.
 * A learned threshold marked **loose** belongs to traffic that already looked unusual while
   learning; an attack inside that traffic that looks less unusual can be missed.
 * The model's accuracy figures come from the dataset's own test split and are not a

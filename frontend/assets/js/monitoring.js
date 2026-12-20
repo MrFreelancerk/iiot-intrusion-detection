@@ -31,6 +31,11 @@ let liveSource = 'network';
 let simulatorEnabled = false;
 let followedLastCapture = false;
 
+/* The source whose detection results are shown, as the server names it. */
+function resultSource() {
+  return liveSource === 'test' ? 'simulated' : 'network';
+}
+
 function renderLiveSource(status) {
   const enabled = Boolean(status.simulator && status.simulator.enabled);
   if (enabled !== simulatorEnabled) {
@@ -140,6 +145,8 @@ function renderLearningStrip(status, learning) {
   if (!learning) return;
   const text = `${formatNumber(learning.batches)} ${learning.batches === 1 ? 'batch' : 'batches'} · `
     + `${formatNumber(learning.conversations)} ${learning.conversations === 1 ? 'conversation' : 'conversations'} · `
+    // A network that was too quiet for a single limit is listened to for longer.
+    + (learning.extensions > 0 ? 'too little traffic so far, learning goes on · ' : '')
     + (status.origin === 'simulated' ? 'attacks locked until complete' : 'keep network free of attacks');
   const caption = document.getElementById('phase-learn');
   if (caption.textContent !== text) caption.textContent = text;
@@ -266,7 +273,10 @@ function renderDetectionKpis(status) {
     attackTile.title = `Anomalous batches with an attack category that are part of a sustained run: at least `
       + `${rule.minimum_flagged} from one device within ${rule.window_seconds} seconds, and at least `
       + `${Math.round(rule.minimum_share * 100)}% of that device's batches. A single unusual batch is an `
-      + 'isolated anomaly, not an attack.';
+      + 'isolated anomaly, not an attack.'
+      + (rule.minimum_flagged_unlearned
+        ? ` A device that was not there while normal traffic was learned needs ${rule.minimum_flagged_unlearned}: `
+          + 'being new is not an attack, a flood or a scan is.' : '');
   }
 
   document.getElementById('mon-attacks-count').textContent = (!checked || learning) ? '—' : formatNumber(attacks);
@@ -282,7 +292,10 @@ function renderDetectionKpis(status) {
   setTone(attackTile, !learning && checked && attacks > 0 ? 'attack' : '');
 
   const note = document.getElementById('monitoring-range-note');
-  const text = `Checked batches of ${MONITORING_RANGES[monitoringRange].sentence}`
+  // With a test environment there are two sources; the figures belong to the one shown.
+  const source = !simulatorEnabled ? ''
+    : status.activity?.source === 'simulated' ? 'Test environment (simulated devices) · ' : 'Real network · ';
+  const text = `${source}${source ? 'checked' : 'Checked'} batches of ${MONITORING_RANGES[monitoringRange].sentence}`
     + (totals.learning ? ` · ${formatNumber(totals.learning)} checked while learning not counted` : '');
   if (note.textContent !== text) note.textContent = text;
 }
@@ -305,6 +318,12 @@ function renderLiveNote(status) {
   if (status.last_error) {
     lines.push('The capture reported an error. See "Technical details" below.');
     problem = true;
+  }
+  if (status.running && status.network_changed_at) {
+    const network = status.network && status.network.length ? ` (${status.network.join(', ')})` : '';
+    lines.push(`The adapter joined another network${network} at ${formatClock(Date.parse(status.network_changed_at), { zone: true })}. `
+      + 'What was learned on the earlier network is not used here: this network is learned first, and the device '
+      + 'counters started again.');
   }
   // Analysis that cannot keep up must never pass silently: those batches were not checked.
   if (status.windows_skipped > 0) {
@@ -335,21 +354,49 @@ function renderBaselineRow(status) {
   if (!baseline || learning) return;
   const learned = baseline.state === 'active' ? baseline.learned : null;
   const sameInterface = learned && status.interface && learned.interface === status.interface;
+  // What was learned for the source that is shown: real networks or the test environment.
+  const shown = resultSource();
+  const sourceOf = (entry) => (entry.origin === 'simulated' ? 'simulated' : 'network');
+  const keptHere = (baseline.kept || []).filter((entry) => sourceOf(entry) === shown);
+  const keptNames = keptHere.map((entry) => (entry.network && entry.network.length
+    ? entry.network.join(', ') : entry.interface || 'unnamed')).join('; ');
   let text;
-  if (learned && (sameInterface || !status.running)) {
+  if (!status.running && baseline.learned && sourceOf(baseline.learned) !== shown) {
+    // The limits used last belong to the other source; say what a start here will do.
+    if (shown === 'simulated') {
+      text = keptHere.length
+        ? 'The normal traffic of the simulated devices was learned earlier and is used again when the test starts.'
+        : 'The test environment has not been learned yet: the test first records the normal traffic of the simulated devices.';
+    } else {
+      text = keptHere.length
+        ? `Normal traffic learned earlier is kept for ${keptHere.length === 1 ? 'network' : 'networks'} ${keptNames}. `
+          + 'A capture there uses it right away; any other network is learned first, and nothing is judged before that.'
+        : 'No real network has been learned yet: a capture first records normal traffic and judges nothing before that. '
+          + 'Start it while the network is known to be free of attacks.';
+    }
+  } else if (learned && (sameInterface || !status.running)) {
     const conversations = learnedConversations(learned).length;
     const devices = new Set(learnedProfiles(learned).map((entry) => entry.device)).size;
     const loose = [...learnedConversations(learned), ...learnedProfiles(learned)].filter((entry) => entry.loose).length;
-    text = `Normal traffic learned ${formatTime(learned.learned_at)}${learned.interface ? ` on ${learned.interface}` : ''}: `
+    text = `Normal traffic learned ${formatTime(learned.learned_at)}${learned.interface ? ` on ${learned.interface}` : ''}`
+      + `${learned.network && learned.network.length ? ` (network ${learned.network.join(', ')})` : ''}: `
       + `${formatNumber(conversations)} ${conversations === 1 ? 'conversation' : 'conversations'}`
       + (devices ? ` and the internet or broadcast traffic of ${formatNumber(devices)} ${devices === 1 ? 'device' : 'devices'}` : '')
-      + '. A device that was not there while learning is checked with the model\'s strict default threshold.'
-      + (loose ? ` ${formatNumber(loose)} learned ${loose === 1 ? 'limit is' : 'limits are'} loose (see "How the model decided").` : '');
+      + '. A device that joined after learning is shown as new; it counts as an attacker only at the volume of a flood or a scan.'
+      + (loose ? ` ${formatNumber(loose)} learned ${loose === 1 ? 'limit is' : 'limits are'} loose (see "How the model decided").` : '')
+      + (keptHere.length && shown === 'network'
+        ? ` Also kept: ${keptHere.length === 1 ? 'network' : 'networks'} ${keptNames}.` : '');
   } else if (learned) {
     text = `Normal traffic was learned on ${learned.interface || 'another interface'}, not on this one. `
       + 'Learn again to check this network against its own normal traffic.';
+  } else if (baseline.state === 'stale' && baseline.stale_reason === 'network') {
+    // The same adapter on another network: at home, on a phone hotspot, at a college.
+    const elsewhere = baseline.learned && baseline.learned.network && baseline.learned.network.length
+      ? `network ${baseline.learned.network.join(', ')}` : 'another network';
+    text = `Normal traffic was learned on ${elsewhere}, not on the network this adapter is on now, so it is not `
+      + 'used here. A capture learns this network first and judges nothing before that.';
   } else if (baseline.state === 'stale') {
-    text = 'Normal traffic was learned with another model. It is learned again when a capture starts.';
+    text = 'Normal traffic was learned with another model. A capture learns it again first and judges nothing before that.';
   } else {
     text = 'Nothing learned yet: the first capture records normal traffic before it checks against it. '
       + 'Start it while the network is known to be free of attacks.';
@@ -730,6 +777,7 @@ function renderStatus(status) {
   if (modelEvidence.open) drawLive(rows, running);
   drawTimeline(status.activity);
   drawWindowBreakdowns(status.activity);
+  updateLearnedAddresses(status);
   renderDeviceTraffic(status.traffic, running);
 }
 
@@ -1033,6 +1081,49 @@ function deviceResult(device) {
   return '<span class="badge muted">No batch checked yet</span>';
 }
 
+/* Addresses with a learned limit of their own (a conversation or a device profile), and
+   addresses that were seen while learning at all; both null while nothing is learned for
+   this network or learning runs. A device that was seen too seldom for a limit of its own is
+   judged by the limit of the whole network. A device that was not seen at all is new: the
+   model's default threshold judges it, which calls nearly all real traffic unusual, so it
+   counts as an attacker only at the volume of a flood or a scan. */
+let learnedAddresses = null;
+let seenAddresses = null;
+let unlearnedRunLength = 40;         // unusual batches a minute that make a new device a suspect
+function updateLearnedAddresses(status) {
+  const baseline = status.baseline;
+  unlearnedRunLength = status.confirmation?.minimum_flagged_unlearned || unlearnedRunLength;
+  if (!baseline || baseline.state !== 'active' || !baseline.learned) {
+    learnedAddresses = null;
+    seenAddresses = null;
+    return;
+  }
+  const addresses = new Set();
+  learnedConversations(baseline.learned)
+    .forEach((entry) => entry.name.split(' <-> ').forEach((address) => addresses.add(address)));
+  learnedProfiles(baseline.learned).forEach((entry) => addresses.add(entry.device));
+  learnedAddresses = addresses;
+  const seen = new Set(addresses);
+  baseline.learned.conversations.forEach((entry) => entry.name.split(' <-> ').forEach((address) => seen.add(address)));
+  (baseline.learned.profiles || []).forEach((entry) => seen.add(entry.device));
+  seenAddresses = seen;
+}
+
+/* The line on a device card that says how well the device is known, or nothing. */
+function deviceKnowledge(device) {
+  if (!learnedAddresses || device.batches <= 0 || learnedAddresses.has(device.address)) return '';
+  if (seenAddresses.has(device.address)) {
+    return '<p class="device-role" title="This device was on the network while normal traffic was learned, but sent too '
+      + 'little for a limit of its own. Its batches are compared with the limit learned from all traffic of this network. '
+      + 'Learn again for longer to give it its own.">Seen too seldom while learning · judged by the network\'s limit</p>';
+  }
+  return '<p class="device-role device-unlearned" title="This device was not on the network while normal traffic was '
+    + 'learned, so there is nothing to compare its traffic with: its batches count as unusual. It is reported as a '
+    + `suspected attacker only at the volume of a flood or a scan (${formatNumber(unlearnedRunLength)} unusual batches `
+    + 'within a minute); below that its batches are isolated anomalies. If the device belongs here, press Learn again.">'
+    + 'New since learning · not learned</p>';
+}
+
 function renderDeviceCards(traffic, running, simulated) {
   const palette = chartPalette();
   const local = traffic.devices.filter((device) => device.local);
@@ -1065,6 +1156,7 @@ function renderDeviceCards(traffic, running, simulated) {
         ${details ? `<span class="mono">${escapeHtml(device.address)}</span>` : ''}
       </header>
       ${details ? `<p class="device-role">${escapeHtml(details.role)} · simulated</p>` : ''}
+      ${deviceKnowledge(device)}
       ${deviceTrend(device.trend, color)}
       <dl>${counts.map(([label, value]) => `<div><dt>${label}</dt><dd>${formatNumber(value)}</dd></div>`).join('')}</dl>
       <footer>${deviceResult(device)}<span>Last packet ${escapeHtml(formatClock(device.last_seen * 1000))}</span></footer>
@@ -1236,8 +1328,11 @@ function renderBaseline(baseline) {
   let note;
   if (state === 'learning') {
     summary = 'learning in progress';
-    note = 'Learning is running. Until it ends, batches are checked with the thresholds learned earlier or, '
-      + "if there are none, with the model's default threshold. Cancelling keeps the earlier ones.";
+    note = 'Learning is running. Batches captured until it ends are scored but get no verdict. '
+      + (baseline.required
+        ? 'Nothing learned earlier applies to this network, so learning cannot be skipped: on a quiet network it goes '
+          + 'on until enough traffic was seen.'
+        : 'Cancelling keeps the thresholds learned earlier.');
   } else if (state === 'active') {
     const count = learnedConversations(learned).length;
     const profiles = learnedProfiles(learned).length;
@@ -1251,21 +1346,36 @@ function renderBaseline(baseline) {
       + `${learned.interface ? ` on ${learned.interface}` : ''}. A batch is normal while its reconstruction error stays at or `
       + 'below its detection threshold, which comes from, in this order: its conversation (two addresses that talked while '
       + 'learning); the device profile of its local device, for a new conversation with an internet host or a broadcast '
-      + `address; otherwise the model's strict default threshold (${threshold}). A new device, or two local devices that `
-      + 'never talked while learning, are therefore checked strictly. "Normal" means "like the traffic during learning", '
-      + 'so an attack that was running then can be missed.'
+      + 'address; the threshold of the whole network, for what was seen while learning but too seldom for its own; '
+      + `otherwise the model's default threshold (${threshold}). That last one judges a new device, or two local devices `
+      + 'that never talked while learning. It calls nearly all real traffic unusual, so such a device is reported as new, '
+      + `and as a suspected attacker only when it sends at least ${formatNumber(unlearnedRunLength)} unusual batches within `
+      + 'a minute (a flood or a scan). "Normal" means "like the traffic during learning", so an attack that was running '
+      + 'then can be missed.'
       + (loose ? ` ${formatNumber(loose)} ${loose === 1 ? 'threshold is' : 'thresholds are'} marked loose: more than `
         + `${formatNumber(looseFactor)} times the default, because that traffic already looked unusual while learning. `
         + 'Attacks inside it that look less unusual are missed.' : '')
-      + ' Forgetting puts everything back on the default threshold.';
+      + ' Forgetting drops these thresholds; a running capture then learns its network again.';
+  } else if (state === 'stale' && baseline.stale_reason === 'network') {
+    summary = 'not in use · learned on another network';
+    note = `These thresholds were learned on ${formatTime(learned.learned_at)}`
+      + `${learned.network && learned.network.length ? ` on network ${learned.network.join(', ')}` : ''}. `
+      + 'The adapter is on another network now, so they are not used. A capture learns this network first and '
+      + 'judges nothing before that.';
   } else if (state === 'stale') {
     summary = 'not in use · learned with another model';
     note = `These thresholds were learned on ${formatTime(learned.learned_at)} with model ${learned.run_id || 'unknown'}. `
-      + `Another model is installed now, so they are not used: the model's default threshold (${threshold}) applies `
-      + 'until the next capture has learned new ones.';
+      + 'Another model is installed now, so they are not used. The next capture learns new ones first and judges '
+      + 'nothing before that.';
   } else {
-    note = `Nothing is learned yet, so every batch is compared with the model's default threshold (${threshold}), which was `
-      + 'set on the training dataset. Learning starts by itself when a capture starts.';
+    note = `Nothing is learned yet. The model's default threshold (${threshold}) was set on the training dataset and `
+      + 'flags most ordinary traffic of a real network, so a capture first learns the normal traffic of its network '
+      + 'and judges nothing before that.';
+  }
+  const kept = (baseline.kept || []).length;
+  if (kept) {
+    note += ` Thresholds learned on ${formatNumber(kept)} other ${kept === 1 ? 'capture' : 'captures'} (other networks, `
+      + 'adapters or the test environment) are kept and come into use when this computer captures there again.';
   }
   const summaryElement = document.getElementById('baseline-summary');
   if (summaryElement.textContent !== summary) summaryElement.textContent = summary;
@@ -1273,7 +1383,8 @@ function renderBaseline(baseline) {
   if (noteElement.textContent !== note) noteElement.textContent = note;
 
   const cancel = document.getElementById('baseline-cancel');
-  cancel.classList.toggle('hidden', state !== 'learning');
+  // Without thresholds to fall back on, cancelling would only start the same period again.
+  cancel.classList.toggle('hidden', state !== 'learning' || Boolean(baseline.required));
   cancel.disabled = baselinePending;
   const forget = document.getElementById('baseline-forget');
   forget.classList.toggle('hidden', !learned || state === 'learning');
@@ -1283,6 +1394,7 @@ function renderBaseline(baseline) {
   if (learned) {
     // One status word per pair, so the numbers beside it can be read without knowing the rule.
     const batches = (count) => `${formatNumber(count)} ${count === 1 ? 'batch' : 'batches'}`;
+    const overall = learned.overall && learned.overall.limit !== null ? learned.overall : null;
     const entries = [
       ...learned.conversations.map((entry) => ({ ...entry, label: entry.name.split(' <-> ').map(deviceLabel).join(' ↔ ') })),
       ...(learned.profiles || []).map((entry) => ({
@@ -1291,11 +1403,15 @@ function renderBaseline(baseline) {
     ].sort((left, right) => (left.limit === null) - (right.limit === null)      // in use first
       || Boolean(right.kind) - Boolean(left.kind)                                  // device profiles first
       || right.batches - left.batches);
+    // The whole network first: it judges every pair below that has too few batches.
+    if (overall) entries.unshift({ ...overall, whole: true, label: 'Whole network · everything seen while learning' });
     fillTable(document.getElementById('baseline-body'), entries, (entry) => {
       const own = entry.limit !== null;
       const used = own ? entry.limit : baseline.bundle_threshold;
-      // A conversation with too few batches falls back to its device profile when it has one.
-      const fallback = !own && !entry.kind ? 'device profile, else default' : null;
+      // A conversation with too few batches falls back to its device profile when it has one,
+      // then to the threshold of the whole network.
+      const last = overall ? 'whole network' : 'default';
+      const fallback = own ? null : entry.kind ? last : `device profile, else ${last}`;
       const watch = own && entry.loose
         ? ` <span class="badge warn" title="${formatNumber(Math.round(entry.times_threshold))} times the default threshold: attacks that look less unusual than this traffic pass">loose</span>`
         : '';
@@ -1376,11 +1492,18 @@ async function refresh(force) {
   if (captureCommandPending || (statusRequests && force !== true)) return;
   statusRequests += 1;
   const version = ++refreshVersion;
+  let other = false;
   try {
-    const status = await api(`/api/monitoring/status?range=${encodeURIComponent(monitoringRange)}`);
+    // The results of one source: real network or test environment. On the first look
+    // the server chooses (the running capture's, else the last one's).
+    const source = followedLastCapture ? `&source=${resultSource()}` : '';
+    const status = await api(`/api/monitoring/status?range=${encodeURIComponent(monitoringRange)}${source}`);
     if (version !== refreshVersion) return;
     setOffline(false);
     renderStatus(status);
+    // A capture started elsewhere can show the other source than was asked for.
+    other = Boolean(status.activity?.source) && status.activity.source !== resultSource()
+      && !(status.running && status.owned);
   } catch (error) {
     if (version !== refreshVersion) return;
     setOffline(true);
@@ -1389,6 +1512,7 @@ async function refresh(force) {
   } finally {
     statusRequests -= 1;
   }
+  if (other) await refresh(true);
 }
 
 async function detectAuthorization() {
@@ -1428,9 +1552,9 @@ async function runLiveCommand(description, steps) {
 }
 
 /* A start learns the network's normal traffic only when nothing usable was learned on that
-   interface with this model: starting again must not assume that the first minutes of every
-   capture are free of attacks. "Learn again" records it anew on purpose. A server without
-   that feature simply keeps capturing. */
+   interface and network with this model: starting again must not assume that the first
+   minutes of every capture are free of attacks. The server starts that period itself, for
+   as long as chosen here (sent with the start). "Learn again" records it anew on purpose. */
 function learningSeconds() {
   const seconds = Number(document.getElementById('learn-seconds').value);
   return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
@@ -1461,10 +1585,8 @@ function startCapture() {
     input.focus();
     return;
   }
-  runLiveCommand('start capture', async () => {
-    await postJson('/api/monitoring/start', { interface: input.value });
-    await startLearning();
-  });
+  runLiveCommand('start capture', () => postJson('/api/monitoring/start',
+    { interface: input.value, learn_seconds: learningSeconds() }));
 }
 
 function startTest() {
@@ -1475,13 +1597,12 @@ function startTest() {
     if (!loopback) throw new Error('No loopback interface was found on this computer, so the simulated devices cannot be captured.');
     await postJson('/api/simulator/start');
     try {
-      await postJson('/api/monitoring/start', { interface: loopback.id });
+      await postJson('/api/monitoring/start', { interface: loopback.id, learn_seconds: learningSeconds() });
     } catch (error) {
       // Nothing would show the devices' traffic, so they are not left running.
       await postJson('/api/simulator/stop').catch(() => {});
       throw error;
     }
-    await startLearning();
   });
 }
 
@@ -1511,6 +1632,7 @@ document.getElementById('live-source').addEventListener('click', ({ target }) =>
   if (!button || button.disabled || !captureStatus) return;
   liveSource = button.dataset.source;
   renderLiveSource(captureStatus);
+  refresh(true);          // the detection results of the chosen source
 });
 
 /* The time range of the detection results. A change is shown at once and remembered. */

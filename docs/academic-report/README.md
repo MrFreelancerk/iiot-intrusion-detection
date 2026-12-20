@@ -19,7 +19,7 @@ the viva examination. Nothing in this folder is read by the application.
 
 | File | Content |
 |---|---|
-| `Viva-Guide.pdf` | Everything for the evaluation: Part A the demonstration sequence, Part B 95 questions with answers, Part C what to settle before the submission and the viva, including the statements that must not be made |
+| `Viva-Guide.pdf` | Everything for the evaluation: Part A the demonstration sequence, Part B 98 questions with answers, Part C what to settle before the submission and the viva, including the statements that must not be made |
 | `Viva-Guide.docx` | The same guide for Microsoft Word |
 | `viva/` | Its Markdown sources |
 
@@ -59,6 +59,8 @@ The folder `evidence/` holds the records behind the numbers of the document.
 | `sample-upload-31-held-out-records.csv` | The 31 held-out dataset records of the bundle as a file for the upload page |
 | `live_feature_diagnosis_final-03_normal_only.json` | Scores of 108 windows of normal simulated traffic with the installed bundle (Chapter 13) |
 | `local_baseline_acceptance_final-03.json` | Record of the acceptance run of the learned limits (Chapter 13) |
+| `attack_confirmation_acceptance_final-03.json` | Record of the acceptance run of the confirmation of suspected attacks (`docs/live-feature-diagnosis.md` §11) |
+| `live_monitoring_scenarios_acceptance_final-03.json` | Record of the runs on a hotspot network: learning before judging, limits per network, devices seen too seldom, sources shown apart (`docs/live-feature-diagnosis.md` §12) |
 | `literature-search-results.json` | Record of the bibliographic check |
 
 ## Changing and rebuilding the document

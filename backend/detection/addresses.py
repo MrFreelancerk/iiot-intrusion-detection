@@ -102,3 +102,52 @@ def local_broadcasts(refresh=False, clock=time.monotonic):
     with _cache_lock:
         _cache.update(read_at=now, addresses=found)
     return found
+
+
+def networks_from_routes(routes, output_addresses=(), interface=None):
+    """The IPv4 networks an adapter is attached to, as sorted CIDR texts ("192.168.1.0/24").
+
+    `routes` are Scapy's route tuples (network, mask, gateway, interface, output address,
+    metric). A route belongs to the adapter when it names `interface` (Scapy's identifier
+    of the adapter) or one of `output_addresses`, the adapter's own addresses. The
+    identifier still matches after the adapter was given another address on another
+    network. Host routes, point-to-point links, the default route and the multicast range
+    are no networks of devices.
+    """
+    wanted = {str(address) for address in output_addresses}
+    found = set()
+    for route in routes:
+        try:
+            network, mask, through, output = int(route[0]), int(route[1]), str(route[3]), str(route[4])
+        except (IndexError, TypeError, ValueError):
+            continue
+        if not (output in wanted or (interface is not None and through == str(interface))):
+            continue
+        prefix = bin(mask & 0xFFFFFFFF).count("1")
+        if not 0 < prefix < 31:
+            continue
+        try:
+            block = ipaddress.ip_network((network & mask, prefix))
+        except ValueError:
+            continue
+        if block.is_multicast or block.is_reserved or block.is_loopback or block.is_link_local:
+            continue
+        found.add(str(block))
+    return sorted(found)
+
+
+def interface_networks(addresses=(), interface=None):
+    """The networks of one adapter, read from the routing table now.
+
+    The adapter is named by Scapy's identifier (`interface`), by its own `addresses`, or
+    both. Limits learned from normal traffic belong to one network: the same adapter
+    ("Wi-Fi") is on another network at home, on a phone hotspot and at a college. Empty
+    when the routing table cannot be read or names no network for the adapter, as in the
+    seconds between leaving one network and joining the next.
+    """
+    try:
+        from scapy.all import conf
+        conf.route.resync()
+        return networks_from_routes(conf.route.routes, addresses, interface)
+    except Exception:  # no Scapy, or a routing table it could not read
+        return []

@@ -46,27 +46,28 @@ Table A.2 gives the sequence of sixteen steps with the result that should be vis
 | 4 | Open Dataset Upload and upload the sample file | Validation, prediction and storage in one request | 31 rows predicted; 2 normal, 29 anomalous, 27 predicted attacks; rows 3 and 29 are unclassified anomalies | Offline data |
 | 5 | Press "Download predictions CSV" | Every row is stored and can be exported | A CSV file with 31 rows | Offline data |
 | 6 | Open Detection and History and select the last record | Evidence behind a prediction | Error 459.4 against threshold 0.7122, confidence, eight class probabilities | Offline data |
-| 7 | Open Real-Time Monitoring, choose "Test environment", press "Start test" | Simulated devices, genuine packets, loopback only; learning period of three minutes | "Learning normal traffic" with a countdown; attack buttons locked; every window still flagged; alerts are raised | Virtual devices |
+| 7 | Open Real-Time Monitoring, choose "Test environment", press "Start test" | Simulated devices, genuine packets, loopback only; learning period of three minutes on the first start (later starts use the limits that were kept) | "Learning normal traffic" with a countdown; attack buttons locked; the verdict tiles wait ("Held until learning ends"); no alert is raised | Virtual devices |
 | 8 | Use the three minutes to explain the architecture and the learned limits | Why the threshold of the dataset does not fit this traffic | Device cards appear for gateway, sensor, controller, camera and panel | Virtual devices |
-| 9 | After learning, wait about one minute | Normal traffic is now judged against the learned limits | "Monitoring" with five learned pairs; latest 60 windows all normal; device cards "Normal" | Virtual devices |
-| 10 | Open the panel "Learned limits" | One limit per pair of devices | Table of pairs with windows learned from, usual error and limit | Virtual devices |
-| 11 | Choose compromised-device as attacker and gateway as target, press "Port scan" | A device that was not present during learning | Note under the live card; red segments in the breakdown; new device card "Suspected attack"; banner, toast and bell | Virtual devices, simulated attack |
+| 9 | After learning, wait about one minute | Normal traffic is now judged against the learned limits | "Monitoring"; the note under the card says what was learned; the batches are normal; device cards "Normal" | Virtual devices |
+| 10 | Open the panel "How the model decided" | One limit per pair of devices, and one for the whole network | Table with the whole network first, then the pairs with the batches learned from, usual error and limit | Virtual devices |
+| 11 | Choose compromised-device as attacker and gateway as target, press "Port scan" | A device that was not present during learning. Being new is not an attack; it becomes a suspected attacker when it sends 40 anomalous batches within a minute | Note under the live card; new device card "New since learning" with isolated anomalies for about seven seconds, then "Suspected attack"; red segments in the breakdown; banner, toast and bell | Virtual devices, simulated attack |
 | 12 | Open the bell and then Detection and History with the filter "Anomaly" | From alert to evidence | Windows from 127.0.10.66 to 127.0.10.1 with errors near 1,000 against the threshold 0.7122 | Virtual devices, simulated attack |
 | 13 | Return to monitoring and press "Stop test" | Capture and devices stop; charts keep the last five minutes | Card "Stopped" with the time | Virtual devices |
 | 14 | Open the dashboard, choose the source "Simulated" | Totals, attack events, affected devices, alert list | The records of the run; the port scan in "Recent detection alerts" | Virtual devices |
-| 15 | Optional: capture on the wireless adapter with "Real network" | A real adapter; learning; normal traffic afterwards | Windows of the computer's own traffic; no attack is run | Physical traffic |
+| 15 | Optional: capture on the wireless adapter with "Real network" | A real adapter; learning once per network; normal traffic afterwards; the figures of the test environment are not counted here | Batches of the computer's own traffic; some isolated anomalies; no suspected attack; no attack is run | Physical traffic |
 | 16 | Sign out with Logout | | Sign-in page | |
 
 The sequence takes about 15 to 20 minutes, of which three are the learning period.
 
 ## A.5 Points to state openly during the demonstration
 
-1. **During learning everything is flagged.** This is expected. The page holds back its anomaly rate, but alerts are still raised. Explain that the models were trained on the traffic of the dataset and that the application learns what is normal for this network.
+1. **During learning nothing is judged.** The page shows "Learning normal traffic", the verdict tiles wait and no alert is raised. Explain that the models were trained on the traffic of the dataset, that their threshold calls nearly all traffic of another network unusual, and that the application therefore first learns what is normal for this network. A network that was learned before is not learned again.
 2. **The category of the port scan may read DOS.** In the documented run the classifier named 88 of 90 scan windows DOS. The simulator itself describes the scan as resembling RECON. State that the detection was reliable and the category name approximate, and why (Section 14.7).
 3. **The numbers of the evaluation page and of the dashboard are different things.** The first are measured against known labels of the dataset. The second are counts of what the detector said about traffic without labels.
 4. **The devices are simulated.** Their packets are genuine, their content is not, and no industrial hardware is involved.
 5. **A flooding attack makes the capture fall behind.** If "UDP flood" or "Connection flood" is shown, windows keep arriving for some time after the attack has ended, and "Stop test" may need many seconds. The port scan is the more suitable attack for a short demonstration.
 6. **The About page lacks the navigation.** Avoid opening it, or mention the defect.
+7. **An attack by a learned device shows the model at work.** Choose temperature-sensor as attacker and press "UDP flood". The sensor's batches then rise above the limit that was learned for the sensor itself (errors of 8 to 220 against a limit of 5.36 in the documented run) and are reported as a suspected attack within about two seconds. For the compromised device there is no learned limit, so the report rests on its being new and on the volume of its traffic.
 
 ## A.6 Questions that evaluators are likely to ask at the screen
 
@@ -75,3 +76,5 @@ The sequence takes about 15 to 20 minutes, of which three are the learning perio
 3. *Why not show a real IIoT device?* None was available, and the validation in an authorised IIoT test network is an open requirement (`docs/requirements-traceability.md`).
 4. *What happens if the attacker is active during learning?* Its traffic is learned as normal. The learning period must be run while the network is known to be in its ordinary state.
 5. *Can it block the attack?* No. It is a detection system. It reports and records (Section 3.7).
+6. *A new phone has joined the network. Is that reported as an attack?* No. Its card says "New since learning" and its batches are isolated anomalies. It is reported as a suspected attacker only when it sends at least 40 anomalous batches within a minute, as a flood or a scan does. "Learn again" includes it in the normal traffic.
+7. *The laptop is one of several devices on this Wi-Fi. Does it see their traffic?* Only what they send to everybody, such as name and service discovery. What they exchange with the internet does not reach the laptop. Monitoring a whole network needs the capture on its gateway or on a mirror port (Part B, Q96).

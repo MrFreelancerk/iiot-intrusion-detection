@@ -1023,3 +1023,37 @@ Measurements are in `docs/live-feature-diagnosis.md` §11. Pictures:
 `docs/screenshots/monitoring-no-attack-desktop.png` and
 `docs/screenshots/monitoring-confirmed-attack-desktop.png`.
 
+## 22. Every situation of a capturing laptop (2026-12-20)
+
+The question was what the monitoring page shows on a phone hotspot with other devices, and
+more generally in every situation in which nothing is attacking. Four situations still showed
+suspected attacks; they are closed. Rules and code: `docs/live-monitoring.md` §11.
+Measurements: `docs/live-feature-diagnosis.md` §12.
+
+| Situation | Before | Now |
+|---|---|---|
+| Capture on a network that was never learned (laptop moved to another network; start without the page; after "Forget"; learning ended empty) | Judged with the model's own threshold: 868 of 915 ordinary batches were suspected attacks | The server starts a learning period itself and judges nothing before it has ended; on a quiet network learning goes on until it has enough traffic |
+| The same adapter on another network | The limits of the old network were used | Limits belong to one network (address range). Another network is learned, at the start or during a capture when the adapter joins it; the limits of up to eight other networks and of the test environment are kept for a return |
+| A device or conversation that was quiet while learning | Model's own threshold: the hotspot phone's 19 batches were 12 suspected attacks and 7 isolated anomalies | Judged by the limit of the whole network; card "Seen too seldom while learning" (25 batches: 19 normal, 6 isolated anomalies) |
+| A device that joins after learning | A suspected attacker from its eighth batch within a minute | Card "New since learning · not learned"; its batches are isolated anomalies, and a suspected attack only from 40 within a minute (a flood or a scan) |
+| Test environment, then a real network | Simulated attacks were counted in the figures of the real network | The page shows one source at a time and names it above the figures |
+
+**Page.** The start request carries the chosen learning time (`learn_seconds`); "Cancel
+learning" is hidden while learning cannot be skipped; the learning strip says when a quiet
+network makes learning go on; the note under the card names the network of the limits, the
+networks kept, and a network change during the capture; "How the model decided" lists the limit
+of the whole network first and states the rule for new devices; Detection & History explains an
+isolated anomaly of a device without a learned limit.
+
+**Server.** `backend/detection/live_monitor.py` (`_ensure_learned`, `_follow_network`),
+`backend/detection/local_baseline.py` (network of the limits, limits kept per network, limit of
+the whole network, learning until something is learned), `backend/detection/confirmation.py`
+(`MINIMUM_FLAGGED_UNLEARNED`), `backend/detection/addresses.py` (`interface_networks`),
+`backend/database/db.py` and `backend/routes/api.py` (`source` of the monitoring status).
+
+**Checked.** 56 checks of the rules with prepared scores and a replaced network reader (not kept
+in the package), the acceptance run of the test environment (three attacks by a never-learned
+device, one by a learned device) and a live Wi-Fi capture of eight minutes; headless Edge
+loaded the monitoring page in each state without a script error. **Not checked:** a second
+device joining a real network, a real change of network during a capture, an attack on a real
+network, and a capture from the gateway of a network or a mirror port.

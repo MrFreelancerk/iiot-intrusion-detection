@@ -1541,6 +1541,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent-text); }
 .device-card header strong { overflow-wrap: anywhere; }
 .device-card header .mono { color: var(--muted); font-size: 0.74rem; }
 .device-role { margin: 4px 0 0; color: var(--muted); font-size: 0.76rem; }
+.device-role.device-unlearned { color: var(--warning); cursor: help; }
 .device-trend { display: block; width: 100%; height: 30px; margin: 8px 0; }
 .device-card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; }
 .device-card dt { color: var(--muted); font-size: 0.72rem; }

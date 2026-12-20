@@ -122,6 +122,13 @@ function renderDetail(item) {
       + `batches of ${confirmation.basis === 'destination' ? 'the receiving' : 'the sending'} device in the last `
       + `${confirmation.window_seconds} seconds were unusual; a sustained run needs at least `
       + `${confirmation.minimum_flagged} and at least ${Math.round(confirmation.minimum_share * 100)}% of them.`;
+    // Without a learned limit "unusual" only says "not learned", so the run must be a flood or a scan.
+    if (confirmation.learned === false && confirmation.minimum_flagged_unlearned) {
+      reason += ' No learned limit judged this batch: its device, or this pair of local devices, was not there while '
+        + 'normal traffic was learned, so the model\'s own threshold was used, which calls nearly all real traffic '
+        + `unusual. Such batches count as an attack only from ${formatNumber(confirmation.minimum_flagged_unlearned)} `
+        + `within ${confirmation.window_seconds} seconds.`;
+    }
   }
   const probabilities = Object.entries((item.detail && item.detail.class_probabilities) || {})
     .sort((left, right) => right[1] - left[1]);

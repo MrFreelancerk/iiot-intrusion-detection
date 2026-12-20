@@ -332,3 +332,72 @@ Measurements: `docs/live-feature-diagnosis.md` §8 and §9. API and page:
   batch of another device to a device under attack can be confirmed with the attack.
 - **Measured.** `docs/live-feature-diagnosis.md` §11.
 
+## 11. A capture on any network: learn first, one set of limits per network, new devices (2026-12-20)
+
+A capture started without limits for its network (through the API, after "Forget", after a
+learning period that ended empty, or on a laptop that had moved to another network) was judged
+with the bundle threshold alone and reported nearly every batch of ordinary traffic as a
+suspected attack. `docs/live-feature-diagnosis.md` §12 has the measurements. Five rules now
+hold for every capture.
+
+- **Nothing is judged before the network has been learned.** `LiveMonitor._ensure_learned`
+  starts a learning period whenever the running capture has no limits that apply to it: at its
+  start (`POST /api/monitoring/start`, optional `learn_seconds`), before every batch of windows
+  is judged, after "Forget", and after "Cancel learning" when nothing learned earlier applies.
+  Such a period does not end empty: on a quiet network it goes on, 30 seconds at a time, until
+  one conversation or device profile has the five batches a limit needs
+  (`LocalBaseline.start(until_learned=True)`). Batches captured meanwhile are stored without a
+  verdict, as before. The page no longer starts the period; it sends the chosen length with the
+  start and hides "Cancel learning" while learning cannot be skipped (`baseline.required`).
+- **Limits belong to one network.** A set of limits records the address ranges of the adapter
+  it was learned on (`network`, for example `["192.168.1.0/24"]`, read from the routing table,
+  `addresses.interface_networks`). `LocalBaseline.decide` and `covers` use it only on that
+  network; elsewhere it is reported as `stale` with `stale_reason: "network"`. Limits saved
+  before this record no network and are learned once more.
+- **The limits of other networks are kept.** The file of an account
+  (`live_baseline-account<id>.json`) holds the limits in use and up to eight others
+  (`current`, `others`): other networks, other adapters and the test environment. A capture
+  takes the set learned for its source, adapter and network into use
+  (`LocalBaseline.use_network`), so a laptop that returns to a learned network, or switches
+  between the test environment and a real network, does not learn again. "Forget" drops the set
+  in use only. Files of the earlier format (one set) are read.
+- **A network change during a capture is followed.** Every five seconds the monitor reads the
+  networks of the captured adapter (`LiveMonitor._follow_network`). When they differ, the
+  limits of the new network come into use or it is learned, a running learning period is
+  dropped, and the device counters and the runs of the confirmation rule start again. An adapter
+  that is on no network for a moment changes nothing. The status reports `network` and
+  `network_changed_at`, and the page says what happened.
+- **Seen too seldom is not new; new is not an attack.** A conversation or device profile that
+  was seen while learning, but with fewer than five batches, is judged by the limit of the whole
+  network (`overall`: 1.5 times the 99th percentile of every score of the learning period;
+  `threshold_basis: "overall"`). Only a device, or a pair of local devices, that was not seen at
+  all keeps the bundle threshold. That threshold calls nearly all real traffic unusual, so for
+  such a device "unusual" only says "not learned". The confirmation rule of §10 therefore
+  confirms batches that no learned limit judged only from 40 of them within 60 seconds
+  (`MINIMUM_FLAGGED_UNLEARNED`, five times the ordinary run), the volume of a flood or a sweep.
+  Below that they are isolated anomalies and the device card says "New since learning · not
+  learned". A card of a device that was seen too seldom says so as well.
+
+**Sources are shown apart.** `GET /api/monitoring/status` returns the results of one source:
+real networks (`source=network`) or the test environment (`source=simulated`); the running
+capture of the account decides, else the source chosen on the page. A simulated attack is no
+longer counted in the figures of a real network, and the line above the figures names the
+source.
+
+**What a capture on a laptop contains.** A computer that is one station of a Wi-Fi network or
+of a phone hotspot receives the frames addressed to it and the broadcast and multicast frames
+of the other stations. It does not receive what the other stations exchange with the access
+point. The page therefore shows the laptop with nearly all batches, the internet hosts it
+talks to, and the other devices with their discovery traffic only. An attack between two other
+devices, or from another device to the internet, is not in the capture. Monitoring a whole
+network needs the capturing computer on the path of the traffic: as the gateway (for example
+the computer that provides the hotspot), or on a mirror port of the switch. Neither was set up
+in this project.
+
+**What it costs.** An attack by a device that was never learned is confirmed from its 40th
+anomalous batch instead of its 8th (about seven seconds for the simulated port scan, about three
+for the floods), and one that stays below 40 anomalous batches a minute is shown as isolated
+anomalies of a new device only. An attack inside a conversation that was seen too seldom is
+compared with the limit of the whole network, which is as loose as the loudest normal traffic
+of that network. Two networks with the same address range (many home routers use
+`192.168.1.0/24`) cannot be told apart and share one set of limits.

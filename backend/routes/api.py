@@ -37,6 +37,9 @@ MONITORING_RANGES = {
     "7d": (timedelta(days=7), 21600),
     "30d": (timedelta(days=30), 86400),
 }
+# The monitoring page shows the results of one source at a time: a real network, or the
+# test environment (simulated devices on loopback).
+MONITORING_SOURCES = ("network", "simulated")
 
 
 def _parts():
@@ -291,13 +294,24 @@ def monitoring_status():
     length, bucket_seconds = MONITORING_RANGES[period]
     # The first bucket starts on the IST clock, so a poll within the same bucket reuses the result.
     since = db.bucket_start(datetime.now(timezone.utc) - length, bucket_seconds)
+    requested = request.args.get("source") or None
+    if requested not in (None, *MONITORING_SOURCES):
+        return jsonify({"error": "Unknown monitoring source."}), 400
     # The capture as this account may see it: another account's capture is only "in use".
     status = monitor.view(user_id)
-    status.update(service.cached(("live", user_id, period, since), lambda: {
-        "recent": db.live_timeline(settings.database_path, 60, user_id=user_id),
-        "stats": db.live_monitor_stats(settings.database_path, user_id=user_id),
-        "activity": {"range": period,
-                     **db.live_activity(settings.database_path, since, bucket_seconds, user_id=user_id)},
+    # The results of one source at a time, so a simulated attack of the test environment
+    # is never counted on a real network: the source of this account's running capture,
+    # else the one asked for, else that of its last capture.
+    if status["running"] and status["owned"] and status.get("origin") in MONITORING_SOURCES:
+        shown = status["origin"]
+    else:
+        shown = requested or (status.get("origin") if status.get("origin") in MONITORING_SOURCES else "network")
+    status.update(service.cached(("live", user_id, period, since, shown), lambda: {
+        "recent": db.live_timeline(settings.database_path, 60, user_id=user_id, origin=shown),
+        "stats": db.live_monitor_stats(settings.database_path, user_id=user_id, origin=shown),
+        "activity": {"range": period, "source": shown,
+                     **db.live_activity(settings.database_path, since, bucket_seconds, user_id=user_id,
+                                        origin=shown)},
     }))
     # Per-device and per-protocol counters of the current (or last) capture.
     status["traffic"] = monitor.traffic_for(user_id)
@@ -351,7 +365,8 @@ def monitoring_start():
         return refused
     try:
         status = monitor.start(interface=payload.get("interface"),
-                               operator_id=session["user_id"])
+                               operator_id=session["user_id"],
+                               learn_seconds=payload.get("learn_seconds"))
     except PermissionError as error:
         return jsonify({"error": str(error)}), 403
     except DetectionUnavailable as error:
@@ -381,7 +396,9 @@ def monitoring_baseline_learn():
     """Start learning the normal traffic of the running capture.
 
     `seconds` sets the length; `only_if_missing` keeps limits already learned with
-    this model on this interface (the page sends it when a capture starts).
+    this model on this interface and network, and a period that is already running.
+    A capture starts the period itself when nothing learned applies to its network,
+    so this request is for learning again on purpose.
     """
     _, _, monitor = _parts()
     payload = request.get_json(silent=True) or {}
@@ -415,7 +432,7 @@ def monitoring_baseline_cancel():
 @api_bp.post("/monitoring/baseline/forget")
 @login_required
 def monitoring_baseline_forget():
-    """Drop the learned limits; every batch is judged by the bundle threshold again."""
+    """Drop the learned limits. A running capture then learns its network again."""
     _, _, monitor = _parts()
     status = monitor.forget_baseline(session["user_id"])
     audit_log.info("Learned limits of normal traffic forgotten by %r", session.get("username"))

@@ -8,11 +8,22 @@ Captures on a loopback interface can only contain traffic generated on this
 computer (the device simulator), so they are recorded with the origin
 "simulated" and are never presented as a real network.
 
-A batch is judged against the model bundle's own threshold unless the operator
-has let the application learn the normal traffic of the monitored network
-(`local_baseline.py`). Then a conversation that was learned has its own limit, and
-a new conversation of a learned device with an internet host or a group address
-is judged by that device's profile.
+A batch is judged against limits learned from the normal traffic of the monitored
+network (`local_baseline.py`): a conversation that was learned has its own limit, a
+new conversation of a learned device with an internet host or a group address is
+judged by that device's profile, and what was seen too seldom while learning by the
+limit of the network as a whole. Only a device, or a pair of local devices, that was
+not there while learning is judged against the model bundle's own threshold.
+
+Nothing is judged before the network of the capture has been learned. The bundle's
+threshold was set on the training dataset; a capture of an office Wi-Fi judged with it
+alone reported 80 of 83 batches of ordinary traffic as anomalous in its first minute.
+The monitor therefore starts a learning period itself whenever a capture runs without
+limits that apply to it: at its start, after the limits were forgotten, after a
+learning period was cancelled with nothing to fall back on, and when the captured
+adapter joins another network (checked every NETWORK_CHECK_SECONDS). Batches captured
+while learning are stored without a verdict. Devices that were not there while
+learning keep the bundle threshold; see `local_baseline.py`.
 
 A batch above its limit is reported as a suspected attack only when it is part of a
 sustained run of such batches of one device (`confirmation.py`); otherwise it is an
@@ -28,16 +39,18 @@ can say that analysis fell behind.
 """
 
 import ipaddress
+import logging
 import queue
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backend.detection.addresses import local_broadcasts
+from backend.detection.addresses import interface_networks, local_broadcasts
 from backend.detection.confirmation import AttackConfirmation
 from backend.detection.device_stats import DeviceStats
 from backend.detection.feature_extraction import extract_features, to_schema
-from backend.detection.local_baseline import LocalBaseline
+from backend.detection.local_baseline import LocalBaseline, learning_seconds
 from backend.detection.packet_capture import PacketCapture
 
 # Stored with a detection so the pages can say which threshold judged it.
@@ -46,12 +59,19 @@ DEVICE_LIMITS = {
     "internet": "limit learned from this device's normal internet traffic",
     "group": "limit learned from this device's normal broadcast and multicast traffic",
 }
+OVERALL_LIMIT = ("limit learned from all normal traffic of this network "
+                 "(this conversation was seen too seldom while learning for a limit of its own)")
 # The loopback addresses of the simulated devices (simulator/network.py). A capture of the
 # test environment analyses these only: other programs of this computer also use the loopback
 # adapter, appeared as a device "127.0.0.1" and could be reported as an attack.
 SIMULATED_NETWORK = "127.0.10.0/24"
 ANALYSIS_BATCH = 64       # windows scored together in one call of the models
 ANALYSIS_QUEUE = 5000     # windows waiting at most; more are dropped and counted
+# How often a running capture of a real network reads the routing table to notice that
+# its adapter joined another network (a laptop carried from a hotspot to an office).
+NETWORK_CHECK_SECONDS = 5
+
+audit_log = logging.getLogger("iiot.audit")
 
 
 def threshold_note(decision):
@@ -62,6 +82,8 @@ def threshold_note(decision):
         kind = decision["name"].rsplit(" · ", 1)[1]
         return {"threshold_source": DEVICE_LIMITS[kind], "threshold_basis": "device",
                 "threshold_profile": decision["name"]}
+    if decision["basis"] == "overall":
+        return {"threshold_source": OVERALL_LIMIT, "threshold_basis": "overall"}
     return {}
 
 
@@ -123,6 +145,7 @@ def list_interfaces():
         loopback = address.startswith("127.") or name == "lo" or "loopback" in searchable
         interfaces.append({
             "id": str(key), "name": name, "description": description, "address": address,
+            "addresses": network_addresses(addresses or [address]),
             "loopback": loopback,
             "connected": not loopback and is_connected(getattr(interface, "flags", ""),
                                                        addresses or [address]),
@@ -171,8 +194,14 @@ class LiveMonitor:
         self._baselines = {}
         self._stop = threading.Event()
         self._lock = threading.Lock()
+        # Held while a learning period is started for the running capture and while a capture
+        # ends, so a batch that is still being analysed cannot start one for a capture that
+        # has just stopped. Taken before `_lock`, never after it.
+        self._learning_lock = threading.Lock()
         self._operator_id = None
         self._origin = None
+        # The length the operator chose for learning periods the monitor starts itself.
+        self._learn_seconds = None
         self._status = {
             "running": False,
             "interface": None,
@@ -183,6 +212,10 @@ class LiveMonitor:
             "last_window_at": None,
             "last_error": None,
             "started_at": None,
+            # The address ranges of the captured adapter, e.g. ["192.168.1.0/24"].
+            "network": None,
+            # Set when the adapter joined another network during this capture.
+            "network_changed_at": None,
         }
 
     # ------------------------------------------------------------------ status
@@ -223,7 +256,8 @@ class LiveMonitor:
         status["in_use_by_other"] = bool(status["running"] and not owned)
         if not owned:
             status.update({
-                "interface": None, "interface_id": None, "origin": None, "started_at": None,
+                "interface": None, "interface_id": None, "origin": None, "network": None,
+                "network_changed_at": None, "started_at": None,
                 "packets_captured": 0, "windows_processed": 0, "last_window_at": None,
                 "last_error": None, "windows_analysed": None, "windows_waiting": 0, "windows_skipped": 0,
             })
@@ -274,34 +308,102 @@ class LiveMonitor:
             return None
 
     def baseline_status(self, user_id=None):
-        return self.baseline_for(user_id).status(self._model_identity())
+        """What one account's page shows about learning and its learned limits.
+
+        `required` is True while the operator's capture runs without limits that apply
+        to it: the learning period then cannot be skipped, because nothing is judged
+        before the captured network has been learned.
+        """
+        baseline, identity = self.baseline_for(user_id), self._model_identity()
+        report = baseline.status(identity)
+        with self._lock:
+            running, origin, interface = self._status["running"], self._origin, self._status["interface"]
+        report["required"] = bool(running and baseline is self.baseline and identity is not None
+                                  and not baseline.covers(identity, interface, origin))
+        return report
+
+    def _ensure_learned(self, reason=None):
+        """Start learning when the running capture has no limits that apply to it.
+
+        Returns True when a learning period was started. Called at the start of a
+        capture, in its loop and before batches are judged, so no batch is judged
+        with the bundle threshold alone on a network that was never learned.
+        """
+        with self._learning_lock:
+            with self._lock:
+                if not self._status["running"]:
+                    return False
+                origin, interface, network = self._origin, self._status["interface"], self._status["network"]
+            # A period whose time is up ends (or goes on, when it has learned nothing) here.
+            self.baseline.tick()
+            if self.baseline.learning_open():
+                return False
+            identity = self._model_identity()
+            if identity is None or self.baseline.covers(identity, interface, origin):
+                return False
+            if reason is None:
+                before = self.baseline.status(identity)
+                reason = {
+                    "none": "nothing has been learned yet",
+                    "stale": ("the limits were learned on another network"
+                              if before.get("stale_reason") == "network"
+                              else "the limits were learned with another model"),
+                }.get(before["state"], "the limits were learned on another interface")
+            try:
+                self.baseline.start(self._learn_seconds, identity, origin=origin, interface=interface,
+                                    until_learned=True)
+            except RuntimeError:  # a period was started on purpose in the meantime
+                return False
+        audit_log.info("Learning of normal traffic started by itself on %r%s: %s",
+                       interface, f" (network {', '.join(network)})" if network else "", reason)
+        return True
 
     def learn_baseline(self, seconds=None, only_if_missing=False):
         """Start learning the normal traffic of the running capture.
 
         With `only_if_missing`, limits already learned with this model on this
-        interface are kept and nothing is learned: a capture that is started again
-        does not assume that its first minutes are free of attacks.
+        interface and network are kept and nothing is learned: a capture that is
+        started again does not assume that its first minutes are free of attacks.
+        On another network (the laptop moved from a hotspot to a college network,
+        say) the limits do not apply, so that network is learned. A period that is
+        already running (the capture started one itself) is kept.
         """
         with self._lock:
             if not self._status["running"]:
                 raise RuntimeError("Start a capture first: normal traffic is learned from captured batches.")
             origin, interface = self._origin, self._status["interface"]
         identity = self.service.model_identity()
-        if only_if_missing and self.baseline.covers(identity, interface, origin):
-            return {**self.baseline_status(), "reused": True}
-        self.baseline.start(seconds, identity, origin=origin, interface=interface)
+        if only_if_missing:
+            if self.baseline.covers(identity, interface, origin):
+                return {**self.baseline_status(), "reused": True}
+            if self.baseline.learning_active():
+                return {**self.baseline_status(), "reused": False}
+        chosen = learning_seconds(seconds)
+        # Without limits to fall back on, the period goes on until it has learned some.
+        self.baseline.start(chosen, identity, origin=origin, interface=interface,
+                            until_learned=not self.baseline.covers(identity, interface, origin))
+        if seconds is not None:
+            self._learn_seconds = chosen
         return {**self.baseline_status(), "reused": False}
 
     def cancel_baseline(self, user_id=None):
-        self.baseline_for(user_id).cancel()
+        """Drop the running learning period. Earlier limits apply again; without any that
+        apply to the running capture, learning starts over."""
+        baseline = self.baseline_for(user_id)
+        baseline.cancel()
+        if baseline is self.baseline:
+            self._ensure_learned("learning was cancelled and nothing learned earlier applies")
         return self.baseline_status(user_id)
 
     def forget_baseline(self, user_id=None):
-        self.baseline_for(user_id).forget()
+        """Drop the learned limits. A running capture then learns its network again."""
+        baseline = self.baseline_for(user_id)
+        baseline.forget()
+        if baseline is self.baseline:
+            self._ensure_learned("the learned limits were forgotten")
         return self.baseline_status(user_id)
 
-    def start(self, interface=None, operator_id=None):
+    def start(self, interface=None, operator_id=None, learn_seconds=None):
         if not self.settings.capture_authorized:
             raise PermissionError(
                 "Live capture is disabled. Set IIOT_CAPTURE_AUTHORIZED=true only on a "
@@ -310,6 +412,8 @@ class LiveMonitor:
         interface = (interface or self.settings.capture_interface).strip()
         if not interface:
             raise ValueError("No capture interface configured (IIOT_CAPTURE_INTERFACE).")
+        # How long this capture learns when nothing learned applies to its network.
+        learn_seconds = None if learn_seconds is None else learning_seconds(learn_seconds)
         available = list_interfaces()
         # Validate here: Scapy checks the interface inside its own sniffer
         # thread, so an unknown name would otherwise fail silently and the
@@ -319,14 +423,19 @@ class LiveMonitor:
             names = ", ".join(sorted(item["name"] for item in available))
             raise ValueError(f"Unknown network interface {interface!r}. Available: {names}")
         origin = "simulated" if chosen["loopback"] else "network"
+        # Which network the adapter is on now. Limits learned on another one are not used
+        # here. The test environment is always the same simulated network.
+        network = None if chosen["loopback"] else (
+            interface_networks(chosen.get("addresses") or [chosen["address"]], chosen["id"]) or None)
         with self._lock:
             if self._status["running"]:
                 raise RuntimeError("Live monitoring is already running.")
             self._stop.clear()
             self._origin = origin
+            self._learn_seconds = learn_seconds
             self._status.update({
                 "running": True, "interface": chosen["name"], "interface_id": chosen["id"],
-                "origin": origin, "packets_captured": 0,
+                "origin": origin, "network": network, "network_changed_at": None, "packets_captured": 0,
                 "windows_processed": 0, "last_window_at": None, "last_error": None,
                 "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             })
@@ -343,7 +452,11 @@ class LiveMonitor:
         broadcasts = local_broadcasts(refresh=True)
         self.stats.reset(broadcasts)
         self.baseline.use_broadcasts(broadcasts)
+        # Limits learned earlier for this adapter on this network come into use again.
+        self.baseline.use_network(network, origin, chosen["name"])
         self.confirmation.reset(broadcasts)
+        # Before the first packet: a network without limits of its own is learned first.
+        self._ensure_learned()
         analysis = {"queue": queue.Queue(maxsize=ANALYSIS_QUEUE), "analysed": 0, "skipped": 0,
                     "capture_done": threading.Event(), "discard": threading.Event()}
         analysis["thread"] = threading.Thread(target=self._analyse_loop, args=(analysis,), daemon=True,
@@ -395,6 +508,7 @@ class LiveMonitor:
             )
             self._capture = capture
             capture.start()
+            network_checked = time.monotonic()
             # The sniffing thread does the work; this thread publishes counters,
             # flushes the partial windows of quiet devices and reports it if the
             # sniffer died (Scapy swallows such errors).
@@ -405,8 +519,12 @@ class LiveMonitor:
                         self._status["last_error"] = f"{type(failure).__name__}: {failure}"
                     break
                 capture.flush_expired()
-                # A learning period ends on time even when the network has fallen silent.
-                self.baseline.tick()
+                if self._origin == "network" and time.monotonic() - network_checked >= NETWORK_CHECK_SECONDS:
+                    network_checked = time.monotonic()
+                    self._follow_network(interface)
+                # A learning period ends on time even when the network has fallen silent,
+                # and one starts when the capture has no limits that apply to it.
+                self._ensure_learned()
                 with self._lock:
                     self._status["packets_captured"] = capture.packets_captured
                     self._status["windows_processed"] = capture.windows_emitted
@@ -427,13 +545,43 @@ class LiveMonitor:
                 analysis["capture_done"].set()
             # Freeze the traffic charts at this moment, however the capture ended. A thread
             # that outlived its stop request must not freeze the capture started after it.
-            if self._thread in (None, threading.current_thread()):
-                self.stats.end()
-                # Half a learning period is not a baseline: nothing is kept from it.
-                self.baseline.cancel("Learning was cancelled because the capture stopped. "
-                                     "The earlier limits, if any, still apply.")
-            with self._lock:
-                self._status["running"] = False
+            with self._learning_lock:
+                # Not running first: a window that is still analysed starts no learning now.
+                with self._lock:
+                    self._status["running"] = False
+                if self._thread in (None, threading.current_thread()):
+                    self.stats.end()
+                    # Half a learning period is not a baseline: nothing is kept from it.
+                    self.baseline.cancel("Learning was cancelled because the capture stopped. "
+                                         "The earlier limits, if any, still apply.")
+
+    def _follow_network(self, interface):
+        """Notice that the captured adapter joined another network, and learn that one.
+
+        What was learned and counted belongs to the network left behind: its limits are
+        not used (they are kept for a return), the device counters and the runs of
+        anomalous batches start again, and a learning period begins unless this network
+        was learned before. An adapter that is on no network right now (between two
+        networks) changes nothing. Returns True when the network changed.
+        """
+        current = interface_networks(interface=interface)
+        with self._lock:
+            known, name = self._status["network"], self._status["interface"]
+            if not current or current == known or not self._status["running"]:
+                return False
+            self._status["network"] = current
+            self._status["network_changed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        broadcasts = local_broadcasts(refresh=True)
+        # Scores of two networks in one learning period would describe neither.
+        self.baseline.cancel("Learning was cancelled because the adapter joined another network.")
+        self.baseline.use_broadcasts(broadcasts)
+        self.baseline.use_network(current, self._origin, name)
+        self.stats.reset(broadcasts)
+        self.confirmation.reset(broadcasts)
+        audit_log.info("The captured adapter %r moved from network %s to %s",
+                       name, ", ".join(known or ["(unknown)"]), ", ".join(current))
+        self._ensure_learned("the adapter joined another network")
+        return True
 
     def _handle_window(self, packets, source_ip, destination_ip):
         """Hand one captured window to the analysis (the sniffer must not wait for the models)."""
@@ -486,6 +634,8 @@ class LiveMonitor:
         try:
             predictor = self.service.load()
             identity = self.service.model_identity()
+            # A capture without limits that apply to it learns first (see the module text).
+            self._ensure_learned()
             # Batches judged while normal traffic is learned are no verdicts: they are
             # marked, kept out of the device counters, and the pages show them apart.
             while_learning = self.baseline.learning_active()

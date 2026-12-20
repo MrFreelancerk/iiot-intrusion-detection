@@ -630,9 +630,104 @@ attack; it is no device of the simulated network.
   traffic, is not confirmed.
 - A device or a pair of local devices that was not there while learning is judged by the strict
   default threshold (§10), so its ordinary traffic can be a sustained run and be reported until
-  the network is learned again.
+  the network is learned again. (Changed on the same day: §12.)
 - The client's own capture was not available; its 77 batches were not judged again.
 
 Pictures: `docs/screenshots/monitoring-no-attack-desktop.png` (no attack) and
 `docs/screenshots/monitoring-confirmed-attack-desktop.png` (the acceptance run).
 
+## 12. A laptop on a hotspot, on another network, with new devices (2026-12-20)
+
+**Question.** "My laptop is on my phone's hotspot with six other devices. What does the page
+show?" Asked more generally: what does live monitoring report in every situation a laptop can be
+in, when nothing is attacking? Four situations still produced suspected attacks without an
+attack. All figures below are counts of stored detections on the project laptop, on the Wi-Fi of
+a phone hotspot (network 172.19.147.0/24: the laptop and the phone); record:
+`docs/academic-report/evidence/live_monitoring_scenarios_acceptance_final-03.json`.
+
+**1. A capture without limits for its network.** Limits were stored per adapter ("Wi-Fi"), not
+per network, and only the page started a learning period. A capture on another network than the
+one learned, or one started without the page, after "Forget" or after a learning period that
+ended empty, was judged with the model's own threshold. Measured: 915 batches of ordinary
+traffic in three and a half minutes gave 868 suspected attacks, 25 unclassified anomalies,
+14 isolated anomalies and 8 normal batches. This is the picture of the client's screenshot in §11.
+*Now* the capture learns first, by itself, and limits belong to one network
+(`docs/live-monitoring.md` §11). The same start request: 185 batches without a verdict while
+learning, then 432 batches with 421 normal, 11 isolated anomalies and no suspected attack.
+
+**2. A device that was quiet while learning.** After a learning period of 30 seconds the
+conversation between the laptop and the phone that provides the hotspot had one batch, too few
+for a limit, and was judged with the model's own threshold: all 19 of its batches in the next
+55 seconds were above it (name lookups and address lookups, errors from 1.6 to 15,428 against a
+threshold of 0.71), 12 of them were reported as suspected attacks (RECON and WEB) and 7 as
+isolated anomalies. *Now* what was seen while learning, but too seldom, is judged by the limit of
+the whole network. In a repetition (30 seconds of learning, two batches of that conversation,
+limit of the network 359.6) the 25 batches with the phone in the next two minutes were 19
+normal and 6 isolated anomalies; the capture as a whole had 557 normal batches, 15 isolated
+anomalies and no suspected attack. The page's shortest learning period is three minutes; the
+30 seconds were chosen through the API to provoke the case.
+
+**3. A device that joins after learning.** It has no limit at all, so the model's own threshold
+judges it, and that threshold is exceeded by nearly everything (situation 1). Under the rule of
+§11 eight such batches within a minute made it a suspected attacker; a device that joins a
+network sends about that many while it announces itself. *Now* batches that no learned limit
+judged are confirmed only from 40 within 60 seconds. This situation could not be measured: no
+further device was available. The number is set between the 19 batches in 55 seconds of the
+phone above and the simulated attacks below (360 to more than 1,000 a minute).
+
+**4. Test environment and real network in one view.** The figures of the monitoring page
+counted every live batch of the account. After a demonstration of the test environment the
+"Real network" view showed the 239 batches of a simulated flood as suspected attacks. *Now*
+the two sources are shown apart; of those 239 batches none is counted on the real network.
+
+**Acceptance run after the changes** (model `final-03`). Test environment: limits learned for
+120 seconds, each attack 30 seconds with 75 seconds between them.
+
+| Phase | Normal | Isolated anomalies | Suspected attacks | An attack batch was reported after |
+|---|---|---|---|---|
+| 135 s of normal traffic after learning | 333 | 0 | 0 | |
+| Port scan by the device that was never learned | 92 | 39 | 146 | 7.3 s |
+| UDP flood by that device | 92 | 39 | 413 | 3.3 s |
+| Connection flood by that device | 89 | 39 | 600 | 2.7 s |
+| UDP flood by the temperature sensor, a learned device | 81 | 21 | 491 | 2.1 s |
+
+The first 39 anomalous batches of each attack of the never-learned device are isolated
+anomalies; of its 1,276 batches, 1,159 were reported as suspected attacks. The flood of the
+learned sensor is found by its own limit (the reconstruction errors of its batches during the
+flood were 8 to 220, its limit is 5.36), so the ordinary run of eight applies; the 21 isolated
+anomalies are the batches before the flood was half of what the sensor had sent in that minute. No batch of the other three devices
+was reported as an attack or as an anomaly.
+
+Real Wi-Fi, the page's default of 180 seconds of learning (started by the capture itself), then
+300 seconds: 1,385 normal batches, 6 isolated anomalies, no suspected attack; 2 local
+addresses and 11 internet hosts were observed. Limits: 8 conversations, the laptop's internet
+profile, 6 conversations seen too seldom. The laptop was in ordinary use during the run.
+
+**The answer to the question.** A laptop that is one station of a hotspot captures its own
+traffic and what the other stations send to everybody. With the laptop, the phone and six other
+devices the page therefore shows up to eight local addresses and the internet hosts the laptop
+talks to; nearly all batches are the laptop's; the other devices appear with their discovery
+traffic. Devices that were there while learning are judged by their own limits or by the limit
+of the network; a device that joins later is marked "New since learning" and its batches are
+isolated anomalies. A suspected attack is shown when a device sustains anomalous traffic that
+the laptop can see: a flood or a scan against the laptop, or a sweep of the network. What the
+other devices exchange with the internet or with each other is not in the capture.
+
+**Not verified, and known limits.**
+
+- No second device besides the phone was on the network, and none joined during a capture. The
+  behaviour for such devices follows from the rules and from the checks of the code with
+  prepared scores; it was not observed.
+- The Wi-Fi did not change networks during a capture. That path was checked by replacing the
+  function that reads the networks of the adapter.
+- No attack was run on a real network. The laptop was not the gateway of a network and had no
+  mirror port, so monitoring of all traffic of a network was not tried.
+- An attack by a never-learned device that stays below 40 anomalous batches a minute is shown
+  as isolated anomalies of a new device and is not confirmed.
+- Two networks with the same address range share one set of limits.
+- The limit of the whole network is as loose as the loudest normal traffic seen while learning
+  (8,549 in the 180-second run above); an attack inside a conversation that was seen too seldom
+  is only found above it.
+
+Picture: `docs/screenshots/monitoring-hotspot-device-cards.png` (the laptop and the hotspot
+phone after situation 2).

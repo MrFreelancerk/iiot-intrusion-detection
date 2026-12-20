@@ -1,0 +1,326 @@
+{
+ "date": "2026-12-20",
+ "model": "final-03",
+ "how": "Every figure is a count of detections the application stored, read through its HTTP API or from its database, on a test server of the project laptop (Windows, Wi-Fi of a phone hotspot, network 172.19.147.0/24: the laptop and the phone).",
+ "rule": {
+  "minimum_flagged": 8,
+  "minimum_flagged_unlearned": 40,
+  "minimum_share": 0.5,
+  "window_seconds": 60
+ },
+ "capture_without_limits_for_its_network_before_the_change": {
+  "what": "A Wi-Fi capture started while the saved limits were of another network (10.20.0.0/16) and no learning period was started; every batch was judged with the model's own threshold 0.7122.",
+  "seconds": 214,
+  "batches": 915,
+  "suspected_attacks": 868,
+  "unclassified_anomalies": 25,
+  "isolated_anomalies": 14,
+  "normal": 8
+ },
+ "same_capture_after_the_change": {
+  "what": "The same start request. The capture started a learning period itself (30 s, the shortest the API accepts) and judged the following 105 s with the limits it had learned.",
+  "batches_without_verdict_while_learning": 185,
+  "batches": 432,
+  "normal": 421,
+  "isolated_anomalies": 11,
+  "suspected_attacks": 0
+ },
+ "hotspot_phone_seen_too_seldom_while_learning": {
+  "what": "After a learning period of 30 s the conversation between the laptop and the phone that provides the hotspot (name lookups, address lookups) had one or two batches and no limit of its own.",
+  "before_the_change": {
+   "judged_by": "the model's own threshold 0.7122",
+   "seconds": 55,
+   "batches_with_the_phone": 19,
+   "suspected_attacks": 12,
+   "isolated_anomalies": 7,
+   "normal": 0,
+   "all_batches_of_the_capture": {
+    "normal": 176,
+    "suspected_attacks": 12,
+    "isolated_anomalies": 10
+   }
+  },
+  "after_the_change": {
+   "judged_by": "the limit of the whole network (359.6)",
+   "seconds": 116,
+   "batches_with_the_phone": 25,
+   "suspected_attacks": 0,
+   "isolated_anomalies": 6,
+   "normal": 19,
+   "all_batches_of_the_capture": {
+    "normal": 557,
+    "suspected_attacks": 0,
+    "isolated_anomalies": 15
+   }
+  }
+ },
+ "limits_kept_per_network": {
+  "what": "Wi-Fi learned once; then the test environment was started (its limits, learned earlier, came into use at once); then the Wi-Fi capture was started again.",
+  "wifi_first_start": "learning started by itself",
+  "test_environment_start": "limits in use, no learning",
+  "wifi_second_start": "limits in use, no learning"
+ },
+ "results_shown_per_source": {
+  "what": "The same hour of one account, asked for with source=network and source=simulated.",
+  "simulated_attack_batches_in_the_test_environment": 239,
+  "of_them_counted_on_the_real_network_view": 0
+ },
+ "test_environment": {
+  "learning_started_by_itself": true,
+  "learning_seconds": 120,
+  "normal_period_after_learning": {
+   "seconds": 135,
+   "totals": {
+    "attacks": 0,
+    "isolated": 0,
+    "learning": 290,
+    "normal": 333,
+    "unclassified": 0
+   },
+   "devices": {
+    "127.0.10.13": {
+     "batches": 123,
+     "suspected_attacks": 0,
+     "isolated": 0,
+     "needs_review": 0,
+     "targeted": 0
+    },
+    "127.0.10.12": {
+     "batches": 106,
+     "suspected_attacks": 0,
+     "isolated": 0,
+     "needs_review": 0,
+     "targeted": 0
+    },
+    "127.0.10.1": {
+     "batches": 0,
+     "suspected_attacks": 0,
+     "isolated": 0,
+     "needs_review": 0,
+     "targeted": 0
+    },
+    "127.0.10.11": {
+     "batches": 54,
+     "suspected_attacks": 0,
+     "isolated": 0,
+     "needs_review": 0,
+     "targeted": 0
+    },
+    "127.0.10.14": {
+     "batches": 50,
+     "suspected_attacks": 0,
+     "isolated": 0,
+     "needs_review": 0,
+     "targeted": 0
+    }
+   }
+  },
+  "attacks": {
+   "port_scan": {
+    "attacker": "127.0.10.66",
+    "attacker_was_learned": false,
+    "attack_seconds": 30,
+    "new_batches": {
+     "normal": 92,
+     "isolated": 39,
+     "unclassified": 0,
+     "attacks": 146
+    },
+    "seconds_until_a_confirmed_batch_was_reported": 7.3,
+    "attacker_since_capture_start": {
+     "batches": 185,
+     "suspected_attacks": 146,
+     "isolated": 39,
+     "needs_review": 0,
+     "targeted": 0
+    }
+   },
+   "udp_flood": {
+    "attacker": "127.0.10.66",
+    "attacker_was_learned": false,
+    "attack_seconds": 30,
+    "new_batches": {
+     "normal": 92,
+     "isolated": 39,
+     "unclassified": 0,
+     "attacks": 413
+    },
+    "seconds_until_a_confirmed_batch_was_reported": 3.3,
+    "attacker_since_capture_start": {
+     "batches": 637,
+     "suspected_attacks": 559,
+     "isolated": 78,
+     "needs_review": 0,
+     "targeted": 0
+    }
+   },
+   "connection_flood": {
+    "attacker": "127.0.10.66",
+    "attacker_was_learned": false,
+    "attack_seconds": 30,
+    "new_batches": {
+     "normal": 89,
+     "isolated": 39,
+     "unclassified": 0,
+     "attacks": 600
+    },
+    "seconds_until_a_confirmed_batch_was_reported": 2.7,
+    "attacker_since_capture_start": {
+     "batches": 1276,
+     "suspected_attacks": 1159,
+     "isolated": 117,
+     "needs_review": 0,
+     "targeted": 0
+    }
+   },
+   "udp_flood_from_learned_device": {
+    "attacker": "127.0.10.11",
+    "attacker_was_learned": true,
+    "attack_seconds": 30,
+    "new_batches": {
+     "normal": 81,
+     "isolated": 21,
+     "unclassified": 0,
+     "attacks": 491
+    },
+    "seconds_until_a_confirmed_batch_was_reported": 2.1,
+    "attacker_since_capture_start": {
+     "batches": 701,
+     "suspected_attacks": 491,
+     "isolated": 21,
+     "needs_review": 0,
+     "targeted": 0
+    }
+   }
+  },
+  "final_totals": {
+   "attacks": 1650,
+   "isolated": 138,
+   "learning": 290,
+   "normal": 1418,
+   "unclassified": 0
+  },
+  "final_devices": {
+   "127.0.10.13": {
+    "batches": 527,
+    "suspected_attacks": 0,
+    "isolated": 0,
+    "needs_review": 0,
+    "targeted": 0
+   },
+   "127.0.10.12": {
+    "batches": 458,
+    "suspected_attacks": 0,
+    "isolated": 0,
+    "needs_review": 0,
+    "targeted": 0
+   },
+   "127.0.10.1": {
+    "batches": 0,
+    "suspected_attacks": 0,
+    "isolated": 0,
+    "needs_review": 0,
+    "targeted": 1650
+   },
+   "127.0.10.11": {
+    "batches": 730,
+    "suspected_attacks": 491,
+    "isolated": 21,
+    "needs_review": 0,
+    "targeted": 0
+   },
+   "127.0.10.14": {
+    "batches": 215,
+    "suspected_attacks": 0,
+    "isolated": 0,
+    "needs_review": 0,
+    "targeted": 0
+   },
+   "127.0.10.66": {
+    "batches": 1276,
+    "suspected_attacks": 1159,
+    "isolated": 117,
+    "needs_review": 0,
+    "targeted": 0
+   }
+  },
+  "attack_categories": [
+   {
+    "category": "MALWARE",
+    "count": 891
+   },
+   {
+    "category": "DDOS",
+    "count": 613
+   },
+   {
+    "category": "DOS",
+    "count": 144
+   },
+   {
+    "category": "MITM",
+    "count": 1
+   },
+   {
+    "category": "RECON",
+    "count": 1
+   }
+  ],
+  "windows_skipped": 0
+ },
+ "wifi": {
+  "network": [
+   "172.19.147.0/24"
+  ],
+  "learning_started_by_itself": true,
+  "learning_seconds": 180,
+  "simulated_attacks_counted_here": 0,
+  "learned": {
+   "seconds": 180.0,
+   "conversations_with_a_limit": 8,
+   "conversations_seen_too_seldom": 6,
+   "device_profiles": [
+    "172.19.147.119 · internet"
+   ],
+   "overall_limit": 8549.357595964817
+  },
+  "monitoring": {
+   "seconds": 300,
+   "totals": {
+    "attacks": 0,
+    "isolated": 6,
+    "learning": 951,
+    "normal": 1385,
+    "unclassified": 0
+   },
+   "devices": {
+    "172.19.147.119": {
+     "batches": 185,
+     "suspected_attacks": 0,
+     "isolated": 5,
+     "needs_review": 0,
+     "targeted": 0
+    },
+    "172.19.147.241": {
+     "batches": 0,
+     "suspected_attacks": 0,
+     "isolated": 0,
+     "needs_review": 0,
+     "targeted": 0
+    }
+   },
+   "attack_categories": [],
+   "windows_skipped": 0,
+   "observed_addresses": {
+    "local": 2,
+    "internet": 11
+   }
+  }
+ },
+ "not_verified": [
+  "No second device besides the hotspot phone was on the network: no device joined during a capture.",
+  "The Wi-Fi did not change networks during a capture; that path was checked with a replaced network reader.",
+  "No attack was run on a real network.",
+  "The laptop was not the gateway of a network and had no mirror port."
+ ]
+}

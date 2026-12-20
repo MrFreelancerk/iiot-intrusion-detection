@@ -16,14 +16,22 @@ limits from it:
    a profile each of these new conversations was judged by the bundle threshold,
    which flags almost all real traffic.
 
+3. **One limit for the network as a whole**: the pooled scores of everything seen
+   while learning. It judges what was seen then, but too seldom for a limit of its
+   own (fewer than MINIMUM_BATCHES batches): a gateway that answered one name lookup
+   during learning is known, not new.
+
 A batch is judged against, in this order: its conversation's limit; the profile
 of its local device, when the conversation is between a local device and an
-internet host or a group address; otherwise the bundle threshold. A conversation
-between two local devices that was not learned, and every conversation of a
-device that was not there during learning, therefore keeps the strict bundle
-threshold: on an industrial network a new pair of talking devices, or a new
-device, is exactly what should be looked at. A limit is never below the bundle
-threshold.
+internet host or a group address; the limit of the whole network, when the
+conversation or the profile was seen while learning but too seldom; otherwise the
+bundle threshold. A conversation between two local devices that was not seen at
+all, and every conversation of a device that was not there during learning,
+therefore keeps the bundle threshold: on an industrial network a new pair of
+talking devices, or a new device, is exactly what should be looked at. That
+threshold calls nearly all real traffic unusual, so for such a device "unusual"
+only says "not learned"; `confirmation.py` reports it as an attack only at the
+volume of a flood or a sweep. A limit is never below the bundle threshold.
 
 What this does and does not mean:
 
@@ -35,6 +43,11 @@ What this does and does not mean:
   reported as loose: more than LOOSE_FACTOR times the bundle threshold.
 * The limits belong to the model that produced the scores. They are ignored as
   soon as another bundle is installed.
+* The limits belong to the network they were learned on (its address range). The same
+  adapter is on another network at home, on a phone hotspot and at a college; limits
+  from another network are not used there. The limits of up to KEPT_NETWORKS other
+  captures (other networks, other adapters, the test environment) are kept beside the
+  ones in use, so a computer that returns to a learned network does not learn it again.
 * Only live monitoring uses them. CSV uploads, the benchmark results and the
   model files are not touched.
 
@@ -59,6 +72,10 @@ MINIMUM_BATCHES = 5      # fewer batches than this are too few to learn a limit 
 DEFAULT_SECONDS = 180
 MINIMUM_SECONDS = 30
 MAXIMUM_SECONDS = 900
+# A learning period that a capture cannot do without (nothing learned applies to its
+# network) is not given up when too little traffic was seen: it goes on this much longer,
+# as often as needed, and keeps what it has seen.
+EXTENSION_SECONDS = 30
 # A limit above this many times the bundle threshold lets through any attack that looks
 # less unusual than the normal traffic it was learned from. A simulated UDP flood
 # measured during development scores about 23 times the threshold and the
@@ -67,7 +84,12 @@ MAXIMUM_SECONDS = 900
 LOOSE_FACTOR = 100
 FORMAT_VERSION = 2
 READABLE_VERSIONS = (1, 2)           # version 1 files hold conversations only
+# The file holds the limits in use and those of other captures: {"current", "others"}.
+# Files written before that hold one set of limits at the top level.
+FILE_VERSION = 3
+KEPT_NETWORKS = 8                    # sets of limits kept beside the ones in use
 PROFILE_KINDS = ("internet", "group")
+OVERALL_NAME = "all learned traffic"
 
 
 def conversation_name(first, second):
@@ -94,6 +116,18 @@ def device_profile(source, destination, broadcasts=frozenset()):
     return None
 
 
+def learning_seconds(seconds=None):
+    """The length of a learning period in seconds; the default for None. Raises ValueError."""
+    try:
+        seconds = float(DEFAULT_SECONDS if seconds is None else seconds)
+    except (TypeError, ValueError) as error:
+        raise ValueError("The learning time must be a number of seconds.") from error
+    if not MINIMUM_SECONDS <= seconds <= MAXIMUM_SECONDS:
+        raise ValueError(
+            f"The learning time must be between {MINIMUM_SECONDS} and {MAXIMUM_SECONDS} seconds.")
+    return seconds
+
+
 def _summary(scores, bundle_threshold):
     values = np.asarray(scores, dtype=np.float64)
     level = float(np.percentile(values, PERCENTILE))
@@ -118,30 +152,74 @@ class LocalBaseline:
         self._learning = None    # the running learning period, or None
         self._message = None     # how the last learning period ended, for the page
         self._broadcasts = frozenset()
-        self._saved = self._read()
+        self._network = None     # the networks of the captured adapter; None: not known
+        # The limits in use (or last used), and those learned on other networks, on other
+        # adapters or in the test environment, newest first.
+        self._saved, self._others = self._read()
 
     def use_broadcasts(self, broadcasts):
         """The directed broadcast addresses of the captured networks (group addresses)."""
         with self._lock:
             self._broadcasts = frozenset(broadcasts)
 
+    def use_network(self, network, origin=None, interface=None):
+        """The networks (CIDR texts) of the adapter being captured; None when not known.
+
+        With the capture's `origin` and `interface`, limits learned earlier for exactly
+        this capture (same source, adapter and network) are put in use again.
+        """
+        with self._lock:
+            self._network = list(network) if network else None
+            if interface is None:
+                return
+            if self._saved is not None and self._learned_for(self._saved, origin, interface):
+                return
+            for index, other in enumerate(self._others):
+                if self._learned_for(other, origin, interface):
+                    del self._others[index]
+                    if self._saved is not None:
+                        self._others.insert(0, self._saved)
+                    self._saved = other
+                    break
+            else:
+                return
+            saved, others = self._saved, list(self._others)
+        self._write(saved, others)
+
+    def _learned_for(self, saved, origin, interface):
+        """True when `saved` was learned on this source, adapter and network (lock held)."""
+        return (saved.get("origin") == origin and saved.get("interface") == interface
+                and self._same_network(saved))
+
+    @staticmethod
+    def _capture_of(saved):
+        """What a set of limits was learned on: its source, adapter and network."""
+        return saved.get("origin"), saved.get("interface"), tuple(saved.get("network") or ())
+
+    def _same_network(self, saved):
+        """True when saved limits were learned on the network being captured (lock held).
+
+        Limits saved before networks were recorded name none, so they are not used on a
+        known network: nothing says where they were learned.
+        """
+        return self._network is None or saved.get("network") == self._network
+
     # ---------------------------------------------------------------- learning
-    def start(self, seconds, identity, origin=None, interface=None):
-        """Begin a learning period. `identity` names the model whose scores are learned."""
-        try:
-            seconds = float(DEFAULT_SECONDS if seconds is None else seconds)
-        except (TypeError, ValueError) as error:
-            raise ValueError("The learning time must be a number of seconds.") from error
-        if not MINIMUM_SECONDS <= seconds <= MAXIMUM_SECONDS:
-            raise ValueError(
-                f"The learning time must be between {MINIMUM_SECONDS} and {MAXIMUM_SECONDS} seconds.")
+    def start(self, seconds, identity, origin=None, interface=None, until_learned=False):
+        """Begin a learning period. `identity` names the model whose scores are learned.
+
+        With `until_learned` a period that saw too little traffic for any limit is not
+        given up at its end but goes on (EXTENSION_SECONDS at a time) until it has one.
+        """
+        seconds = learning_seconds(seconds)
         now = self._clock()
         with self._lock:
             if self._learning is not None:
                 raise RuntimeError("Normal traffic is already being learned.")
             self._learning = {"started": now, "ends": now + seconds, "seconds": seconds,
                               "identity": identity, "origin": origin, "interface": interface,
-                              "scores": {}, "profiles": {}}
+                              "network": self._network, "scores": {}, "profiles": {},
+                              "until_learned": bool(until_learned), "extensions": 0}
             self._message = None
 
     def cancel(self, reason="Learning was cancelled; the earlier limits, if any, still apply."):
@@ -180,19 +258,30 @@ class LocalBaseline:
             learning = self._learning
             if learning is None or now < learning["ends"]:
                 return None
-            self._learning = None
             baseline = self._summarise(learning)
             learned = sum(entry["limit"] is not None
                           for group in ("conversations", "profiles")
                           for entry in baseline[group].values())
+            if not learned and learning["until_learned"]:
+                # A quiet network: keep what was seen and listen on.
+                learning["ends"] = now + EXTENSION_SECONDS
+                learning["seconds"] = learning["ends"] - learning["started"]
+                learning["extensions"] += 1
+                return None
+            self._learning = None
             if not learned:
                 self._message = ("Nothing was learned: no conversation had at least "
                                  f"{MINIMUM_BATCHES} batches during the learning period. "
                                  "The earlier limits, if any, still apply.")
                 return None
+            # The limits this replaces stay for a return, unless they are of this capture.
+            earlier = ([] if self._saved is None else [self._saved]) + self._others
+            self._others = [other for other in earlier
+                            if self._capture_of(other) != self._capture_of(baseline)][:KEPT_NETWORKS]
             self._saved = baseline
             self._message = None
-        self._write(baseline)
+            others = list(self._others)
+        self._write(baseline, others)
         return baseline
 
     @staticmethod
@@ -204,6 +293,7 @@ class LocalBaseline:
         for name, scores in sorted(learning["profiles"].items()):
             device, kind = name.rsplit(" · ", 1)
             profiles[name] = {"device": device, "kind": kind, **_summary(scores, bundle_threshold)}
+        everything = [score for scores in learning["scores"].values() for score in scores]
         return {
             "format_version": FORMAT_VERSION,
             "identity": learning["identity"],
@@ -211,9 +301,12 @@ class LocalBaseline:
             "seconds": learning["seconds"],
             "origin": learning["origin"],
             "interface": learning["interface"],
+            "network": learning.get("network"),
             "rule": {"percentile": PERCENTILE, "margin": MARGIN, "minimum_batches": MINIMUM_BATCHES},
             "conversations": conversations,
             "profiles": profiles,
+            # Everything seen while learning, pooled: the limit of what was seen too seldom.
+            "overall": _summary(everything, bundle_threshold) if everything else None,
         }
 
     # --------------------------------------------------------------------- use
@@ -221,23 +314,30 @@ class LocalBaseline:
         """Which learned limit judges a batch of this conversation.
 
         Returns {"limit", "basis", "name"}: basis "conversation" or "device" with the
-        entry's name, or a limit of None (the bundle threshold applies).
+        entry's name, "overall" for the limit of the whole network (the conversation or
+        its device profile was seen while learning, but too seldom for a limit of its
+        own), or a limit of None (not seen while learning: the bundle threshold applies).
         """
         none = {"limit": None, "basis": None, "name": None}
         with self._lock:
             saved, broadcasts = self._saved, self._broadcasts
-            if saved is None or saved["identity"] != identity:
+            if saved is None or saved["identity"] != identity or not self._same_network(saved):
                 return none
             name = conversation_name(source, destination)
             entry = saved["conversations"].get(name)
             if entry is not None and entry["limit"] is not None:
                 return {"limit": entry["limit"], "basis": "conversation", "name": name}
+            seen = entry is not None
             profile = device_profile(source, destination, broadcasts)
             if profile is not None:
                 name = profile_name(*profile)
                 entry = saved.get("profiles", {}).get(name)
                 if entry is not None and entry["limit"] is not None:
                     return {"limit": entry["limit"], "basis": "device", "name": name}
+                seen = seen or entry is not None
+            overall = saved.get("overall")
+            if seen and overall is not None and overall["limit"] is not None:
+                return {"limit": overall["limit"], "basis": "overall", "name": OVERALL_NAME}
             return none
 
     def limit(self, source, destination, identity):
@@ -250,35 +350,52 @@ class LocalBaseline:
         with self._lock:
             return self._learning is not None and now < self._learning["ends"]
 
+    def learning_open(self):
+        """True while a learning period exists, also one whose end `tick` has yet to handle."""
+        with self._lock:
+            return self._learning is not None
+
     def covers(self, identity, interface, origin):
-        """True when usable limits were learned with this model on this interface."""
+        """True when usable limits were learned with this model on this interface and network."""
         with self._lock:
             saved = self._saved
             return (saved is not None and saved["identity"] == identity
-                    and saved.get("interface") == interface and saved.get("origin") == origin)
+                    and saved.get("interface") == interface and saved.get("origin") == origin
+                    and self._same_network(saved))
 
     def forget(self):
-        """Drop the learned limits and any running learning period."""
+        """Drop the limits in use and any running learning period.
+
+        Limits kept for other networks stay: they were not what the operator looked at.
+        """
         with self._lock:
             had = self._saved is not None or self._learning is not None
             self._saved = None
             self._learning = None
             self._message = None
-        if self.path is not None:
+            others = list(self._others)
+        if others:
+            self._write(None, others)
+        elif self.path is not None:
             self.path.unlink(missing_ok=True)
         return had
 
     def status(self, identity=None):
         """Everything the monitoring page shows about learning and the learned limits.
 
-        `identity` is the installed model. Limits learned with another model are
-        reported as "stale": they are kept on disk but not used.
+        `identity` is the installed model. Limits learned with another model, or on
+        another network than the one being captured, are reported as "stale" with the
+        reason in `stale_reason`: they are kept on disk but not used.
         """
         now = self._clock()
         with self._lock:
             learning, saved, message = self._learning, self._saved, self._message
             report = {
                 "state": "none", "message": message,
+                # Limits kept for other captures; they come into use on a return.
+                "kept": [{"origin": other.get("origin"), "interface": other.get("interface"),
+                          "network": other.get("network"), "learned_at": other.get("learned_at")}
+                         for other in self._others],
                 "rule": {"percentile": PERCENTILE, "margin": MARGIN, "minimum_batches": MINIMUM_BATCHES,
                          "loose_factor": LOOSE_FACTOR},
                 "default_seconds": DEFAULT_SECONDS,
@@ -288,7 +405,9 @@ class LocalBaseline:
                 "learning": None, "learned": None,
             }
             if saved is not None:
-                usable = identity is not None and saved["identity"] == identity
+                same_model = identity is not None and saved["identity"] == identity
+                usable = same_model and self._same_network(saved)
+                report["stale_reason"] = None if usable else ("network" if same_model else "model")
                 bundle_threshold = float(saved["identity"]["threshold"])
 
                 def described(name, entry):
@@ -301,17 +420,23 @@ class LocalBaseline:
                 report["learned"] = {
                     "learned_at": saved["learned_at"], "seconds": saved["seconds"],
                     "origin": saved["origin"], "interface": saved["interface"],
+                    "network": saved.get("network"),
                     "run_id": saved["identity"].get("run_id"),
                     "conversations": [described(name, entry)
                                       for name, entry in saved["conversations"].items()],
                     "profiles": [described(name, entry)
                                  for name, entry in saved.get("profiles", {}).items()],
+                    # None for limits saved before the whole network had one.
+                    "overall": (described(OVERALL_NAME, saved["overall"])
+                                if saved.get("overall") else None),
                 }
             if learning is not None:
                 report["state"] = "learning"
                 report["learning"] = {
                     "seconds": learning["seconds"],
                     "seconds_left": max(0, round(learning["ends"] - now)),
+                    # How often the period was prolonged because the network was too quiet.
+                    "extensions": learning["extensions"],
                     "batches": sum(len(scores) for scores in learning["scores"].values()),
                     "conversations": len(learning["scores"]),
                     "devices": len({name.rsplit(" · ", 1)[0] for name in learning["profiles"]}),
@@ -319,29 +444,53 @@ class LocalBaseline:
             return report
 
     # ------------------------------------------------------------------ storage
-    def _read(self):
-        if self.path is None or not self.path.is_file():
-            return None
+    @staticmethod
+    def _usable(saved):
+        """One set of limits as read from the file, or None when it cannot be used."""
         try:
-            saved = json.loads(self.path.read_text(encoding="utf-8"))
             saved.setdefault("profiles", {})
             entries = [*saved["conversations"].values(), *saved["profiles"].values()]
+            if saved.get("overall") is not None:
+                entries.append(saved["overall"])
             usable = (saved["format_version"] in READABLE_VERSIONS
                       and isinstance(saved["identity"], dict)
                       and isinstance(saved["conversations"], dict)
                       and isinstance(saved["profiles"], dict)
                       and all(entry["limit"] is None or float(entry["limit"]) >= 0 for entry in entries))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             usable = False
-        if not usable:
-            self._message = "The saved limits could not be read and are ignored. Learn normal traffic again."
-            return None
-        return saved
+        return saved if usable else None
 
-    def _write(self, baseline):
+    def _read(self):
+        """(limits in use, limits kept for other captures) from the file."""
+        if self.path is None or not self.path.is_file():
+            return None, []
+        unreadable = "The saved limits could not be read and are ignored. Learn normal traffic again."
+        try:
+            stored = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(stored, dict):
+                raise ValueError("not an object")
+        except (OSError, ValueError):
+            self._message = unreadable
+            return None, []
+        if "conversations" in stored:            # a file from before other captures were kept
+            saved = self._usable(stored)
+            if saved is None:
+                self._message = unreadable
+            return saved, []
+        current, others = stored.get("current"), stored.get("others")
+        saved = None if current is None else self._usable(current)
+        if current is not None and saved is None:
+            self._message = unreadable
+        kept = [other for other in (others if isinstance(others, list) else [])
+                if self._usable(other) is not None]
+        return saved, kept[:KEPT_NETWORKS]
+
+    def _write(self, baseline, others=()):
         if self.path is None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_name(self.path.name + ".tmp")
-        temporary.write_text(json.dumps(baseline, indent=2), encoding="utf-8")
+        stored = {"format_version": FILE_VERSION, "current": baseline, "others": list(others)}
+        temporary.write_text(json.dumps(stored, indent=2), encoding="utf-8")
         temporary.replace(self.path)

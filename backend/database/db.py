@@ -944,13 +944,26 @@ def all_matching(path, category=None, status=None, user_id=None):
     return [dict(row) for row in rows]
 
 
-def live_timeline(path, limit=60, user_id=None):
+# The two sources of live batches: a real network and the test environment (simulated
+# devices on loopback). The monitoring page shows one of them at a time, so a simulated
+# attack is never counted in the figures of a real network.
+LIVE_ORIGINS = {
+    None: "",
+    "network": " AND b.origin IS NOT 'simulated'",
+    "simulated": " AND b.origin = 'simulated'",
+}
+
+
+def live_timeline(path, limit=60, user_id=None, origin=None):
     """Most recent captured windows, oldest first, for the monitoring charts.
+
+    `origin` keeps the windows of one source: "network" or "simulated" (LIVE_ORIGINS).
 
     Only rows whose batch was recorded in `live` mode are returned: uploaded CSV
     batches are offline predictions and must never be shown as captured traffic.
-    `threshold_basis` says which learned limit judged a window ("conversation" or
-    "device"); it is None for the model's own threshold. Windows stored before
+    `threshold_basis` says which learned limit judged a window ("conversation",
+    "device" or "overall", the limit of the whole network); it is None for the model's
+    own threshold. Windows stored before
     device profiles existed say "conversation" through their `threshold_source`.
     `while_learning` is 1 for a window judged while normal traffic was being learned:
     it was compared with the strict default threshold and is no verdict.
@@ -971,7 +984,7 @@ def live_timeline(path, limit=60, user_id=None):
             " (b.learning > 0) AS while_learning"
             " FROM detections AS d"
             " JOIN batches AS b ON b.id = d.batch_id"
-            f" WHERE b.mode = 'live'{'' if user_id is None else ' AND b.user_id = ?'}"
+            f" WHERE b.mode = 'live'{LIVE_ORIGINS[origin]}{'' if user_id is None else ' AND b.user_id = ?'}"
             " ORDER BY d.id DESC LIMIT ?", (*([] if user_id is None else [user_id]), limit)
         ).fetchall()
     return [dict(row) for row in reversed(rows)]
@@ -982,7 +995,7 @@ def bucket_start(moment, width_seconds):
     return _bucket_start(moment, width_seconds)
 
 
-def live_activity(path, since, bucket_seconds, user_id=None, until=None):
+def live_activity(path, since, bucket_seconds, user_id=None, until=None, origin=None):
     """Captured batches per time bucket and verdict from `since` on, for the monitoring page.
 
     Every bucket from `since` to `until` (now) is returned, empty ones included, with its
@@ -990,7 +1003,8 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None):
     (sustained, without an attack category) and `attacks` batches and the batches judged
     while normal traffic was learned (`learning`, no verdict). `categories` counts the suspected attacks
     per type, `totals` adds the buckets up. Only live captures are counted, of one account
-    when `user_id` is given. The grouping runs in SQLite, so a month costs one pass over
+    when `user_id` is given and of one source ("network" or "simulated") when `origin` is
+    given. The grouping runs in SQLite, so a month costs one pass over
     the time index rather than one row per batch in Python.
     """
     until = until or datetime.now(timezone.utc)
@@ -998,7 +1012,7 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None):
     start_text = since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     end_text = (since + timedelta(seconds=bucket_seconds * count)).astimezone(timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%S")
-    account = "" if user_id is None else " AND b.user_id = ?"
+    account = LIVE_ORIGINS[origin] + ("" if user_id is None else " AND b.user_id = ?")
     account_params = [] if user_id is None else [user_id]
     with connection(path) as con:
         rows = con.execute(f"""
@@ -1054,13 +1068,13 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None):
         "totals": {key: sum(bucket[key] for bucket in buckets) for key in keys},
     }
 
-def live_monitor_stats(path, window=60, user_id=None):
+def live_monitor_stats(path, window=60, user_id=None, origin=None):
     """Counts over the most recent captured windows, used for the monitoring header."""
     with connection(path) as con:
         rows = con.execute(
             "SELECT d.traffic_status, d.predicted_category FROM detections AS d"
             " JOIN batches AS b ON b.id = d.batch_id"
-            f" WHERE b.mode = 'live'{'' if user_id is None else ' AND b.user_id = ?'}"
+            f" WHERE b.mode = 'live'{LIVE_ORIGINS[origin]}{'' if user_id is None else ' AND b.user_id = ?'}"
             " ORDER BY d.id DESC LIMIT ?", (*([] if user_id is None else [user_id]), window),
         ).fetchall()
     anomalies = sum(row["traffic_status"] == "ANOMALY" for row in rows)
