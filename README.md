@@ -170,10 +170,13 @@ Everything about the project is in `docs/`:
 | `docs/deployment.md` | Running the application as a service: accounts, HTTPS, logging and backups |
 | `docs/screenshots/` | Pictures of the monitoring page and a new account's pages, referred to by the documents above |
 
-The training notebook is `training/notebooks/CICIoT2023_Colab_Training.ipynb`. It runs on Kaggle or
-Google Colab and produces the `ciciot2023_artifacts_<run>.zip` bundle that `run.ps1` installs. Its text
-cells explain every step in plain words (what happens, why, what to check in the output) and end with
-the questions reviewers ask most often, with short answers and the limitations to report.
+There are two training notebooks in `training/notebooks/`, with the same steps and the same code:
+`CICIoT2023_Colab_Training.ipynb` trains on the 7.85-million-row sample (run `final-03`, the installed
+model) and `CICIoT2023_Colab_Training_Full_46M.ipynb` trains on the complete dataset of 46.7 million
+rows (run `final-04`). Both run on Kaggle or Google Colab and produce the
+`ciciot2023_artifacts_<run>.zip` bundle that `run.ps1` installs. Their text cells explain every step in
+plain words for students (what the step does, why, what the output shows, what to remember) and end
+with the questions that are asked most often, with short answers and the limitations to report.
 
 ## Known limitations
 

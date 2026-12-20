@@ -9,33 +9,60 @@ calls BENIGN is reported as an *unclassified anomaly*.
 The installed model is run **`final-03`**. Training happens on Kaggle or Google Colab, never on
 the application computer.
 
-## 1. The training notebook
+A second notebook trains run **`final-04`**: the settings of `final-03`, on the complete CICIoT2023
+dataset (46.7 million rows) instead of the 7.85-million-row sample. Until its zip is installed,
+`final-03` stays the installed model and every figure on this page describes `final-03`.
 
-`training/notebooks/CICIoT2023_Colab_Training.ipynb` is the whole training pipeline in one file:
-dataset audit, cleaning, split and scaling, both models, held-out evaluation, export with a reload
-check, an unknown-attack test and the final zip. It imports nothing from the project folders and
-does not use Google Drive.
+## 1. The training notebooks
 
-Every section of the notebook opens with a text cell that explains what happens, why, what to
-check in the output and which settings control it. The notebook starts with a glossary of the
-terms and measures and ends with the questions reviewers ask most often, with short answers and
-the limitations to report. Read it alongside this page.
+There are two notebooks in `training/notebooks/`. They contain the same steps and the same code;
+only the dataset, the name of the run and the text that describes the dataset differ.
+
+| Notebook | Dataset | Run |
+|---|---|---|
+| `CICIoT2023_Colab_Training.ipynb` | The sample `himadri07/ciciot2023`: 3 CSV files, 7,845,673 rows, about 2.3 GB | `final-03`, the installed model |
+| `CICIoT2023_Colab_Training_Full_46M.ipynb` | The complete dataset `madhavmalhotra/unb-cic-iot-dataset`: 169 CSV files, 46,686,579 rows, about 13 GB | `final-04` |
+
+Each notebook is the whole training pipeline in one file: dataset audit, cleaning, split and
+scaling, both models, held-out evaluation, export with a reload check, an unknown-attack test and
+the final zip. It imports nothing from the project folders and does not use Google Drive.
+
+The text cells are written for students. Every section opens with a text cell in the same form:
+what the section does in short, why it is done, what the code does step by step, what the output
+shows, and one sentence to remember. Every code cell starts with a comment that says what the cell
+does. The notebook starts with the terms and measures in plain words and ends with the questions
+that are asked most often, with short answers and the limitations to report. Read it alongside
+this page.
+
+A change to the code must be made in both notebooks. Their code cells differ only in the dataset
+cell, in the settings cell (input folder, `RUN_ID`) and in `DEVELOPMENT_FILES` of the configuration
+cell.
 
 ## 2. Training a model
 
-1. Open the notebook on Kaggle or Google Colab. A GPU is optional; training falls back to the CPU.
-2. The first cell downloads the Kaggle copy of the dataset, `himadri07/ciciot2023`, with
-   `kagglehub`. Without internet access, attach the dataset to the session instead and skip that
-   cell; the settings cell then uses `/kaggle/input/ciciot2023`.
+1. Open one of the two notebooks on Kaggle or Google Colab. Choose a GPU: training falls back to
+   the CPU, but a run is then much slower.
+2. The dataset cell downloads the dataset of that notebook from Kaggle with `kagglehub`. Without
+   internet access, attach the dataset to the session instead and skip the cell; the settings cell
+   then uses `/kaggle/input/ciciot2023` (sample) or `/kaggle/input/unb-cic-iot-dataset` (complete
+   dataset).
 3. Run all cells. `DEVELOPMENT = True` in the settings cell runs a quick workflow check (2,000 rows
-   per class, 3 epochs); its numbers are never results, and the application refuses to install a
-   development run unless told to. The full run is the default.
+   per class, 3 epochs; on the complete dataset only the first 2 CSV files are read); its numbers
+   are never results, and the application refuses to install a development run unless told to.
+   The full run is the default. Both durations are estimates, not measured: about one to two hours
+   for the sample, and 4 to 6 hours with about 40 GB of temporary disk space for the complete
+   dataset. The settings cell prints the free space and warns when it looks too small. For the
+   complete dataset use Kaggle's **Save Version → Save & Run All**, so the run continues in the
+   background.
 4. Outputs are written under `/content/iiot_run/` in `processed/<run>/`, `checkpoints/<run>/`,
    `models/<run>/` and `results/<run>/`. Each finished stage writes a marker file, so a rerun in
    the same session skips it; use a new `RUN_ID` to repeat a stage with other data or settings.
 5. The last cell zips the model bundle and the results as `ciciot2023_artifacts_<run>.zip`
    (Kaggle: in `/kaggle/working`, downloaded from the **Output** panel, after **Save Version** if
    it is not listed; Colab: downloaded by the browser). Download it before the session ends.
+   A result file larger than 500 MB is packed into a second zip, `large_results_<run>.zip`. On
+   the full release that is the per-row test predictions; keep it with the project records. The
+   application does not need it.
 
 ## 3. Installing a model in the application
 
@@ -113,12 +140,14 @@ Other fixed choices: seed 42 with TensorFlow's deterministic operations; a 70/15
 scaler fitted on training rows only; every choice (epochs, autoencoder design, threshold, ANN
 checkpoint) made on validation rows; the test rows used once, for the reported figures.
 
-**Split policy.** The Kaggle copy of the dataset contains merged CSV files that mix several labels,
-so capture sessions cannot be identified. `final-03` therefore uses a duplicate-aware, stratified
+**Split policy.** The published CSV files were merged and shuffled and every file mixes several
+labels, in the sample as well as in the full release, so capture sessions cannot be identified.
+`final-03` therefore uses a duplicate-aware, stratified
 row split (`SPLIT_POLICY = "row"`): exact duplicates are reduced to one copy and conflicting rows
 removed before the split, but records of the same capture session can fall on both sides. The run
 is marked `reportable: false`, and its test figures may be optimistic. A session-isolated split
-(`SPLIT_POLICY = "capture"`) needs the original one-file-per-capture CSVs of the UNB release.
+(`SPLIT_POLICY = "capture"`) needs CSV files that each hold a single capture, which neither Kaggle
+copy provides. A run on the full release (`final-04`) keeps the row split for the same reason.
 
 ## 6. Results of the installed model (`final-03`)
 
