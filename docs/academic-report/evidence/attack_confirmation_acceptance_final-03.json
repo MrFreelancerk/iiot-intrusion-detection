@@ -1,0 +1,173 @@
+{
+  "date": "2026-12-20",
+  "model": "final-03",
+  "python": "3.12.10 (private copy downloaded by run.ps1)",
+  "rule": {
+    "minimum_flagged": 8,
+    "minimum_share": 0.5,
+    "window_seconds": 60
+  },
+  "learning_seconds": 120,
+  "normal_period_after_learning": {
+    "seconds": 135,
+    "totals": {
+      "attacks": 0,
+      "isolated": 1,
+      "learning": 287,
+      "normal": 329,
+      "unclassified": 0
+    },
+    "devices": {
+      "127.0.10.13": {
+        "batches": 121,
+        "suspected_attacks": 0,
+        "isolated": 0,
+        "needs_review": 0
+      },
+      "127.0.10.12": {
+        "batches": 106,
+        "suspected_attacks": 0,
+        "isolated": 1,
+        "needs_review": 0
+      },
+      "127.0.10.1": {
+        "batches": 0,
+        "suspected_attacks": 0,
+        "isolated": 0,
+        "needs_review": 0
+      },
+      "127.0.10.11": {
+        "batches": 54,
+        "suspected_attacks": 0,
+        "isolated": 0,
+        "needs_review": 0
+      },
+      "127.0.10.14": {
+        "batches": 49,
+        "suspected_attacks": 0,
+        "isolated": 0,
+        "needs_review": 0
+      }
+    }
+  },
+  "attacks": {
+    "port_scan": {
+      "attack_seconds": 30,
+      "new_batches": {
+        "normal": 111,
+        "isolated": 7,
+        "unclassified": 0,
+        "attacks": 172
+      },
+      "seconds_until_a_confirmed_batch_was_reported": 1.9,
+      "attacker_since_capture_start": {
+        "batches": 179,
+        "suspected_attacks": 172,
+        "isolated": 7,
+        "needs_review": 0
+      }
+    },
+    "udp_flood": {
+      "attack_seconds": 30,
+      "new_batches": {
+        "normal": 151,
+        "isolated": 0,
+        "unclassified": 0,
+        "attacks": 512
+      },
+      "seconds_until_a_confirmed_batch_was_reported": 1.7,
+      "attacker_since_capture_start": {
+        "batches": 691,
+        "suspected_attacks": 684,
+        "isolated": 7,
+        "needs_review": 0
+      }
+    },
+    "connection_flood": {
+      "attack_seconds": 30,
+      "new_batches": {
+        "normal": 146,
+        "isolated": 0,
+        "unclassified": 0,
+        "attacks": 728
+      },
+      "seconds_until_a_confirmed_batch_was_reported": 3.2,
+      "attacker_since_capture_start": {
+        "batches": 1419,
+        "suspected_attacks": 1412,
+        "isolated": 7,
+        "needs_review": 0
+      }
+    }
+  },
+  "final_totals": {
+    "attacks": 1412,
+    "isolated": 8,
+    "learning": 287,
+    "normal": 776,
+    "unclassified": 0
+  },
+  "final_devices": {
+    "127.0.10.13": {
+      "batches": 286,
+      "suspected_attacks": 0,
+      "isolated": 0,
+      "needs_review": 0,
+      "targeted": 0
+    },
+    "127.0.10.12": {
+      "batches": 251,
+      "suspected_attacks": 0,
+      "isolated": 1,
+      "needs_review": 0,
+      "targeted": 0
+    },
+    "127.0.10.1": {
+      "batches": 0,
+      "suspected_attacks": 0,
+      "isolated": 0,
+      "needs_review": 0,
+      "targeted": 1412
+    },
+    "127.0.10.11": {
+      "batches": 127,
+      "suspected_attacks": 0,
+      "isolated": 0,
+      "needs_review": 0,
+      "targeted": 0
+    },
+    "127.0.10.14": {
+      "batches": 116,
+      "suspected_attacks": 0,
+      "isolated": 0,
+      "needs_review": 0,
+      "targeted": 0
+    },
+    "127.0.10.66": {
+      "batches": 1419,
+      "suspected_attacks": 1412,
+      "isolated": 7,
+      "needs_review": 0,
+      "targeted": 0
+    }
+  },
+  "attack_categories": [
+    {
+      "category": "DDOS",
+      "count": 729
+    },
+    {
+      "category": "MALWARE",
+      "count": 511
+    },
+    {
+      "category": "DOS",
+      "count": 171
+    },
+    {
+      "category": "MITM",
+      "count": 1
+    }
+  ],
+  "windows_skipped": 0
+}

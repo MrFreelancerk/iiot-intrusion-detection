@@ -3266,7 +3266,7 @@ Table 22.1 lists what must be available before the installation begins.
 | Item | Requirement | Remark |
 |---|---|---|
 | Operating system | Windows 10 or 11, or Linux | The documented start used Windows 11 |
-| Python | Version 3.11, 3.12 or 3.13, 64-bit | The documented environment uses 3.11.4 |
+| Python | Version 3.11, 3.12 or 3.13, 64-bit | The documented environment uses 3.11.4. The packages have no build for Python 3.14 or newer. On Windows the start script uses a suitable version even when a newer one is the default, and downloads Python 3.12 into the project folder when none is installed |
 | Disk space | About 2 GB for the Python environment | The environment of the project laptop occupies 1.93 GB, most of it TensorFlow |
 | Memory | Not measured | The project laptop has 5.9 GB and runs the application |
 | Internet access | For the installation of the packages only | The running application needs none |
@@ -3290,7 +3290,7 @@ The binary model files are excluded from version control, so a clone needs the m
 
 ## 22.4 Installing the dependencies
 
-The simplest way is the start script of Section 22.7, which creates the environment on first use. The manual steps are the following.
+The simplest way is the start script of Section 22.7. It chooses a supported Python, creates the environment on first use, completes an installation that did not finish and replaces an environment that was made with an unsupported Python. The manual steps are the following; they need a Python of Table 22.1.
 
 On Windows, in PowerShell, from the project folder:
 
@@ -3340,7 +3340,7 @@ Every account has its own workspace: a new account starts with an empty dashboar
 
 The start scripts set the two settings that live monitoring needs, create the environment if it is missing, install the model archive (Section 22.5), check the capture driver and start the server.
 
-On Windows:
+On Windows, double-click `run.bat`. It starts the script below and opens the application in the browser as soon as the server answers. The same from a terminal:
 
 ```
 powershell -ExecutionPolicy Bypass -File .\run.ps1
@@ -3426,8 +3426,8 @@ Table 22.2 lists common problems with their causes and remedies.
 | Symptom | Cause | Remedy |
 |---|---|---|
 | "The filename, directory name, or volume label syntax is incorrect" after typing a line that begins with `$env:` | A PowerShell command was typed in the Command Prompt | Use the `set` syntax of Section 22.7, or use PowerShell |
-| "running scripts is disabled on this system" when starting `run.ps1` | Execution policy of PowerShell | Start it with `powershell -ExecutionPolicy Bypass -File .\run.ps1` |
-| The installation of TensorFlow fails | Unsupported Python version or a 32-bit Python | Install a 64-bit Python 3.11, 3.12 or 3.13 and create the environment again |
+| "running scripts is disabled on this system" when starting `run.ps1` | Execution policy of PowerShell | Use `run.bat`, or start it with `powershell -ExecutionPolicy Bypass -File .\run.ps1` |
+| The installation of TensorFlow or pandas fails | The environment was created by hand with an unsupported Python (3.14 or newer) or a 32-bit Python | Start with `run.bat` or `run.ps1`: the script replaces the environment and uses, or downloads, a supported Python |
 | "Model bundle unavailable; uploads and monitoring will return 503" in the log, or the dashboard notice "Model inference is unavailable" | Files of the bundle are missing or a checksum does not match | Install the bundle (Section 22.5), then press "Retry loading" or restart |
 | The server does not start because the port is in use | Another instance is still running | Stop it, or set `IIOT_PORT` to another port |
 | "Live capture is disabled. Set IIOT_CAPTURE_AUTHORIZED=true ..." | The server was started without the authorisation setting | Set the variable in the same terminal and restart the server |
@@ -3435,6 +3435,7 @@ Table 22.2 lists common problems with their causes and remedies.
 | "PermissionError: Operation not permitted" when a capture starts on Linux | Missing capture permission | Run with root rights or grant CAP_NET_RAW |
 | The source "Test environment" is not offered | The simulator is not enabled | Set `IIOT_SIMULATOR_ENABLED=true` and restart |
 | Every live window is flagged | The learning period has not ended, the limits were forgotten or a new bundle was installed | Wait for the end of learning while the network is in its ordinary state |
+| The monitoring page shows isolated anomalies on a quiet network | A small share of ordinary batches is above its learned limit by design | Nothing: they are no attacks. A suspected attack is reported only for a sustained run of anomalies of one device |
 | Normal traffic is flagged again after some time | The traffic of the network has changed since learning | Stop and start the capture, which starts a new learning period |
 | "Missing required columns" after an upload | The file does not use the 25 exact feature names | Use a file in the format of the dataset; the sample file of the evidence folder shows the columns |
 | The evaluation page shows no results | The result files are not installed | Install the archive of the training run, which contains them |

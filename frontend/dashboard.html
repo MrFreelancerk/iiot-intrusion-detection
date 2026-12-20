@@ -69,8 +69,8 @@
             <p class="kpi-value" id="kpi-events">—</p>
             <p class="kpi-sub" id="kpi-events-sub">—</p>
           </article>
-          <article class="kpi kpi-action" id="kpi-unclassified-card" data-kpi-action="unclassified" role="button" tabindex="0" title="Flagged anomalies the classifier could not match to an attack type. Click to filter Unclassified alerts.">
-            <header><h3><span class="kpi-dot" aria-hidden="true"></span>Unclassified</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></header>
+          <article class="kpi kpi-action" id="kpi-unclassified-card" data-kpi-action="unclassified" role="button" tabindex="0" title="Anomalies without a reported attack: single unusual batches of a live capture (isolated anomalies) and anomalies the classifier could not match to an attack type. Click to filter them below.">
+            <header><h3><span class="kpi-dot" aria-hidden="true"></span>Unconfirmed</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></header>
             <p class="kpi-value" id="kpi-unclassified">—</p>
             <p class="kpi-sub" id="kpi-unclassified-sub">—</p>
           </article>
@@ -165,7 +165,7 @@
           <div id="devices-chart-box">
             <ul class="device-legend" aria-label="Traffic outcomes legend">
               <li><span class="device-swatch normal" aria-hidden="true"></span>Normal</li>
-              <li><span class="device-swatch unclassified" aria-hidden="true"></span>Needs review</li>
+              <li><span class="device-swatch unclassified" aria-hidden="true"></span>Unconfirmed</li>
               <li><span class="device-swatch attack" aria-hidden="true"></span>Attacks</li>
             </ul>
             <ul id="devices-ranked" class="device-list hidden" aria-label="Top local IPs by traffic outcome"></ul>
@@ -184,7 +184,7 @@
             <div class="suspicious-filters" id="suspicious-filters" role="group" aria-label="Filter by detection outcome">
               <button type="button" class="btn small secondary" data-outcome="all" aria-pressed="true" disabled>All <span></span></button>
               <button type="button" class="btn small secondary" data-outcome="attack" aria-pressed="false" disabled>Attacks <span></span></button>
-              <button type="button" class="btn small secondary" data-outcome="unclassified" aria-pressed="false" disabled>Unclassified <span></span></button>
+              <button type="button" class="btn small secondary" data-outcome="unclassified" aria-pressed="false" disabled>Unconfirmed <span></span></button>
             </div>
             <a class="btn small secondary" href="/detection">View all detections</a>
           </div>

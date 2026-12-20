@@ -99,7 +99,7 @@
         <ul class="list">
           <li><span>Normal</span><span>reconstruction error at or below the detection threshold; reported as BENIGN, and the ANN classifier is not run</span></li>
           <li><span>Anomaly</span><span>reconstruction error above the detection threshold; the record is passed to the ANN classifier</span></li>
-          <li><span>Predicted category</span><span>the attack type the ANN classifier gave an anomaly; an anomaly it calls BENIGN is unclassified and needs review</span></li>
+          <li><span>Predicted category</span><span>the attack type the ANN classifier gave an anomaly; an anomaly it calls BENIGN is unclassified and needs review; a single unusual batch of a live capture is an isolated anomaly, for which no attack is reported</span></li>
           <li><span>Confidence</span><span>probability the ANN classifier gave the category it chose, not proof that the prediction is correct</span></li>
         </ul>
         <div class="alert warn" style="margin-top:14px">

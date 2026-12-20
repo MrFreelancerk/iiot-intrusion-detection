@@ -130,7 +130,7 @@ class DetectionService:
 
     # -------------------------------------------------------------- prediction
     def predict_frame(self, frame, user_id, mode, filename=None, keep_detections=None, origin=None,
-                      thresholds=None, annotations=None, learning=False):
+                      thresholds=None, annotations=None, learning=False, review=None):
         """Predict every row, persist the batch and return a summary.
 
         Large uploads are pushed through the predictor in chunks so memory use
@@ -143,7 +143,9 @@ class DetectionService:
         `annotations` is stored with the results, for example where a threshold
         came from: one dict for every row, or a list with one dict (or None) per
         row. Uploads pass neither. `learning` marks the batch as judged while normal
-        traffic was being learned (no verdict; the dashboard leaves it out).
+        traffic was being learned (no verdict; the dashboard leaves it out). `review`
+        is called with the results of every chunk before they are stored and may change
+        them (live monitoring: confirmation of suspected attacks).
         """
         predictor = self.load()
         if not isinstance(frame, pd.DataFrame) or frame.empty:
@@ -183,6 +185,8 @@ class DetectionService:
                         result.update(annotations)
                 if mode == "live":
                     self._attach_live_metadata(predicted, chunk)
+                if review is not None:
+                    review(predicted)
                 db.insert_detections(self.settings.database_path, batch_id, predicted)
                 totals.add(predicted)
                 if keep_detections is None:
@@ -212,10 +216,11 @@ class DetectionService:
                     result[column] = row[column]
 
     def predict_records(self, records, user_id, mode="live", filename=None, origin=None,
-                        thresholds=None, annotations=None, learning=False):
+                        thresholds=None, annotations=None, learning=False, review=None):
         """Predict captured windows. `origin` records where a live batch came from."""
         return self.predict_frame(pd.DataFrame(records), user_id, mode, filename, origin=origin,
-                                  thresholds=thresholds, annotations=annotations, learning=learning)
+                                  thresholds=thresholds, annotations=annotations, learning=learning,
+                                  review=review)
 
     # -------------------------------------------------------------- evaluation
     def evaluation(self):

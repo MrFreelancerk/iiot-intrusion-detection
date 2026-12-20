@@ -23,13 +23,76 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 VENV="${IIOT_VENV:-.venv}"
 PYTHON="$VENV/bin/python"
+REQUIREMENTS="backend/requirements.txt"
+
+# TensorFlow 2.21 and the pinned pandas publish packages for these Python versions only.
+# The first one found, in this order, is used, whatever "python3" means on this computer.
+SUPPORTED_PYTHON="3.12 3.13 3.11"
+
+python_version() {
+    "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true
+}
+
+is_supported() {
+    case " $SUPPORTED_PYTHON " in
+        *" $1 "*) return 0 ;;
+    esac
+    return 1
+}
+
+find_python() {
+    local name
+    for name in python3.12 python3.13 python3.11 python3 python; do
+        if command -v "$name" >/dev/null 2>&1 && is_supported "$(python_version "$name")"; then
+            command -v "$name"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# An environment made with an unsupported Python (or one that no longer starts) is replaced.
+if [ -d "$VENV" ]; then
+    FOUND_VERSION=""
+    if [ -x "$PYTHON" ]; then
+        FOUND_VERSION="$(python_version "$PYTHON")"
+    fi
+    if ! is_supported "$FOUND_VERSION"; then
+        echo "The environment in $VENV uses Python ${FOUND_VERSION:-that does not start}, which the application's packages do not support."
+        echo "Replacing it with a supported one."
+        rm -rf "$VENV"
+    fi
+fi
 
 if [ ! -x "$PYTHON" ]; then
-    echo "No virtual environment at $VENV."
-    echo "Creating it and installing backend/requirements.txt (first run only, several minutes)."
-    python3 -m venv "$VENV"
-    "$VENV/bin/python" -m pip install --quiet --upgrade pip
-    "$VENV/bin/python" -m pip install -r backend/requirements.txt
+    if BASE_PYTHON="$(find_python)"; then
+        echo "Creating the Python environment in $VENV with Python $(python_version "$BASE_PYTHON") ($BASE_PYTHON)."
+        "$BASE_PYTHON" -m venv "$VENV"
+    elif command -v uv >/dev/null 2>&1; then
+        echo "No Python 3.11, 3.12 or 3.13 was found; uv provides Python 3.12 for this application."
+        uv venv --seed --python 3.12 "$VENV"
+    else
+        echo "No Python 3.11, 3.12 or 3.13 was found on this computer." >&2
+        echo "The application's packages (TensorFlow) do not support newer versions such as 3.14." >&2
+        echo "Install one of them, for example:" >&2
+        echo "  Debian/Ubuntu:  sudo apt install python3.12 python3.12-venv" >&2
+        echo "  any system:     curl -LsSf https://astral.sh/uv/install.sh | sh   (then start again)" >&2
+        exit 1
+    fi
+fi
+
+# Packages: installed on the first start, and again when the list of requirements changes
+# or an earlier installation did not finish.
+REQUIREMENTS_MARKER="$VENV/.requirements-installed"
+REQUIREMENTS_HASH="$("$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$REQUIREMENTS")"
+if [ "$(cat "$REQUIREMENTS_MARKER" 2>/dev/null || true)" != "$REQUIREMENTS_HASH" ]; then
+    echo "Installing the required packages. The first time this downloads about 600 MB and takes several minutes."
+    if ! "$PYTHON" -m pip install --disable-pip-version-check --only-binary=:all: -r "$REQUIREMENTS"; then
+        echo "Installing the packages of $REQUIREMENTS failed; the messages above give the reason." >&2
+        echo "Check the internet connection and the free disk space (2 GB), then start again." >&2
+        exit 1
+    fi
+    printf '%s\n' "$REQUIREMENTS_HASH" > "$REQUIREMENTS_MARKER"
 fi
 
 # The trained model: install the bundle placed in this folder (or IIOT_BUNDLE) when it is new.

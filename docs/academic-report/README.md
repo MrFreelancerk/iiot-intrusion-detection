@@ -19,7 +19,7 @@ the viva examination. Nothing in this folder is read by the application.
 
 | File | Content |
 |---|---|
-| `Viva-Guide.pdf` | Everything for the evaluation: Part A the demonstration sequence, Part B 91 questions with answers, Part C what to settle before the submission and the viva, including the statements that must not be made |
+| `Viva-Guide.pdf` | Everything for the evaluation: Part A the demonstration sequence, Part B 95 questions with answers, Part C what to settle before the submission and the viva, including the statements that must not be made |
 | `Viva-Guide.docx` | The same guide for Microsoft Word |
 | `viva/` | Its Markdown sources |
 

@@ -43,7 +43,7 @@ Table C.1 lists the information that is still missing, the reason why each item 
 | 2 | Check reference [19] against the paper: two indexes give different author orders and two digital object identifiers that differ in one digit. Check the page range of reference [18] | Bibliographic accuracy |
 | 3 | Decide on the validation in an authorised IIoT test network: carry it out, or state its absence as a limitation in the report and in the viva | Requirement 11.4 of the client |
 | 4 | Repeat the comparison of the live extractor with the published dataset files using the present code, and on more than one capture file | The stored result predates later corrections (Section 13.9) |
-| 5 | Update Chapters 16 to 18 and retake the screenshots | The pages have changed since 13 December 2026: one workspace per account, dashboard periods up to a month, time ranges on the monitoring page, device profiles and learning-period records left out of the dashboard |
+| 5 | Update Chapters 16 to 18 and retake the screenshots | The pages have changed since 13 December 2026: one workspace per account, dashboard periods up to a month, time ranges on the monitoring page, device profiles, learning-period records left out of the dashboard, and isolated anomalies shown apart from suspected attacks (Section B.13) |
 | 6 | Take the new screenshots with an empty database | The present screenshots show the test data of the developers, among them a private network address of the development computer and addresses of internet hosts |
 | 7 | Correct the About page or mention the defect | Section 15.2 |
 | 8 | Run the application once on Linux if the report claims Linux support as tested | Not executed for the report |

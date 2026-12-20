@@ -145,7 +145,7 @@
             <dd class="kpi-cell-num" id="mon-batches-analyzed">—</dd>
             <dd class="kpi-cell-sub" id="mon-batches-breakdown">Waiting for checked batches</dd>
           </div>
-          <div class="kpi-cell" id="mon-anomaly-tile" data-tone="none" title="Anomalous batches divided by batches analyzed in the selected time range.">
+          <div class="kpi-cell" id="mon-anomaly-tile" data-tone="none" title="Batches above their limit divided by batches analyzed in the selected time range. Most are isolated anomalies: single unusual batches that are no attack.">
             <div class="kpi-cell-top">
               <dt>Anomaly rate</dt>
               <svg class="kpi-cell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18a9 9 0 1 1 14 0"/><path d="M12 12.4l3.6-4"/><circle cx="12" cy="12.6" r="1.3"/></svg>
@@ -153,13 +153,13 @@
             <dd class="kpi-cell-num" id="mon-anomaly-rate">—</dd>
             <dd class="kpi-cell-sub" id="mon-anomalies">In the selected time range</dd>
           </div>
-          <div class="kpi-cell" id="mon-attacks-tile" data-tone="none" title="Anomalous batches assigned to an attack category by the ANN classifier.">
+          <div class="kpi-cell" id="mon-attacks-tile" data-tone="none" title="Anomalous batches with an attack category that are part of a sustained run of one device. A single unusual batch is an isolated anomaly, not an attack.">
             <div class="kpi-cell-top">
               <dt>Suspected attacks</dt>
               <svg class="kpi-cell-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
             </div>
             <dd class="kpi-cell-num" id="mon-attacks-count">—</dd>
-            <dd class="kpi-cell-sub" id="mon-attacks">Predicted by classifier</dd>
+            <dd class="kpi-cell-sub" id="mon-attacks">Sustained anomalies only</dd>
           </div>
         </dl>
       </section>
@@ -170,7 +170,7 @@
             <div class="card-header"><h2>Traffic breakdown over time</h2><span class="badge muted" id="monitoring-outcome-window">Last 15 min</span></div>
             <p class="live-error-note" id="monitoring-outcome-note">Batches per interval · IST</p>
             <div class="chart-box monitoring-plot">
-              <canvas id="timeline-chart" role="img" aria-label="Normal, unclassified-anomaly and suspected-attack batches by IST processing time"
+              <canvas id="timeline-chart" role="img" aria-label="Normal, isolated-anomaly, unclassified-anomaly and suspected-attack batches by IST processing time"
                       aria-describedby="monitoring-outcome-note monitoring-outcome-summary"></canvas>
               <p id="timeline-empty" class="empty hidden">No captured batches to chart yet.</p>
             </div>
@@ -181,10 +181,10 @@
               <h2>Traffic verdicts</h2>
               <span class="badge muted" id="live-categories-badge">Last 15 min</span>
             </div>
-            <p id="live-categories-note" class="live-error-note">Normal, unclassified and each suspected attack type</p>
+            <p id="live-categories-note" class="live-error-note">Normal, isolated anomalies and each suspected attack type</p>
             <div class="attack-donut-layout hidden" id="live-categories-wrap">
               <div class="attack-donut-box">
-                <canvas id="live-categories-chart" role="img" aria-label="Share of normal, unclassified and suspected-attack batches"
+                <canvas id="live-categories-chart" role="img" aria-label="Share of normal, isolated-anomaly, unclassified and suspected-attack batches"
                         aria-describedby="live-categories-note"></canvas>
                 <div class="attack-donut-center" aria-hidden="true">
                   <strong id="live-categories-top-pct">—</strong>
@@ -229,9 +229,9 @@
         <div class="grid grid-2 attack-pair">
           <div class="card monitoring-chart-card needs-capture">
             <div class="card-header"><h2>Verdicts per device</h2><span class="badge muted" id="device-attack-badge">This capture</span></div>
-            <p class="live-error-note" id="device-attack-note">Checked batches by sending device · normal, unclassified and suspected attacks · not counted while learning</p>
+            <p class="live-error-note" id="device-attack-note">Checked batches by sending device · normal, isolated anomalies and suspected attacks · not counted while learning</p>
             <div class="chart-box monitoring-plot with-legend">
-              <canvas id="device-attack-chart" role="img" aria-label="Checked batches per sending device, split into normal, unclassified and each suspected attack type"
+              <canvas id="device-attack-chart" role="img" aria-label="Checked batches per sending device, split into normal, isolated anomalies, unclassified and each suspected attack type"
                       aria-describedby="device-attack-note"></canvas>
               <p id="device-attack-empty" class="empty hidden">No checked batches in this capture yet.</p>
             </div>
@@ -278,6 +278,7 @@
             <p class="live-error-note" id="live-error-scale-note">Each point is one checked batch.</p>
             <ul class="live-error-legend" aria-label="Chart legend">
               <li><span class="live-error-marker normal" aria-hidden="true"></span>Normal</li>
+              <li><span class="live-error-marker isolated" aria-hidden="true"></span>Isolated anomaly</li>
               <li><span class="live-error-marker unclassified" aria-hidden="true"></span>Unclassified anomaly</li>
               <li><span class="live-error-marker attack" aria-hidden="true"></span>Suspected attack</li>
               <li><span class="live-error-marker cutoff" aria-hidden="true"></span>Detection threshold</li>

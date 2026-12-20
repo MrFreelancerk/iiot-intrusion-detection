@@ -19,12 +19,14 @@ let loadVersion = 0;
 const OUTCOMES = {
   normal: { status: 'Normal', name: 'Normal', badge: 'ok' },
   attack: { status: 'Anomaly', name: 'Attack', badge: 'alarm' },
+  isolated: { status: 'Isolated anomaly', name: 'Isolated anomaly', badge: 'muted' },
   review: { status: 'Anomaly', name: 'Unclassified anomaly', badge: 'warn' },
   learning: { status: 'While learning', name: 'Checked while learning', badge: 'muted' },
 };
 const OUTCOME_REASONS = {
   normal: 'The reconstruction error is at or below the detection threshold, so the autoencoder treats the record as normal traffic. It is reported as BENIGN and the ANN classifier is not run.',
   attack: 'The reconstruction error is above the detection threshold, so the record is an anomaly. The ANN classifier assigned it this attack category.',
+  isolated: 'The reconstruction error is above the detection threshold, so this captured batch is unusual. It is not part of a sustained run of unusual batches of one device, so no attack is reported and no alert was raised. A single unusual batch is common in ordinary traffic, for example the first packets of a connection to a new server.',
   review: 'The reconstruction error is above the detection threshold, so the record is an anomaly. The ANN classifier found no known attack category, so a person should review it.',
   learning: 'This batch was checked while the live monitor was learning the normal traffic of the network. It was compared with the model\'s strict default threshold only, so it carries no verdict and the dashboard does not count it.',
 };
@@ -35,6 +37,8 @@ const EARLIER_RULE_REASON = 'This record was stored under the earlier decision r
 function outcomeOf(row) {
   if (row.judged_while_learning) return 'learning';
   if (row.traffic_status !== 'ANOMALY') return 'normal';
+  // A single unusual batch of a live capture: no attack is reported (decided by the server).
+  if (row.detection_status === 'Isolated anomaly') return 'isolated';
   return row.predicted_category === 'BENIGN' ? 'review' : 'attack';
 }
 
@@ -45,6 +49,14 @@ function outcomeBadge(row) {
 
 function categoryCell(row) {
   if (outcomeOf(row) === 'learning') return '<span class="hint">no verdict</span>';
+  if (outcomeOf(row) === 'isolated') {
+    // The classifier's answer for this one batch is a suggestion, not a reported attack.
+    const candidate = row.detail && row.detail.candidate_category;
+    return candidate && candidate !== 'BENIGN'
+      ? `<span class="hint">none reported · classifier suggested ${escapeHtml(candidate)}`
+        + `${Number.isFinite(row.detail.candidate_confidence) ? ` (${formatConfidence(row.detail.candidate_confidence)})` : ''}</span>`
+      : '<span class="hint">none reported</span>';
+  }
   const note = outcomeOf(row) === 'review' ? ' <span class="hint">unclassified</span>' : '';
   return `${categoryBadge(row.predicted_category)}${note}`;
 }
@@ -101,8 +113,16 @@ function renderDetail(item) {
   const ratio = Number.isFinite(error) && Number.isFinite(cutoff) && cutoff > 0 ? error / cutoff : null;
   const comparison = ratio === null ? 'not available'
     : `${ratio >= 100000 ? ratio.toExponential(1) : Number(ratio.toPrecision(3))}× the threshold · ${ratio > 1 ? 'above' : 'at or below'}`;
-  const reason = !['normal', 'learning'].includes(outcome) && ratio !== null && ratio <= 1
+  let reason = !['normal', 'learning'].includes(outcome) && ratio !== null && ratio <= 1
     ? EARLIER_RULE_REASON : OUTCOME_REASONS[outcome];
+  // The counts behind the decision "isolated" or "sustained", as stored with the record.
+  const confirmation = item.detail && item.detail.confirmation;
+  if (confirmation && ['isolated', 'attack', 'review'].includes(outcome)) {
+    reason += ` When it was checked, ${formatNumber(confirmation.flagged)} of the ${formatNumber(confirmation.batches)} `
+      + `batches of ${confirmation.basis === 'destination' ? 'the receiving' : 'the sending'} device in the last `
+      + `${confirmation.window_seconds} seconds were unusual; a sustained run needs at least `
+      + `${confirmation.minimum_flagged} and at least ${Math.round(confirmation.minimum_share * 100)}% of them.`;
+  }
   const probabilities = Object.entries((item.detail && item.detail.class_probabilities) || {})
     .sort((left, right) => right[1] - left[1]);
   // Live batches can be judged against a limit learned from the network's own normal traffic.
@@ -119,7 +139,8 @@ function renderDetail(item) {
     <dt>Threshold from</dt><dd>${thresholdSource}</dd>
     <dt>Error vs threshold</dt><dd class="mono">${comparison}</dd>
     <dt>Prediction confidence</dt><dd class="mono">${item.confidence === null || item.confidence === undefined
-      ? 'not applicable (the ANN classifier runs on anomalies only)' : formatConfidence(item.confidence)}</dd>
+      ? (outcome === 'isolated' ? 'not applicable (no attack is reported for an isolated anomaly)'
+        : 'not applicable (the ANN classifier runs on anomalies only)') : formatConfidence(item.confidence)}</dd>
     <dt>Time</dt><dd class="mono">${escapeHtml(formatTime(item.detected_at))}</dd>
     <dt>Source IP</dt><dd class="mono">${escapeHtml(item.source_ip || 'not provided')}</dd>
     <dt>Destination IP</dt><dd class="mono">${escapeHtml(item.destination_ip || 'not provided')}</dd>
@@ -296,8 +317,8 @@ function drawErrorChart() {
   chartRows = rows;
 
   const palette = chartPalette();
-  const outcomeColors = { normal: palette.normal, review: palette.threshold, attack: palette.anomaly,
-                          learning: palette.fallback };
+  const outcomeColors = { normal: palette.normal, isolated: palette.isolated, review: palette.threshold,
+                          attack: palette.anomaly, learning: palette.fallback };
   const errors = rows.map((row) => Number(row.reconstruction_error));
   const cutoffs = rows.map((row) =>
     (row.threshold === null || row.threshold === undefined ? null : Number(row.threshold)));

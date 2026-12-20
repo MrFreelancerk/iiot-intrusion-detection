@@ -967,11 +967,59 @@ chart under "How the model decided" and the batch table still show the latest ba
 
 **Client package.** The delivered package holds what a client needs to install, run and
 understand the application: `backend/` (without its database, secret and backups), `frontend/`,
-`simulator/`, the result files the Model Evaluation page reads, `docs/`, the training notebook,
-`run.ps1`, `run.sh` and the README. The trained model is delivered separately as
-`ciciot2023_artifacts_final-03.zip` and installed by the start script
+`simulator/`, `docs/`, the training notebook, `run.bat`, `run.ps1`, `run.sh` and the README.
+The trained model and the result files the Model Evaluation page reads are delivered
+separately as `ciciot2023_artifacts_final-03.zip` and installed by the start script
 (`docs/model-development.md` §3). Tests, specifications, captures, earlier model runs and
 virtual environments are not included. The package was started from its own folder and checked
 in headless Edge: registration, the dashboard's Week range, the test environment through the
 page's own buttons, the monitoring page's Hour range and all 18 evaluation graphs, with no
 script error.
+
+## 21. Start on any Windows laptop, and confirmed attacks (2026-12-20)
+
+**Start script.** Clients reported that the packages did not install on laptops with Python 3.14
+or 3.15: TensorFlow 2.21 and the pinned pandas publish no builds for them, and `run.ps1` used
+whatever `python` was on the computer. The script now looks for a 64-bit Python 3.12, 3.13 or
+3.11 (the Python launcher, the usual installation folders, then `python` on the path). When
+there is none it downloads the official Python 3.12.10 from nuget.org into `.python/` in the
+project folder (14 MB, checksum verified, no installer, no administrator rights). An environment
+made with an unsupported Python, or one that no longer starts, is replaced; a package
+installation that did not finish is completed at the next start (a marker in the environment
+holds the checksum of `backend/requirements.txt`). Packages are installed from binary builds
+only, so a missing build is reported in one line instead of a failed compilation. A second
+start while the application runs opens the browser and ends. `run.bat` starts the script by
+double-click, opens the browser when the server answers and keeps the window open after an
+error. `run.sh` chooses the Python in the same way and uses `uv` when no supported Python is
+installed.
+
+Checked on the project laptop: with Python 3.14.11 as the only visible Python and an
+environment made with it, `run.bat` replaced the environment, downloaded Python 3.12.10,
+created the environment and installed the packages; the complete pinned requirements installed
+on that Python 3.12 and the application ran on it (the runs below). `run.sh` was not executed:
+the laptop has no Linux shell.
+
+**Confirmed attacks.** A client's capture of a quiet network showed "77 suspected attacks".
+After learning, under 1% of ordinary batches are still above their limit (a limit sits just
+above the 99th percentile of normal traffic), and every one of them was counted and alerted as
+an attack. A third step now follows the two models in live monitoring
+(`backend/detection/confirmation.py`): an anomaly is reported as a suspected attack only when
+at least 8 batches from the same sending device, or to the same local device, were anomalous
+within 60 seconds and they are at least half of that device's batches in that time. Any other
+anomaly is an **isolated anomaly**: stored with status ANOMALY and its scores, reported without
+an attack category (the classifier's answer is kept as `candidate_category`), not alerted and
+not counted as an attack, an attack event or an affected device. CSV uploads are not changed.
+
+- Monitoring page: "Suspected attacks" counts confirmed batches ("None confirmed · N isolated"
+  on a quiet network); the timeline, the verdict ring, the device chart, the device cards and the
+  batch table show isolated anomalies as their own outcome; the rule is sent with
+  `GET /api/monitoring/status` (`confirmation`) and shown in the tile's tooltip.
+- Dashboard: the amber class is named "Unconfirmed" (isolated anomalies and anomalies without an
+  attack class) and says how many are isolated. Detection & History names isolated anomalies and
+  explains each with the counts stored with the record.
+- Alerts (banner, toast, bell) are raised for confirmed anomalies only.
+
+Measurements are in `docs/live-feature-diagnosis.md` §11. Pictures:
+`docs/screenshots/monitoring-no-attack-desktop.png` and
+`docs/screenshots/monitoring-confirmed-attack-desktop.png`.
+

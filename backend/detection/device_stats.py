@@ -20,6 +20,7 @@ import time
 from collections import defaultdict
 
 from backend.detection.addresses import is_device_address, peer_kind
+from backend.database.db import ISOLATED_STATUS
 
 BUCKET_SECONDS = 2          # width of one point in the time series
 HISTORY_SECONDS = 300       # the charts show the last five minutes
@@ -79,7 +80,7 @@ class DeviceStats:
             device = {
                 "address": address, "local": is_local_address(address, self._broadcasts),
                 "first_seen": now, "last_seen": now, "packets": 0, "bytes": 0,
-                "batches": 0, "suspected_attacks": 0, "needs_review": 0, "targeted": 0,
+                "batches": 0, "suspected_attacks": 0, "needs_review": 0, "isolated": 0, "targeted": 0,
                 "batches_while_learning": 0,
                 "attack_types": defaultdict(int), "last_result": None, "last_attack_type": None,
             }
@@ -135,6 +136,10 @@ class DeviceStats:
                 target = str(destination_ip)
                 if target != str(source_ip) and is_local_address(target, self._broadcasts):
                     self._device(target, now)["targeted"] += 1
+            elif flagged and result.get("detection_status") == ISOLATED_STATUS:
+                # Above its limit, but not part of a sustained run: no attack is reported.
+                device["isolated"] += 1
+                device["last_result"] = "isolated"
             elif flagged:
                 device["needs_review"] += 1
                 device["last_result"] = "review"

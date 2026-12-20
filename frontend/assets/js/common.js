@@ -59,7 +59,7 @@ function displayDayIndex(ms) {
 const CHART_PALETTES = {
   dark: {
     text: '#AEADA4', grid: '#333333', fallback: '#AEADA4',
-    normal: '#4cc38a', anomaly: '#f06a6a',
+    normal: '#4cc38a', anomaly: '#f06a6a', isolated: '#59b8c9',
     series: '#6d8ec7', seriesFill: 'rgba(109, 142, 199, 0.24)',
     seriesTop: 'rgba(109, 142, 199, 0.42)', seriesBottom: 'rgba(109, 142, 199, 0.02)',
     tooltipBg: '#1F1F21', tooltipTitle: '#F1F0E1', tooltipBody: '#AEADA4', tooltipBorder: '#333336',
@@ -73,7 +73,7 @@ const CHART_PALETTES = {
   },
   light: {
     text: '#565864', grid: 'rgba(16, 16, 21, 0.08)', fallback: '#8c8d96',
-    normal: '#246c44', anomaly: '#b83232',
+    normal: '#246c44', anomaly: '#b83232', isolated: '#1f7a8c',
     series: '#3d5180', seriesFill: 'rgba(61, 81, 128, 0.16)',
     seriesTop: 'rgba(61, 81, 128, 0.30)', seriesBottom: 'rgba(61, 81, 128, 0.02)',
     tooltipBg: '#faf9f0', tooltipTitle: '#101015', tooltipBody: '#565864', tooltipBorder: '#b4b19c',
@@ -637,8 +637,11 @@ function wireBell() {
 function raiseAnomalyAlerts(rows, { quiet = false } = {}) {
   if (!Array.isArray(rows) || !rows.length) return;
   const first = anomalySeenId === null;
+  // A single unusual batch of a live capture (an isolated anomaly) is no attack: it is
+  // shown on the pages but raises no alert. Sustained anomalies do.
   const anomalies = rows.filter((row) => row.id > (anomalySeenId ?? -Infinity)
-                                      && row.traffic_status === 'ANOMALY');
+                                      && row.traffic_status === 'ANOMALY'
+                                      && row.detection_status !== 'Isolated anomaly');
   anomalySeenId = Math.max(anomalySeenId ?? 0, ...rows.map((row) => row.id));
   if (first || quiet || !anomalies.length) return;
 

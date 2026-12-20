@@ -12,6 +12,7 @@ from flask import Blueprint, Response, current_app, jsonify, request, send_from_
 from backend.config import DISPLAY_TIMEZONE
 from backend.database import db
 from backend.detection.addresses import local_broadcasts
+from backend.detection.confirmation import RULE as CONFIRMATION_RULE
 from backend.detection.device_stats import is_local_address
 from backend.detection.live_monitor import list_interfaces, selectable_interfaces
 from backend.detection.service import DetectionUnavailable
@@ -302,6 +303,8 @@ def monitoring_status():
     status["traffic"] = monitor.traffic_for(user_id)
     # Learning of the network's normal traffic and the limits this account learned.
     status["baseline"] = monitor.baseline_status(user_id)
+    # When an anomaly counts as a suspected attack (sustained) instead of an isolated one.
+    status["confirmation"] = CONFIRMATION_RULE
     simulator = _simulator()
     status["simulator"] = ({"enabled": True, **simulator.status()} if simulator is not None
                            else {"enabled": False})

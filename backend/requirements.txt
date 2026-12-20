@@ -1,6 +1,7 @@
 # Pinned to the environment that exported the model bundle (Kaggle, TensorFlow 2.21.0,
 # Keras 3.15.1, Python 3.13), so the saved .keras files load on a local CPU without a
-# conversion step. Python 3.12 or 3.13; TensorFlow 2.21 publishes no wheels for 3.14.
+# conversion step. Python 3.11, 3.12 or 3.13; TensorFlow 2.21 and pandas 2.2.3 publish no
+# wheels for 3.14 or newer. run.bat / run.ps1 / run.sh choose a supported Python themselves.
 numpy==2.4.6
 pandas==2.2.3
 scikit-learn==1.6.1

@@ -310,3 +310,25 @@ Measurements: `docs/live-feature-diagnosis.md` §8 and §9. API and page:
   measured.
 - **Batches judged while learning** carry `judged_while_learning` in `detail_json` and are not
   counted by the device counters.
+
+## 10. Confirmation of suspected attacks (2026-12-20)
+
+- **Why.** A learned limit is 1.5 times the 99th percentile of the errors seen while learning, so
+  a small share of ordinary batches is above it by construction: 104 of 14,409 batches (0.7%) in
+  the Wi-Fi capture of §9, all without an attack. Each was shown and alerted as a suspected attack.
+- **Rule** (`backend/detection/confirmation.py`). After the two models, every judged batch is
+  counted for its sending device and, when the receiving address is a local device, for that
+  device too. A batch above its limit is a suspected attack only when at least 8 batches of that
+  device were above their limits within 60 seconds and they are at least half of the device's
+  batches in that time. Otherwise it is an isolated anomaly: status ANOMALY, no attack category,
+  the classifier's answer kept as `candidate_category` and `candidate_confidence`, and the counts
+  of the decision under `confirmation`. Batches judged while learning are not counted.
+- **Where it runs.** `LiveMonitor._analyse` passes `AttackConfirmation.review` to the prediction
+  service, which calls it for every chunk of results before they are stored. The counters are
+  reset at every capture start. CSV uploads do not use it.
+- **What it costs.** The first seven anomalous batches of an attack are isolated anomalies. An
+  attack with fewer than 8 anomalous batches a minute, or one that is less than half of a busy
+  device's traffic, is never confirmed and stays visible as isolated anomalies only. A flagged
+  batch of another device to a device under attack can be confirmed with the attack.
+- **Measured.** `docs/live-feature-diagnosis.md` §11.
+

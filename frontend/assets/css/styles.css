@@ -91,6 +91,7 @@
   --alarm-text: #ffdcdc;
   --alarm-badge: #d92b2b;
   --warning: #dfb660;
+  --isolated: #59b8c9;
   --warning-soft: rgba(223, 182, 96, 0.12);
   --warning-outline: rgba(223, 182, 96, 0.40);
   --info: #AEADA4;
@@ -153,6 +154,7 @@
   --alarm-text: #fff2f2;
   --alarm-badge: #b91c1c;
   --warning: #775511;
+  --isolated: #1f7a8c;
   --warning-soft: rgba(138, 109, 31, 0.11);
   --warning-outline: rgba(138, 109, 31, 0.35);
   --info: #506385;
@@ -1118,6 +1120,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent-text); }
 .monitoring-window-list thead { position: sticky; inset-block-start: 0; background: var(--surface); }
 .monitoring-window-list table th, .monitoring-window-list table td { padding: 8px 6px; }
 .monitoring-window-list .window-outcome.normal { color: var(--success); }
+.monitoring-window-list .window-outcome.isolated { color: var(--isolated); }
 .monitoring-window-list .window-outcome.unclassified { color: var(--warning); }
 .monitoring-window-list .window-outcome.attack { color: var(--danger); }
 .monitoring-window-list .window-outcome.learning { color: var(--muted); }
@@ -1191,6 +1194,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent-text); }
 .live-error-legend li { display: flex; gap: 6px; align-items: center; }
 .live-error-marker { display: inline-block; width: 8px; height: 8px; }
 .live-error-marker.normal { background: var(--success); border-radius: 50%; }
+.live-error-marker.isolated { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent;
+  border-bottom: 9px solid var(--isolated); }
 .live-error-marker.unclassified { background: var(--warning); transform: rotate(45deg); }
 .live-error-marker.attack { background: var(--danger); }
 .live-error-marker.cutoff { width: 14px; height: 0; border-top: 2px dashed var(--warning); }

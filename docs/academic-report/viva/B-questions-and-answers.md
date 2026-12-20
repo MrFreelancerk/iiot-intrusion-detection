@@ -2,7 +2,7 @@
 
 ## B.1 How to use this guide
 
-This part contains 91 questions that evaluators may ask in a viva examination, with answers in plain language. The answers use the actual numbers of the project, so they agree with the report and with what the application shows. They are meant to be understood and then given in the student's own words; an examiner notices a memorised sentence at once. Each answer names the idea first and the detail second, which is also the best order when speaking. Where an answer admits a weakness, it should be given exactly as openly: every limitation in this part is documented in the report, and an honest answer about a limit is stronger than a claim that an examiner can disprove.
+This part contains 95 questions that evaluators may ask in a viva examination, with answers in plain language. The answers use the actual numbers of the project, so they agree with the report and with what the application shows. They are meant to be understood and then given in the student's own words; an examiner notices a memorised sentence at once. Each answer names the idea first and the detail second, which is also the best order when speaking. Where an answer admits a weakness, it should be given exactly as openly: every limitation in this part is documented in the report, and an honest answer about a limit is stronger than a claim that an examiner can disprove.
 
 ## B.2 Project fundamentals
 
@@ -24,7 +24,7 @@ BENIGN, RECON, DOS, DDOS, MITM, MALWARE, WEB and BRUTEFORCE. They group the 34 l
 
 **Q5. What are the three possible outcomes for a record?**
 
-Normal: the reconstruction error is at or below the threshold, the category is BENIGN and the classifier is not run. Suspected intrusion: the error is above the threshold and the classifier names an attack category. Unclassified anomaly requiring investigation: the error is above the threshold and the classifier says BENIGN, so the two models disagree and a person should look.
+Normal: the reconstruction error is at or below the threshold, the category is BENIGN and the classifier is not run. Suspected intrusion: the error is above the threshold and the classifier names an attack category. Unclassified anomaly requiring investigation: the error is above the threshold and the classifier says BENIGN, so the two models disagree and a person should look. Captured traffic has one more outcome, the isolated anomaly: the error is above its limit, but the batch is a single unusual one and not part of a sustained run, so no attack is reported (Q92 and Q93).
 
 **Q6. What is your own contribution? The dataset and the libraries already existed.**
 
@@ -389,3 +389,22 @@ First, validate the system in an authorised test network with real devices. Seco
 **Q91. If the autoencoder misses half of the reconnaissance attacks, what is the use of the system?**
 
 It detects the loud attacks, flooding and Mirai, almost completely, and these are the attacks that threaten the availability of devices. For the quiet attacks it is not reliable, and we say so. A real installation would combine it with other measures. Knowing precisely what a tool cannot do is part of using it responsibly.
+
+## B.13 Anomalies on a network without an attack
+
+**Q92. The monitoring page shows anomalies although nobody is attacking the network. Is the system wrong?**
+
+No. The first stage does not look for attacks. It measures how unusual a batch is compared with the traffic it learned, and a learned limit lies just above the 99th percentile of that traffic. A small share of ordinary batches is therefore above its limit by design: the first packets of a connection to a server that was not contacted while learning, a software update, a burst of name lookups. In 75 minutes of ordinary Wi-Fi traffic on the project laptop this was 104 of 14,409 batches, 0.7 per cent. The page counts them as isolated anomalies. They are not attacks and raise no alert.
+
+**Q93. Then when does the system report an attack on captured traffic?**
+
+When the anomalies are sustained. A batch above its limit is reported as a suspected attack only if at least 8 batches of the same device were above their limits within 60 seconds and they are at least half of that device's batches in that time. A flood, a scan or a password-guessing run produces exactly that. In the test environment every batch of the attacking device was anomalous, and each of the three simulated attacks was confirmed within about three seconds of its start. In the 75 minutes of ordinary traffic no device came close: a busy device never had more than 16 per cent anomalous batches in a minute, and a quiet one never more than four anomalous batches.
+
+**Q94. Is the confirmation step a way to hide false alarms?**
+
+No. Nothing is hidden. Every isolated anomaly is stored, is counted on the page under its own name and can be opened with the classifier's suggestion and the counts behind the decision. Reporting only after several matching events from one source within a time window is standard practice in intrusion detection: Snort calls it a detection filter and Suricata a threshold. The step has a price, and we state it: the first seven anomalous batches of an attack are not counted as an attack, and an attack that stays below eight anomalous batches a minute, or that is a small part of a busy device's traffic, is not confirmed. It remains visible as isolated anomalies.
+
+**Q95. An earlier screenshot shows 77 suspected attacks on a quiet network. What changed?**
+
+Until 20 December 2026 every batch above its limit that the classifier gave an attack category was counted as a suspected attack. With an anomaly rate of a few per cent this gave dozens of "attacks" in fifteen minutes of ordinary traffic, as in that screenshot. The two models and the learned limits are unchanged. What changed is the report: a single unusual batch is an isolated anomaly, and only a sustained run is a suspected attack. In that screenshot most of the red bars also lie in the minutes before the grey learning period; limits learned earlier, on other or on too little traffic, flag more, which is why the page offers "Learn again".
+

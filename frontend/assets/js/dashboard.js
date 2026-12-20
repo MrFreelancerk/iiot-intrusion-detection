@@ -119,12 +119,14 @@ function renderKpis(summary, kpis, applied) {
       + `(or one CSV upload) that follow each other within ${kpis.attack_event_gap_seconds} seconds. Click to filter Recent detection alerts.`;
   }
 
-  // Unclassified anomalies are records, not events.
+  // Anomalies without a reported attack are records, not events: isolated anomalies of a live
+  // capture (single unusual batches) and anomalies the classifier matched to no attack type.
   setText('kpi-unclassified', formatNumber(summary.unclassified));
   setText('kpi-unclassified-sub', !total
     ? 'No records'
-    : summary.unclassified ? 'Anomalies · Filter ↓'
-    : summary.anomalous ? 'All classified' : '0 flagged');
+    : summary.unclassified
+      ? (summary.isolated ? `${formatNumber(summary.isolated)} isolated · Filter ↓` : 'Anomalies · Filter ↓')
+    : summary.anomalous ? 'All confirmed' : '0 flagged');
   setCardTone('kpi-unclassified-card', summary.unclassified > 0 ? 'warn' : '');
 
   // Affected devices: local addresses seen in flagged records. Association is
@@ -328,7 +330,7 @@ function drawActivity(activity, summary) {
             footer: (items) => {
               const row = items[0] ? buckets[items[0].dataIndex] : null;
               if (!row) return '';
-              return `${formatNumber(row.normal)} normal · ${formatNumber(row.attacks)} attacks · ${formatNumber(row.unclassified)} unclassified`;
+              return `${formatNumber(row.normal)} normal · ${formatNumber(row.attacks)} attacks · ${formatNumber(row.unclassified)} unconfirmed`;
             },
           },
         },
@@ -373,10 +375,10 @@ function renderTrafficOutcomes(summary) {
     {
       action: 'unclassified',
       tone: 'unclassified',
-      label: 'Needs review',
-      desc: 'Unusual activity — no attack type matched',
+      label: 'Unconfirmed anomalies',
+      desc: 'Unusual, but no attack reported: isolated batches or no attack type matched',
       count: summary.unclassified || 0,
-      title: 'Filter Unclassified alerts below',
+      title: 'Filter Unconfirmed anomalies below',
     },
   ];
 
@@ -495,7 +497,7 @@ function drawCategoryDonut(breakdown, categories, summary) {
   empty.classList.toggle('hidden', total > 0);
   empty.textContent = !summary.total
     ? 'No analyzed records in this selection.'
-    : 'No classified attacks in this selection; unclassified anomalies have no attack class.';
+    : 'No suspected attacks in this selection; unconfirmed anomalies have no reported attack class.';
 
   if (!total) {
     charts['category-donut-chart']?.destroy();
@@ -717,7 +719,7 @@ function renderDeviceList(kpis, summary) {
       .join('');
     const totalSuffix = rowTotal > flagged ? ` <span class="device-total">/ ${escapeHtml(formatCompactTick(rowTotal))}</span>` : '';
     return `<li class="device-row" data-device="${escapeHtml(row.address)}" role="button" tabindex="0"
-                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unclassified · ${formatNumber(row.attacks)} attacks (${formatNumber(rowTotal)} total). Click to filter alerts.">
+                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unconfirmed · ${formatNumber(row.attacks)} attacks (${formatNumber(rowTotal)} total). Click to filter alerts.">
       <div class="device-row-top">
         <span class="device-addr">${escapeHtml(row.address)}${isSim ? '<span class="device-sim-tag">sim</span>' : ''}</span>
         <span class="device-stats">
@@ -802,7 +804,7 @@ function renderSuspiciousActivity(rows, outcome) {
     const first = records[0];
     const category = first.predicted_category;
     const isUnclassified = category === 'BENIGN';
-    const title = isUnclassified ? 'Unclassified anomaly' : category;
+    const title = isUnclassified ? 'Unconfirmed anomaly' : category;
     const hasFlow = records.some((row) => row.source_ip || row.destination_ip);
     const flowText = hasFlow
       ? `${escapeHtml(first.source_ip || '—')} → ${escapeHtml(first.destination_ip || '—')}`

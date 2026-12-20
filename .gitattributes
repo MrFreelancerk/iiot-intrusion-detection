@@ -1,0 +1,6 @@
+# Line endings the scripts need on the system they run on, whatever Git is configured to do:
+# a shell script with Windows line endings does not start on Linux, and a batch file
+# downloaded with Unix line endings can misbehave in cmd.exe.
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

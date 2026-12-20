@@ -90,6 +90,10 @@ SOURCE_BATCHES = {
 # seconds belong to one attack event. A capture window is at most a few seconds long,
 # so a full minute without such a record means that burst has ended.
 ATTACK_EVENT_GAP_SECONDS = 60
+# `detection_status` of a live batch above its limit that is not part of a sustained run
+# (backend/detection/confirmation.py). It is stored as an anomaly without an attack category,
+# so every attack figure leaves it out.
+ISOLATED_STATUS = "Isolated anomaly"
 
 # Batches judged while the live monitor learned normal traffic. They were compared with
 # the strict default threshold only, so they carry no verdict and the dashboard leaves
@@ -295,7 +299,9 @@ def summary(path, source="all", since=None, user_id=None):
     * attacks: the classifier assigned an attack category.
     * autoencoder_flagged: reconstruction error above the stored cutoff,
       whatever the classifier said.
-    * unclassified: flagged by the autoencoder while the classifier said BENIGN.
+    * unclassified: anomalies without a reported attack: the classifier said BENIGN, or the
+      anomaly of a live capture was isolated (not part of a sustained run).
+    * isolated: the isolated anomalies among them.
     * anomalous: attacks + unclassified (every record that is not NORMAL).
     * judged_while_learning: records of the scope left out of every figure because they
       were judged while the live monitor learned normal traffic (no verdict).
@@ -325,7 +331,13 @@ def summary(path, source="all", since=None, user_id=None):
         judged_while_learning = con.execute(
             f"SELECT COUNT(*) FROM detections AS d INDEXED BY idx_detections_scope"
             f" WHERE 1 = 1{learning_scope}", learning_params).fetchone()[0]
+        # Only the anomalies without an attack category are read for their status.
+        isolated = con.execute(
+            f"SELECT COUNT(*) FROM detections AS d INDEXED BY idx_detections_scope"
+            f" WHERE d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'"
+            f" AND d.detection_status = ?{scope}", (ISOLATED_STATUS, *params)).fetchone()[0]
     result = dict(row)
+    result["isolated"] = isolated
     total = result["total"]
     result["batches"] = batches
     result["judged_while_learning"] = judged_while_learning
@@ -534,8 +546,9 @@ def device_addresses(path, source="all", since=None, user_id=None):
 def flagged_records_by_address(path, source="all", since=None, user_id=None):
     """Flagged records per address in a scope, most associated first.
 
-    A flagged record is any anomaly: classified as an attack or left
-    unclassified. An address is counted once per record it appears in, as
+    A flagged record is an anomaly classified as an attack or left unclassified;
+    isolated anomalies of a live capture are left out, because no attack is reported
+    for them. An address is counted once per record it appears in, as
     source or as destination; a record whose two addresses are the same counts
     once. The caller decides which addresses are devices on the monitored
     network, so the association means appearance in flagged traffic, never a
@@ -547,9 +560,10 @@ def flagged_records_by_address(path, source="all", since=None, user_id=None):
             SELECT d.source_ip, d.destination_ip, COUNT(*) AS count
             FROM detections AS d INDEXED BY idx_detections_scope
             WHERE d.traffic_status = 'ANOMALY'
+              AND NOT (d.predicted_category = 'BENIGN' AND d.detection_status = ?)
               AND (d.source_ip IS NOT NULL OR d.destination_ip IS NOT NULL){scope}
             GROUP BY d.source_ip, d.destination_ip
-        """, params).fetchall()
+        """, (ISOLATED_STATUS, *params)).fetchall()
     counts = {}
     for source_ip, destination_ip, count in pairs:
         for address in {source_ip, destination_ip}:
@@ -940,12 +954,17 @@ def live_timeline(path, limit=60, user_id=None):
     device profiles existed say "conversation" through their `threshold_source`.
     `while_learning` is 1 for a window judged while normal traffic was being learned:
     it was compared with the strict default threshold and is no verdict.
+    An isolated anomaly (`detection_status`) carries the classifier's suggestion as
+    `candidate_category` and `candidate_confidence`.
     """
     with connection(path) as con:
         rows = con.execute(
-            "SELECT d.id, d.traffic_status, d.predicted_category, d.reconstruction_error,"
+            "SELECT d.id, d.traffic_status, d.predicted_category, d.detection_status,"
+            " d.reconstruction_error,"
             " d.threshold, d.confidence, d.detected_at, d.source_ip, d.destination_ip,"
             " d.protocol, d.inference_ms, b.origin,"
+            " json_extract(d.detail_json, '$.candidate_category') AS candidate_category,"
+            " json_extract(d.detail_json, '$.candidate_confidence') AS candidate_confidence,"
             " COALESCE(json_extract(d.detail_json, '$.threshold_basis'),"
             "   CASE WHEN json_extract(d.detail_json, '$.threshold_source') IS NOT NULL"
             "   THEN 'conversation' END) AS threshold_basis,"
@@ -967,8 +986,9 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None):
     """Captured batches per time bucket and verdict from `since` on, for the monitoring page.
 
     Every bucket from `since` to `until` (now) is returned, empty ones included, with its
-    `normal`, `unclassified` and `attacks` batches and the batches judged while normal
-    traffic was learned (`learning`, no verdict). `categories` counts the suspected attacks
+    `normal`, `isolated` (above the limit but not part of a sustained run), `unclassified`
+    (sustained, without an attack category) and `attacks` batches and the batches judged
+    while normal traffic was learned (`learning`, no verdict). `categories` counts the suspected attacks
     per type, `totals` adds the buckets up. Only live captures are counted, of one account
     when `user_id` is given. The grouping runs in SQLite, so a month costs one pass over
     the time index rather than one row per batch in Python.
@@ -1002,8 +1022,24 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None):
               AND d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'
             GROUP BY d.predicted_category ORDER BY count DESC, category
         """, (start_text, end_text, *account_params)).fetchall()
+        # Isolated anomalies are stored without an attack category, like unclassified ones.
+        # They are few, so they are counted apart instead of reading every row's status.
+        isolated = con.execute(f"""
+            SELECT CAST((julianday(d.detected_at) - julianday(?)) * 86400.0 / ? AS INTEGER) AS bucket,
+                   COUNT(*) AS count
+            FROM detections AS d INDEXED BY idx_detections_scope
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE d.detected_at >= ? AND d.detected_at < ? AND b.mode = 'live' AND b.learning = 0{account}
+              AND d.traffic_status = 'ANOMALY' AND d.predicted_category = 'BENIGN'
+              AND d.detection_status = ?
+            GROUP BY bucket
+        """, (start_text, bucket_seconds, start_text, end_text, *account_params, ISOLATED_STATUS)).fetchall()
     counted = {row["bucket"]: dict(row) for row in rows}
-    keys = ("normal", "unclassified", "attacks", "learning")
+    for row in isolated:
+        entry = counted.setdefault(row["bucket"], {})
+        entry["isolated"] = row["count"]
+        entry["unclassified"] = max(0, entry.get("unclassified", 0) - row["count"])
+    keys = ("normal", "isolated", "unclassified", "attacks", "learning")
     buckets = []
     for index in range(count):
         entry = counted.get(index, {})

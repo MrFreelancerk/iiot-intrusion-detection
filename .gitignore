@@ -4,6 +4,9 @@ __pycache__/
 .venv/
 .venv*/
 venv/
+# Python 3.12 downloaded by run.ps1 when the computer has no supported Python
+.python/
+.python-download.zip
 .pytest_cache/
 
 # Frontend
@@ -68,3 +71,5 @@ release/
 ciciot*.zip
 # Client hand-over package and the backup of the removed development files
 removed-files-backup-*.zip
+# Lock files Microsoft Word leaves beside an open document
+~$*

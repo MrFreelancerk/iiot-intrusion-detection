@@ -7,6 +7,9 @@ deep-learning model trained on the CICIoT2023 dataset:
    Above its detection threshold the batch is an **anomaly**; otherwise it is **normal**.
 2. An **ANN classifier** names the attack type of each anomaly: RECON, DOS, DDOS, MITM, MALWARE,
    WEB or BRUTEFORCE. An anomaly it cannot name is shown as **unclassified**.
+3. In live monitoring a **confirmation** step follows: an anomaly is reported as a suspected
+   attack only when it is part of a sustained run of anomalies of one device. A single unusual
+   batch is an **isolated anomaly**: it is shown, but it is not an attack and raises no alert.
 
 It analyses CICIoT2023-format CSV files and live traffic captured on a network interface, and
 shows the results on a dashboard. It runs on one computer (Windows or Linux) and is used in a
@@ -15,8 +18,12 @@ web browser.
 ## Requirements
 
 * Windows 10/11 or Linux, 64-bit, about 2 GB of free disk space (mostly TensorFlow).
-* Python 3.11, 3.12 or 3.13 from <https://www.python.org/downloads/> (on Windows tick
-  "Add python.exe to PATH" during installation).
+* Python 3.11, 3.12 or 3.13, 64-bit. The packages (TensorFlow among them) have no build for
+  Python 3.14 or newer. **On Windows you do not have to install it:** the start script uses a
+  suitable Python when one is installed, whatever version `python` is on the computer, and
+  otherwise downloads the official Python 3.12 into the folder `.python` here, for this
+  application only (14 MB, no installer, no administrator rights). A newer Python can stay
+  installed. On Linux install one, for example `sudo apt install python3.12 python3.12-venv`.
 * For live capture on Windows: Npcap from <https://npcap.com>, installed with
   "Support loopback traffic" ticked. Administrator rights are not needed unless Npcap was
   installed with "Restrict Npcap driver's access to Administrators only". On Linux: run as root
@@ -34,7 +41,8 @@ already, that model stays in use.
 
 ## Start
 
-Windows (PowerShell, in this folder):
+Windows: double-click **`run.bat`**. It prepares everything on the first start and opens the
+application in the browser when it is ready. From PowerShell, in this folder, the same is:
 
 ```powershell
 .\run.ps1
@@ -47,14 +55,17 @@ Linux:
 ```
 
 The first start creates a virtual environment and installs the packages of
-`backend/requirements.txt`, which takes several minutes, and then installs the model zip. Without
+`backend/requirements.txt` (a download of about 600 MB, several minutes), and then installs the
+model zip. An environment that an earlier attempt left unfinished, or that was made with an
+unsupported Python, is repaired automatically. Without
 a model zip in the folder it stops and says where to put it. The zip can also be given directly:
 `.\run.ps1 -Bundle C:\path\to\ciciot2023_artifacts_final-03.zip` (Linux:
 `IIOT_BUNDLE=/path/to/bundle.zip ./run.sh`). Later starts take about half a minute
 while the model loads. Then open <http://localhost:5001>, register an account and sign in.
 
-If PowerShell refuses to run the script, start it once with
-`powershell -ExecutionPolicy Bypass -File .\run.ps1`. Stop the server with Ctrl+C.
+If PowerShell refuses to run the script, use `run.bat`, or start it with
+`powershell -ExecutionPolicy Bypass -File .\run.ps1`. Stop the server with Ctrl+C. Starting
+again while it runs only opens the browser.
 
 ## Using the application
 
@@ -71,6 +82,13 @@ The first capture on an interface first *learns the network's normal traffic* (3
 default; 5, 10 or 15 can be chosen under **Learn for**) and then checks every batch against what
 it learned. Start learning only while the network is known to be free of attacks: anything
 running meanwhile is learned as normal. Use **Learn again** after the network has changed.
+
+**Isolated anomalies and suspected attacks.** On every real network a small share of ordinary
+batches looks unusual: the first packets of a connection to a new server, an update, a burst of
+name lookups. The page counts them as **isolated anomalies**. A **suspected attack** is reported,
+and an alert raised, only for a sustained run: at least 8 anomalous batches from one device (or
+to one local device) within 60 seconds that are at least half of that device's batches. A
+quiet network therefore shows some isolated anomalies and 0 suspected attacks.
 
 **Test environment.** Without IIoT hardware, choose **Test environment** and press
 **Start test**: simulated devices on this computer's loopback addresses exchange traffic, and
@@ -119,7 +137,7 @@ Everything about the project is in `docs/`:
 | Document | What it covers |
 |---|---|
 | `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, diagrams and figures |
-| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 91 questions with answers, and what to settle before the submission and the viva |
+| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 95 questions with answers, and what to settle before the submission and the viva |
 | `docs/requirements-traceability.md` | Every client requirement with its implementation, evidence and status |
 | `docs/feature-dictionary.md` | The 46 dataset columns and the 25 the models read |
 | `docs/api-reference.md` | The JSON interface of the web application |
@@ -139,8 +157,15 @@ the questions reviewers ask most often, with short answers and the limitations t
 
 * Live predictions are experimental. The model was trained on the CICIoT2023 laboratory
   dataset; on a real network it relies on the normal traffic it learned there. On a laptop
-  browsing the web, about 2% of normal batches were still flagged after learning, mostly the
-  first packets of connections to websites it had not seen before.
+  browsing the web, under 1% of normal batches were still above their limit after learning,
+  mostly the first packets of connections to websites it had not seen before. They are shown
+  as isolated anomalies; judged with the confirmation rule, a 75-minute capture of such
+  traffic contained no suspected attack.
+* An attack is confirmed after its eighth anomalous batch (within about three seconds for the
+  simulated attacks). A slow attack with fewer anomalous batches per minute, or one that is a small part
+  of a busy device's traffic, stays visible as isolated anomalies only. A device that joins
+  after learning is judged by the strict default threshold and can be reported until the
+  network is learned again.
 * A learned threshold marked **loose** belongs to traffic that already looked unusual while
   learning; an attack inside that traffic that looks less unusual can be missed.
 * The model's accuracy figures come from the dataset's own test split and are not a

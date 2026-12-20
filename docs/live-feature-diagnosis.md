@@ -573,3 +573,66 @@ analysed in run 2 and none was dropped.
   of ten packets cannot tell one new connection from many. The remaining flags on normal web
   traffic come from these windows. Reducing them needs the feature work of §7 and §8, not a
   threshold.
+
+## 11. Isolated anomalies and confirmed attacks (2026-12-20)
+
+**Question.** A client captured a network on which nothing was attacking, and the monitoring page
+showed "77 suspected attacks" (8.2% of 934 batches in fifteen minutes). Why, and what should be
+reported instead?
+
+**Cause.** Nothing was wrong with the scores. A learned limit is 1.5 times the 99th percentile of
+the errors seen while learning (§8, §10), so a small share of ordinary batches is above its limit
+by construction, and every such batch with an attack category was counted and alerted as a
+suspected attack. In that screenshot most of the red bars also lie in the minutes before the grey
+learning period: limits learned earlier, on other or on little traffic, leave more of the later
+traffic above them, which is what "Learn again" is for.
+
+**Measured on the owner's Wi-Fi capture of §10** (2026-12-18, 22:25 to 23:41 IST, 180 s of
+learning, no attack). Judged again with the current limits, 104 of the 14,409 batches after
+learning are above their limit: 0.7%, about one a minute, 101 of them from the laptop itself.
+Counted per device and minute, the laptop never had more than 16% anomalous batches at a time
+when it had at least three (4 of 25), and no other address had more than three anomalous batches.
+
+**Rule** (`backend/detection/confirmation.py`, `docs/live-monitoring.md` §10). A batch above its
+limit is a suspected attack only when at least 8 batches of the same device were above their
+limits within 60 seconds and they are at least 50% of that device's batches in that
+time; otherwise it is an isolated anomaly. Applied to the capture above, none of the 104 batches
+is confirmed.
+
+**Acceptance run in the application** (2026-12-20, model `final-03`, simulated devices, the
+application running on the Python 3.12 that `run.ps1` downloads; record:
+`docs/academic-report/evidence/attack_confirmation_acceptance_final-03.json`). Limits were learned
+for 120 seconds; the figures are counts of the detections the application stored.
+
+| Phase | Normal | Isolated anomalies | Suspected attacks | An attack batch was reported after |
+|---|---|---|---|---|
+| 135 s of normal traffic after learning | 329 | 1 | 0 | |
+| Port scan, 30 s | 111 | 7 | 172 | 1.9 s |
+| UDP flood, 30 s | 151 | 0 | 512 | 1.7 s |
+| Connection flood, 30 s | 146 | 0 | 728 | 3.2 s |
+
+Of the 1,419 batches of the simulated attacker, 1,412 were reported as suspected attacks and
+7 as isolated anomalies (the first seven of the first attack). No batch of the four normal
+devices was reported as an attack at any time. The times in the last column were read by asking
+the application once a second, so they are accurate to about a second.
+
+**Also changed.** A capture of the test environment now analyses only the simulated devices
+(127.0.10.0/24). In an earlier run of this test another program of the laptop, talking to
+itself over 127.0.0.1 after learning had ended, appeared as a device and was reported as an
+attack; it is no device of the simulated network.
+
+**Not verified, and known limits.**
+
+- No attack was run on a real network. That the rule keeps real attacks is shown for the three
+  simulated attacks only; all three produce hundreds of batches in 30 seconds.
+- The first seven anomalous batches of an attack are isolated anomalies. An attack with fewer
+  than eight anomalous batches a minute, or one that is less than half of a busy device's
+  traffic, is not confirmed.
+- A device or a pair of local devices that was not there while learning is judged by the strict
+  default threshold (§10), so its ordinary traffic can be a sustained run and be reported until
+  the network is learned again.
+- The client's own capture was not available; its 77 batches were not judged again.
+
+Pictures: `docs/screenshots/monitoring-no-attack-desktop.png` (no attack) and
+`docs/screenshots/monitoring-confirmed-attack-desktop.png` (the acceptance run).
+

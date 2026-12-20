@@ -225,11 +225,13 @@ function rangeLabel() {
    normal traffic was learned have no verdict and are left out; while learning runs, the
    verdict tiles wait for it to end. */
 function renderDetectionKpis(status) {
-  const totals = status.activity?.totals || { normal: 0, unclassified: 0, attacks: 0, learning: 0 };
+  const totals = { ...EMPTY_TOTALS, ...(status.activity?.totals || {}) };
   const learning = Boolean(learningPeriod(status));
-  const anomalies = totals.unclassified + totals.attacks;
+  // Anomalous: above its limit. Isolated ones are no attack; a suspected attack is a
+  // sustained run of anomalous batches of one device with an attack category.
+  const anomalies = totals.isolated + totals.unclassified + totals.attacks;
   const checked = totals.normal + anomalies;
-  const { attacks, unclassified } = totals;
+  const { attacks, unclassified, isolated } = totals;
   const anomalyTile = document.getElementById('mon-anomaly-tile');
   const attackTile = document.getElementById('mon-attacks-tile');
   const waiting = totals.learning && !checked ? 'Only batches checked while learning' : `None in ${MONITORING_RANGES[monitoringRange].sentence}`;
@@ -247,9 +249,10 @@ function renderDetectionKpis(status) {
     : learning
       ? 'Pending · normal traffic being learned'
       : anomalies
-        ? (unclassified
-            ? `${formatNumber(anomalies)} of ${formatNumber(checked)} · ${formatNumber(unclassified)} unclassified`
-            : `${formatNumber(anomalies)} of ${formatNumber(checked)} batches`)
+        ? `${formatNumber(anomalies)} of ${formatNumber(checked)}`
+          + (isolated ? ` · ${formatNumber(isolated)} isolated` : '')
+          + (unclassified ? ` · ${formatNumber(unclassified)} unclassified` : '')
+          + (!isolated && !unclassified ? ' batches' : '')
         : `0 of ${formatNumber(checked)} · all normal`;
 
   const setTone = (el, tone) => {
@@ -257,15 +260,25 @@ function renderDetectionKpis(status) {
     else delete el.dataset.tone;
   };
   setTone(anomalyTile, learning ? 'warn' : '');
+  // The rule that turns anomalies into a suspected attack, as the server applies it.
+  const rule = status.confirmation;
+  if (rule) {
+    attackTile.title = `Anomalous batches with an attack category that are part of a sustained run: at least `
+      + `${rule.minimum_flagged} from one device within ${rule.window_seconds} seconds, and at least `
+      + `${Math.round(rule.minimum_share * 100)}% of that device's batches. A single unusual batch is an `
+      + 'isolated anomaly, not an attack.';
+  }
 
   document.getElementById('mon-attacks-count').textContent = (!checked || learning) ? '—' : formatNumber(attacks);
   document.getElementById('mon-attacks').textContent = !checked
-    ? 'Predicted by classifier'
+    ? 'Sustained anomalies only'
     : learning
       ? 'Held until learning ends'
       : attacks
-        ? `Classifier-flagged ${attacks === 1 ? 'batch' : 'batches'}`
-        : 'No attacks predicted';
+        ? `${attacks === 1 ? 'Batch' : 'Batches'} of a sustained run`
+        : isolated
+          ? `None confirmed · ${formatNumber(isolated)} isolated`
+          : 'None confirmed';
   setTone(attackTile, !learning && checked && attacks > 0 ? 'attack' : '');
 
   const note = document.getElementById('monitoring-range-note');
@@ -384,13 +397,20 @@ function formatError(value, compact = false) {
 /* Result names match the dashboard. The autoencoder decides normal or anomaly and the
    ANN classifier names the anomalies. A live batch is only ever a *suspected* attack:
    live predictions are experimental, so the wording stays hedged. */
-const RESULT = { normal: 'Normal', review: 'Unclassified anomaly', attack: 'Suspected attack', learning: 'While learning' };
+const RESULT = { normal: 'Normal', isolated: 'Isolated anomaly', review: 'Unclassified anomaly',
+                 attack: 'Suspected attack', learning: 'While learning' };
+/* A batch above its limit counts as a suspected attack only when it is part of a sustained
+   run of such batches of one device (the server decides). A single one is an isolated
+   anomaly: shown, with the classifier's suggestion, but no attack and no alert. */
+const ISOLATED_STATUS = 'Isolated anomaly';
+const EMPTY_TOTALS = { normal: 0, isolated: 0, unclassified: 0, attacks: 0, learning: 0 };
 
 /* A batch judged while normal traffic was learned was compared with the strict default
    threshold only: it has no verdict, and the page shows it apart in grey. */
 function liveErrorOutcome(row) {
   if (row.while_learning) return RESULT.learning;
   if (row.traffic_status === 'NORMAL') return RESULT.normal;
+  if (row.detection_status === ISOLATED_STATUS) return RESULT.isolated;
   return row.predicted_category === 'BENIGN' ? RESULT.review : RESULT.attack;
 }
 
@@ -468,8 +488,9 @@ function drawLive(rows, running) {
   const palette = chartPalette();
   const markerStyles = {
     [RESULT.normal]: { point: 'circle', color: palette.normal },
+    [RESULT.isolated]: { point: 'triangle', color: palette.isolated },
     [RESULT.review]: { point: 'rectRot', color: palette.threshold },
-      [RESULT.learning]: { point: 'circle', color: palette.fallback },
+    [RESULT.learning]: { point: 'circle', color: palette.fallback },
     [RESULT.attack]: { point: 'rect', color: palette.anomaly },
   };
   const markers = points.map(({ row }) => markerStyles[liveErrorOutcome(row)]);
@@ -573,10 +594,11 @@ function drawTimeline(activity) {
   const note = document.getElementById('monitoring-outcome-note');
   const summary = document.getElementById('monitoring-outcome-summary');
   const buckets = activity?.buckets || [];
-  const totals = activity?.totals || { normal: 0, unclassified: 0, attacks: 0, learning: 0 };
-  const any = totals.normal + totals.unclassified + totals.attacks + totals.learning > 0;
+  const totals = { ...EMPTY_TOTALS, ...(activity?.totals || {}) };
+  const any = totals.normal + totals.isolated + totals.unclassified + totals.attacks + totals.learning > 0;
   summary.textContent = any
-    ? `${formatNumber(totals.normal)} normal · ${formatNumber(totals.unclassified)} unclassified · ${formatNumber(totals.attacks)} suspected attacks`
+    ? `${formatNumber(totals.normal)} normal · ${formatNumber(totals.isolated)} isolated anomalies · `
+      + `${formatNumber(totals.unclassified)} unclassified · ${formatNumber(totals.attacks)} suspected attacks`
       + (totals.learning ? ` · ${formatNumber(totals.learning)} while learning (no verdict)` : '')
     : '';
   document.getElementById('monitoring-outcome-window').textContent = rangeLabel();
@@ -597,10 +619,11 @@ function drawTimeline(activity) {
   const palette = chartPalette();
   const series = [
     [RESULT.normal, 'normal', palette.normal],
+    [RESULT.isolated, 'isolated', palette.isolated],
     [RESULT.review, 'unclassified', palette.threshold],
     [RESULT.attack, 'attacks', palette.anomaly],
     [RESULT.learning, 'learning', palette.fallback],
-  ].filter(([label, field]) => field !== 'learning' || totals.learning > 0);
+  ].filter(([label, field]) => !['learning', 'unclassified'].includes(field) || totals[field] > 0);
   const axisTime = displayTimeFormat(seconds >= 86400
     ? { month: 'short', day: 'numeric' }
     : seconds >= 3600 * 6
@@ -611,7 +634,7 @@ function drawTimeline(activity) {
     data: {
       datasets: series.map(([label, field, color]) => ({
         label,
-        data: buckets.map((bucket, index) => ({ x: starts[index] + width / 2, y: bucket[field], start: starts[index] })),
+        data: buckets.map((bucket, index) => ({ x: starts[index] + width / 2, y: bucket[field] || 0, start: starts[index] })),
         backgroundColor: color,
         maxBarThickness: 34,
       })),
@@ -639,7 +662,7 @@ function drawTimeline(activity) {
           afterBody: ([item]) => {
             if (!item) return '';
             const bucket = buckets[item.dataIndex];
-            const total = bucket.normal + bucket.unclassified + bucket.attacks + bucket.learning;
+            const total = bucket.normal + (bucket.isolated || 0) + bucket.unclassified + bucket.attacks + bucket.learning;
             return `Total: ${formatNumber(total)} ${total === 1 ? 'batch' : 'batches'}`;
           },
         } },
@@ -684,13 +707,16 @@ function renderStatus(status) {
   const tbody = document.getElementById('live-body');
   fillTable(tbody, [...rows].reverse().slice(0, 12), (row) => {
     const outcome = liveErrorOutcome(row);
-    const style = { [RESULT.normal]: 'normal', [RESULT.review]: 'unclassified', [RESULT.attack]: 'attack',
-                    [RESULT.learning]: 'learning' }[outcome];
+    const style = { [RESULT.normal]: 'normal', [RESULT.isolated]: 'isolated', [RESULT.review]: 'unclassified',
+                    [RESULT.attack]: 'attack', [RESULT.learning]: 'learning' }[outcome];
     const processed = Date.parse(row.detected_at);
     // The classifier only runs on anomalies: a normal batch has no attack type, and an
     // anomaly it called BENIGN is unclassified, not benign.
     const attackType = outcome === RESULT.normal ? '<span class="outcome-none" title="Normal batches are not classified">—</span>'
       : outcome === RESULT.learning ? '<span class="outcome-none" title="Judged while normal traffic was learned: no verdict">—</span>'
+      : outcome === RESULT.isolated
+        ? `<span class="outcome-none" title="The classifier's suggestion for this single batch. It is not part of a sustained run, so no attack is reported.">${
+            row.candidate_category && row.candidate_category !== 'BENIGN' ? `${escapeHtml(row.candidate_category)}?` : '—'}</span>`
       : outcome === RESULT.review ? '<span class="badge warn">Unclassified</span>'
         : categoryBadge(row.predicted_category);
     return `<tr>
@@ -715,16 +741,17 @@ function compactCategories(categories, maxSlices = 5) {
   return [...head, ['Other', restCount]];
 }
 
-/* Every batch of the selected range has a verdict: normal, unclassified anomaly or a suspected
-   attack of one type. The donut shows all of them, so it says something on a quiet network
+/* Every batch of the selected range has a verdict: normal, isolated anomaly, unclassified
+   anomaly or a suspected attack of one type. The donut shows all of them, so it says something on a quiet network
    too (a full green ring) and an attack shows up as a growing red share. */
 function drawWindowBreakdowns(activity) {
   const palette = chartPalette();
-  const totals = activity?.totals || { normal: 0, unclassified: 0, attacks: 0, learning: 0 };
+  const totals = { ...EMPTY_TOTALS, ...(activity?.totals || {}) };
   const normal = totals.normal;
+  const isolated = totals.isolated;
   const review = totals.unclassified;
   const learning = totals.learning;
-  const judged = normal + review + totals.attacks;
+  const judged = normal + isolated + review + totals.attacks;
   const total = judged + learning;
   // Shares are of the judged batches. Batches checked while learning have no verdict: they
   // fill the ring in grey only while nothing has been judged yet.
@@ -732,6 +759,7 @@ function drawWindowBreakdowns(activity) {
   const attackTypes = compactCategories((activity?.categories || []).map((row) => [row.category, row.count]), 4);
   const slices = [
     ...(normal ? [{ name: RESULT.normal, count: normal, color: palette.normal }] : []),
+    ...(isolated ? [{ name: RESULT.isolated, count: isolated, color: palette.isolated }] : []),
     ...(review ? [{ name: RESULT.review, count: review, color: palette.threshold }] : []),
     ...attackTypes.map(([name, count]) => ({
       name: `Suspected ${name}`, count, color: palette.categories[name] || palette.anomaly,
@@ -747,8 +775,8 @@ function drawWindowBreakdowns(activity) {
           : 'No suspected attacks')
     : rangeLabel();
   document.getElementById('live-categories-note').textContent = !total
-    ? `Normal, unclassified and each suspected attack type · ${rangeLabel().toLowerCase()}`
-    : `Normal, unclassified and each suspected attack type · ${formatNumber(judged || total)} `
+    ? `Normal, isolated anomalies and each suspected attack type · ${rangeLabel().toLowerCase()}`
+    : `Normal, isolated anomalies and each suspected attack type · ${formatNumber(judged || total)} `
       + `${(judged || total) === 1 ? 'batch' : 'batches'} · ${rangeLabel().toLowerCase()}`;
 
   const wrap = document.getElementById('live-categories-wrap');
@@ -910,7 +938,7 @@ function drawTrafficSeries(chart, { canvasId, emptyId, emptyMessage, series, tra
   });
 }
 
-/* Checked batches per sending device: normal, unclassified and one segment per suspected
+/* Checked batches per sending device: normal, isolated, unclassified and one segment per suspected
    attack type. On a quiet network every bar is green; a device under suspicion stands out
    by its red share, and devices with suspected attacks are listed first. */
 function drawDeviceAttacks(traffic) {
@@ -937,12 +965,14 @@ function drawDeviceAttacks(traffic) {
     return;
   }
   const types = [...new Set(shown.flatMap((device) => Object.keys(device.attack_types)))].sort();
-  const normalOf = (device) => Math.max(0, device.batches - device.suspected_attacks - device.needs_review);
+  const normalOf = (device) => Math.max(0, device.batches - device.suspected_attacks - device.needs_review
+    - (device.isolated || 0));
   const segment = (label, values, color) => ({ label, data: values, backgroundColor: color, maxBarThickness: 22 });
   const data = {
     labels: shown.map((device) => deviceLabel(device.address)),
     datasets: [
       segment(RESULT.normal, shown.map(normalOf), palette.normal),
+      segment(RESULT.isolated, shown.map((device) => device.isolated || 0), palette.isolated),
       segment(RESULT.review, shown.map((device) => device.needs_review), palette.threshold),
       ...types.map((type) => segment(`Suspected ${type}`, shown.map((device) => device.attack_types[type] || 0),
         palette.categories[type] || palette.anomaly)),
@@ -995,6 +1025,9 @@ function deviceResult(device) {
   if (device.last_result === 'attack') {
     return `<span class="badge alarm">${RESULT.attack}${device.last_attack_type ? ` · ${escapeHtml(device.last_attack_type)}` : ''}</span>`;
   }
+  if (device.last_result === 'isolated') {
+    return `<span class="badge muted" title="Its last batch was above its limit, but not part of a sustained run">${RESULT.isolated}</span>`;
+  }
   if (device.last_result === 'review') return `<span class="badge warn">${RESULT.review}</span>`;
   if (device.last_result === 'normal') return `<span class="badge ok">${RESULT.normal}</span>`;
   return '<span class="badge muted">No batch checked yet</span>';
@@ -1021,6 +1054,7 @@ function renderDeviceCards(traffic, running, simulated) {
       ['Packets sent', device.packets],
       ['Batches checked', device.batches],
       ['Suspected attacks', device.suspected_attacks],
+      ['Isolated anomalies', device.isolated || 0],
       ['Unclassified anomalies', device.needs_review],
       ['Times targeted', device.targeted],
     ];

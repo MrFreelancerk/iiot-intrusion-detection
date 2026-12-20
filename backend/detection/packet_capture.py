@@ -14,6 +14,7 @@ consecutive packets of one capture file; `grouping="interface"` keeps that
 behaviour for parity experiments.
 """
 
+import ipaddress
 import threading
 import time
 
@@ -84,7 +85,7 @@ class PacketCapture:
 
     def __init__(self, interface, on_window, window_packets=10, window_seconds=5.0,
                  grouping="conversation", on_packet=None, max_conversations=512,
-                 exclude_tcp_port=None, clock=time.monotonic):
+                 exclude_tcp_port=None, only_network=None, clock=time.monotonic):
         if not interface:
             raise ValueError("A capture interface is required.")
         if window_packets < 1:
@@ -102,6 +103,10 @@ class PacketCapture:
         # traffic; leaving its port out stops the monitor from analysing itself.
         self.capture_filter = ("ip or arp" if not exclude_tcp_port
                                else f"(ip or arp) and not (tcp port {int(exclude_tcp_port)})")
+        # The test environment analyses its simulated devices only: other programs of this
+        # computer also talk over the loopback adapter, and they are no devices of that network.
+        if only_network:
+            self.capture_filter = f"({self.capture_filter}) and net {ipaddress.ip_network(only_network)}"
         self._clock = clock
         # key -> {"packets": [...], "started": time of the first buffered packet,
         #         "source": initiator, "destination": peer, "seen": last packet time}

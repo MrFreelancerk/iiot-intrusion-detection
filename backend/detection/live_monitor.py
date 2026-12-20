@@ -14,6 +14,10 @@ has let the application learn the normal traffic of the monitored network
 a new conversation of a learned device with an internet host or a group address
 is judged by that device's profile.
 
+A batch above its limit is reported as a suspected attack only when it is part of a
+sustained run of such batches of one device (`confirmation.py`); otherwise it is an
+isolated anomaly.
+
 Capture and analysis run in separate threads. The sniffer only sorts packets into
 windows and puts every finished window in a queue; one analysis thread takes up to
 ANALYSIS_BATCH windows at a time and scores them in one call of the models. A
@@ -30,6 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend.detection.addresses import local_broadcasts
+from backend.detection.confirmation import AttackConfirmation
 from backend.detection.device_stats import DeviceStats
 from backend.detection.feature_extraction import extract_features, to_schema
 from backend.detection.local_baseline import LocalBaseline
@@ -41,6 +46,10 @@ DEVICE_LIMITS = {
     "internet": "limit learned from this device's normal internet traffic",
     "group": "limit learned from this device's normal broadcast and multicast traffic",
 }
+# The loopback addresses of the simulated devices (simulator/network.py). A capture of the
+# test environment analyses these only: other programs of this computer also use the loopback
+# adapter, appeared as a device "127.0.0.1" and could be reported as an attack.
+SIMULATED_NETWORK = "127.0.10.0/24"
 ANALYSIS_BATCH = 64       # windows scored together in one call of the models
 ANALYSIS_QUEUE = 5000     # windows waiting at most; more are dropped and counted
 
@@ -152,6 +161,7 @@ class LiveMonitor:
         self.settings = settings
         self.stats = DeviceStats()
         self.baseline = LocalBaseline(getattr(settings, "baseline_path", None))
+        self.confirmation = AttackConfirmation()
         self._thread = None
         self._capture = None
         # The analysis of the running capture: its queue, thread and counters, or None.
@@ -333,6 +343,7 @@ class LiveMonitor:
         broadcasts = local_broadcasts(refresh=True)
         self.stats.reset(broadcasts)
         self.baseline.use_broadcasts(broadcasts)
+        self.confirmation.reset(broadcasts)
         analysis = {"queue": queue.Queue(maxsize=ANALYSIS_QUEUE), "analysed": 0, "skipped": 0,
                     "capture_done": threading.Event(), "discard": threading.Event()}
         analysis["thread"] = threading.Thread(target=self._analyse_loop, args=(analysis,), daemon=True,
@@ -379,6 +390,8 @@ class LiveMonitor:
                 grouping=getattr(self.settings, "capture_grouping", "conversation"),
                 on_packet=self.stats.record_packet,
                 exclude_tcp_port=getattr(self.settings, "port", None),
+                only_network=SIMULATED_NETWORK if self._origin == "simulated"
+                and getattr(self.settings, "simulator_enabled", False) else None,
             )
             self._capture = capture
             capture.start()
@@ -499,7 +512,10 @@ class LiveMonitor:
                                                    mode="live", origin=self._origin,
                                                    thresholds=thresholds,
                                                    annotations=notes if any(notes) else None,
-                                                   learning=while_learning)
+                                                   learning=while_learning,
+                                                   # Batches judged while learning are no verdicts.
+                                                   review=None if while_learning
+                                                   else self.confirmation.review)
             for (source_ip, destination_ip), result in zip(endpoints, summary["detections"]):
                 self.stats.record_result(source_ip, destination_ip, result, while_learning=while_learning)
                 self.baseline.observe(source_ip, destination_ip,
