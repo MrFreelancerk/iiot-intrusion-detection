@@ -1,0 +1,196 @@
+test_bundle_without_results_installs_models_only (test_artifact_import.ImportTests.test_bundle_without_results_installs_models_only) ... ok
+test_checksum_mismatch_stops_installation (test_artifact_import.ImportTests.test_checksum_mismatch_stops_installation) ... ok
+test_development_run_is_refused_unless_allowed (test_artifact_import.ImportTests.test_development_run_is_refused_unless_allowed) ... ok
+test_directory_install_flattens_bundle_and_results (test_artifact_import.ImportTests.test_directory_install_flattens_bundle_and_results) ... ok
+test_missing_source_is_reported (test_artifact_import.ImportTests.test_missing_source_is_reported) ... ok
+test_zip_install_extracts_models_and_results_only (test_artifact_import.ImportTests.test_zip_install_extracts_models_and_results_only) ... ok
+test_dashboard_counts_anomaly_outcomes_and_buckets_prediction_hours (test_backend.BackendTests.test_dashboard_counts_anomaly_outcomes_and_buckets_prediction_hours) ... ok
+test_dashboard_suspicious_feed_excludes_normal_records_before_limiting (test_backend.BackendTests.test_dashboard_suspicious_feed_excludes_normal_records_before_limiting) ... ok
+test_evaluation_reports_missing_outputs_without_inventing_metrics (test_backend.BackendTests.test_evaluation_reports_missing_outputs_without_inventing_metrics) ... ok
+test_history_filters_and_csv_export_headers (test_backend.BackendTests.test_history_filters_and_csv_export_headers) ... ok
+test_monitoring_panels_ignore_uploaded_csv_batches (test_backend.BackendTests.test_monitoring_panels_ignore_uploaded_csv_batches)
+Uploaded CSV rows are offline predictions, never captured windows. ... ok
+test_monitoring_rejects_unknown_interface (test_backend.BackendTests.test_monitoring_rejects_unknown_interface)
+A typo like 'waln0' must fail loudly, not capture zero packets forever. ... ok
+test_monitoring_requires_explicit_authorization (test_backend.BackendTests.test_monitoring_requires_explicit_authorization) ... ok
+test_pages_and_auth_lifecycle (test_backend.BackendTests.test_pages_and_auth_lifecycle) ... D:\fun\iiot-intrusion-detection\tests\test_backend.py:97: ResourceWarning: unclosed file <_io.BufferedReader name='D:\\fun\\iiot-intrusion-detection\\frontend/index.html'>
+  self.assertEqual(self.client.get("/login").status_code, 200)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+D:\fun\iiot-intrusion-detection\tests\test_backend.py:104: ResourceWarning: unclosed file <_io.BufferedReader name='D:\\fun\\iiot-intrusion-detection\\frontend/dashboard.html'>
+  self.assertEqual(self.client.get("/dashboard").status_code, 200)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+D:\fun\iiot-intrusion-detection\tests\test_backend.py:106: ResourceWarning: unclosed file <_io.BufferedReader name='D:\\fun\\iiot-intrusion-detection\\frontend/detection.html'>
+  self.assertEqual(self.client.get("/detection").status_code, 200)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+Failed sign-in for 'analyst' from 127.0.0.1
+ok
+test_remember_me_extends_the_session_cookie (test_backend.BackendTests.test_remember_me_extends_the_session_cookie) ... ok
+test_repeated_failed_logins_are_throttled (test_backend.BackendTests.test_repeated_failed_logins_are_throttled) ... Failed sign-in for 'analyst' from 127.0.0.1
+Failed sign-in for 'analyst' from 127.0.0.1
+Failed sign-in for 'analyst' from 127.0.0.1
+Failed sign-in for 'analyst' from 127.0.0.1
+Failed sign-in for 'analyst' from 127.0.0.1 (locked out)
+ok
+test_short_password_and_bad_username_rejected (test_backend.BackendTests.test_short_password_and_bad_username_rejected) ... ok
+test_upload_predicts_stores_and_exports (test_backend.BackendTests.test_upload_predicts_stores_and_exports) ... ok
+test_upload_rejects_bad_files (test_backend.BackendTests.test_upload_rejects_bad_files) ... ok
+test_missing_schema_feature_is_reported (test_backend.FeatureExtractionTests.test_missing_schema_feature_is_reported) ... ok
+test_window_features_are_finite_and_schema_ordered (test_backend.FeatureExtractionTests.test_window_features_are_finite_and_schema_ordered) ... ok
+test_activity_buckets_follow_the_selected_range (test_dashboard_overview.DashboardOverviewTests.test_activity_buckets_follow_the_selected_range) ... ok
+test_affected_devices_are_local_addresses_of_flagged_records (test_dashboard_overview.DashboardOverviewTests.test_affected_devices_are_local_addresses_of_flagged_records) ... ok
+test_attack_events_group_records_by_device_attack_type_and_time (test_dashboard_overview.DashboardOverviewTests.test_attack_events_group_records_by_device_attack_type_and_time) ... ok
+test_devices_are_local_addresses_and_attack_sources_are_counted_once (test_dashboard_overview.DashboardOverviewTests.test_devices_are_local_addresses_and_attack_sources_are_counted_once) ... ok
+test_every_figure_follows_the_selected_period (test_dashboard_overview.DashboardOverviewTests.test_every_figure_follows_the_selected_period) ... ok
+test_every_figure_follows_the_selected_source (test_dashboard_overview.DashboardOverviewTests.test_every_figure_follows_the_selected_source) ... ok
+test_older_databases_gain_the_overview_index (test_dashboard_overview.DashboardOverviewTests.test_older_databases_gain_the_overview_index) ... ok
+test_unknown_scope_is_rejected_and_the_overview_needs_a_session (test_dashboard_overview.DashboardOverviewTests.test_unknown_scope_is_rejected_and_the_overview_needs_a_session) ... ok
+test_a_connection_attempt_names_its_opener_even_when_the_refusal_is_seen_first (test_device_monitoring.ConversationCaptureTests.test_a_connection_attempt_names_its_opener_even_when_the_refusal_is_seen_first)
+A port scan must be shown as coming from the scanner, not from its target. ... ok
+test_a_reply_is_attributed_to_the_device_that_started_the_conversation (test_device_monitoring.ConversationCaptureTests.test_a_reply_is_attributed_to_the_device_that_started_the_conversation) ... ok
+test_conversation_limit_emits_before_forgetting (test_device_monitoring.ConversationCaptureTests.test_conversation_limit_emits_before_forgetting) ... ok
+test_interface_grouping_keeps_consecutive_windows (test_device_monitoring.ConversationCaptureTests.test_interface_grouping_keeps_consecutive_windows) ... ok
+test_interleaved_devices_get_their_own_windows (test_device_monitoring.ConversationCaptureTests.test_interleaved_devices_get_their_own_windows) ... ok
+test_quiet_devices_are_flushed_after_the_time_limit (test_device_monitoring.ConversationCaptureTests.test_quiet_devices_are_flushed_after_the_time_limit) ... ok
+test_the_dashboards_own_port_is_left_out_of_the_capture (test_device_monitoring.ConversationCaptureTests.test_the_dashboards_own_port_is_left_out_of_the_capture) ... ok
+test_a_stopped_capture_keeps_showing_its_own_last_five_minutes (test_device_monitoring.DeviceStatsTests.test_a_stopped_capture_keeps_showing_its_own_last_five_minutes) ... ok
+test_counts_packets_results_and_series_per_device (test_device_monitoring.DeviceStatsTests.test_counts_packets_results_and_series_per_device) ... ok
+test_local_addresses (test_device_monitoring.DeviceStatsTests.test_local_addresses) ... ok
+test_only_the_busiest_devices_get_their_own_series (test_device_monitoring.DeviceStatsTests.test_only_the_busiest_devices_get_their_own_series) ... ok
+test_friendly_name_id_and_description_all_match (test_device_monitoring.InterfaceNameTests.test_friendly_name_id_and_description_all_match) ... ok
+test_a_simulated_window_is_stored_and_counted_as_simulated (test_device_monitoring.OriginTests.test_a_simulated_window_is_stored_and_counted_as_simulated) ... ok
+test_existing_database_gains_the_origin_column (test_device_monitoring.OriginTests.test_existing_database_gains_the_origin_column) ... ok
+test_enabled_simulator_is_controlled_through_the_api (test_device_monitoring.SimulatorApiTests.test_enabled_simulator_is_controlled_through_the_api) ... ok
+test_simulator_and_interface_list_need_a_session_and_the_enable_flag (test_device_monitoring.SimulatorApiTests.test_simulator_and_interface_list_need_a_session_and_the_enable_flag) ... ok
+test_attacks_are_validated_before_any_traffic_is_sent (test_device_monitoring.SimulatorTests.test_attacks_are_validated_before_any_traffic_is_sent) ... ok
+test_devices_send_traffic_and_an_attack_stops_by_itself (test_device_monitoring.SimulatorTests.test_devices_send_traffic_and_an_attack_stops_by_itself) ... ok
+test_only_loopback_addresses_are_accepted (test_device_monitoring.SimulatorTests.test_only_loopback_addresses_are_accepted) ... ok
+test_compare_marks_matches_units_and_unshared_features (test_feature_parity.ReplayTests.test_compare_marks_matches_units_and_unshared_features) ... ok
+test_replay_can_fill_every_feature_the_models_require (test_feature_parity.ReplayTests.test_replay_can_fill_every_feature_the_models_require)
+A live window must be convertible to the feature schema saved with the models. ... ok
+test_replay_groups_consecutive_windows_and_accounts_for_the_remainder (test_feature_parity.ReplayTests.test_replay_groups_consecutive_windows_and_accounts_for_the_remainder) ... ok
+test_reproduction_check_detects_a_different_official_run (test_feature_parity.ReplayTests.test_reproduction_check_detects_a_different_official_run) ... ok
+test_unequal_direction_counts_do_not_break_covariance (test_feature_parity.ReplayTests.test_unequal_direction_counts_do_not_break_covariance) ... ok
+test_an_error_equal_to_the_threshold_is_normal (test_inference_rule.TwoStageRuleTests.test_an_error_equal_to_the_threshold_is_normal) ... ok
+test_empty_batch_is_rejected (test_inference_rule.TwoStageRuleTests.test_empty_batch_is_rejected) ... ok
+test_only_anomalous_rows_are_classified (test_inference_rule.TwoStageRuleTests.test_only_anomalous_rows_are_classified) ... ok
+test_optional_attack_threshold_only_removes_attack_labels (test_inference_rule.TwoStageRuleTests.test_optional_attack_threshold_only_removes_attack_labels) ... ok
+test_rows_the_autoencoder_calls_normal_never_reach_the_ann (test_inference_rule.TwoStageRuleTests.test_rows_the_autoencoder_calls_normal_never_reach_the_ann) ... ok
+test_bundle_with_all_dataset_columns_keeps_the_iat_and_extractor_comparisons (test_live_feature_diagnosis.DiagnosisTests.test_bundle_with_all_dataset_columns_keeps_the_iat_and_extractor_comparisons) ... ok
+test_bundle_without_iat_reports_the_share_of_windows_called_normal (test_live_feature_diagnosis.DiagnosisTests.test_bundle_without_iat_reports_the_share_of_windows_called_normal) ... ok
+test_distances_are_measured_after_the_bundle_feature_transform (test_live_feature_diagnosis.DiagnosisTests.test_distances_are_measured_after_the_bundle_feature_transform)
+A final-03 scaler is fitted on log-compressed features; live values must be too. ... ok
+test_real_rows_use_the_project_class_names (test_live_feature_diagnosis.DiagnosisTests.test_real_rows_use_the_project_class_names)
+A bundle that stored MIRAI is compared with the predictor's answer MALWARE. ... ok
+test_a_limit_is_never_below_the_bundle_threshold (test_local_baseline.LearningTests.test_a_limit_is_never_below_the_bundle_threshold) ... ok
+test_a_period_that_teaches_nothing_keeps_the_earlier_limits (test_local_baseline.LearningTests.test_a_period_that_teaches_nothing_keeps_the_earlier_limits) ... ok
+test_cancel_and_forget (test_local_baseline.LearningTests.test_cancel_and_forget) ... ok
+test_each_conversation_gets_its_own_limit_above_its_normal_scores (test_local_baseline.LearningTests.test_each_conversation_gets_its_own_limit_above_its_normal_scores) ... ok
+test_learning_time_and_saved_file_are_validated (test_local_baseline.LearningTests.test_learning_time_and_saved_file_are_validated) ... ok
+test_limits_survive_a_restart_but_not_another_model (test_local_baseline.LearningTests.test_limits_survive_a_restart_but_not_another_model) ... ok
+test_scores_after_the_period_are_not_learned_and_silence_still_finishes_it (test_local_baseline.LearningTests.test_scores_after_the_period_are_not_learned_and_silence_still_finishes_it) ... ok
+test_too_few_batches_teach_nothing_about_that_conversation (test_local_baseline.LearningTests.test_too_few_batches_teach_nothing_about_that_conversation) ... ok
+test_learning_can_be_cancelled (test_local_baseline.MonitoringTests.test_learning_can_be_cancelled) ... ok
+test_learning_needs_a_running_capture (test_local_baseline.MonitoringTests.test_learning_needs_a_running_capture) ... ok
+test_normal_traffic_is_normal_after_learning_and_an_attack_still_stands_out (test_local_baseline.MonitoringTests.test_normal_traffic_is_normal_after_learning_and_an_attack_still_stands_out) ... ok
+test_a_record_at_or_below_its_own_threshold_is_normal_and_skips_the_ann (test_local_baseline.ThresholdPerRecordTests.test_a_record_at_or_below_its_own_threshold_is_normal_and_skips_the_ann) ... ok
+test_thresholds_must_match_the_records (test_local_baseline.ThresholdPerRecordTests.test_thresholds_must_match_the_records) ... ok
+test_alert_threshold_keeps_the_benign_false_positive_rate_inside_the_target (test_model_development.AnnTrainingLogicTests.test_alert_threshold_keeps_the_benign_false_positive_rate_inside_the_target) ... ok
+test_autoencoder_selection_averages_over_attack_categories (test_model_development.AnnTrainingLogicTests.test_autoencoder_selection_averages_over_attack_categories) ... ok
+test_class_sampling_shares_follow_the_balance_setting (test_model_development.AnnTrainingLogicTests.test_class_sampling_shares_follow_the_balance_setting) ... ok
+test_decision_rule_and_recorded_operating_points (test_model_development.AnnTrainingLogicTests.test_decision_rule_and_recorded_operating_points) ... ok
+test_macro_f1_gives_every_class_the_same_weight (test_model_development.AnnTrainingLogicTests.test_macro_f1_gives_every_class_the_same_weight) ... ok
+test_normalized_anomaly_score_puts_features_on_the_same_footing (test_model_development.AnnTrainingLogicTests.test_normalized_anomaly_score_puts_features_on_the_same_footing) ... ok
+test_original_labels_map_onto_the_eight_categories (test_model_development.AnnTrainingLogicTests.test_original_labels_map_onto_the_eight_categories) ... ok
+test_outcome_table_separates_attack_unclassified_and_normal (test_model_development.AnnTrainingLogicTests.test_outcome_table_separates_attack_unclassified_and_normal) ... ok
+test_predictor_applies_the_saved_transform_and_alert_threshold (test_model_development.AnnTrainingLogicTests.test_predictor_applies_the_saved_transform_and_alert_threshold) ... ok
+test_signed_log_transform_is_monotonic_and_defined_everywhere (test_model_development.AnnTrainingLogicTests.test_signed_log_transform_is_monotonic_and_defined_everywhere) ... ok
+test_two_stage_point_reports_what_each_stage_loses (test_model_development.AnnTrainingLogicTests.test_two_stage_point_reports_what_each_stage_loses) ... ok
+test_audit_checks_grouped_duplicate_and_conflict_counts (test_model_development.DataTests.test_audit_checks_grouped_duplicate_and_conflict_counts) ... ok
+test_audit_compares_only_the_model_features_of_a_full_dataset_file (test_model_development.DataTests.test_audit_compares_only_the_model_features_of_a_full_dataset_file)
+A CICIoT2023 file holds all 46 columns; the removed ones must not influence the audit. ... ok
+test_cached_input_is_independent_of_persistent_run_storage (test_model_development.DataTests.test_cached_input_is_independent_of_persistent_run_storage) ... ok
+test_capture_group_isolation (test_model_development.DataTests.test_capture_group_isolation) ... ok
+test_capture_groups_reject_merged_multi_label_files (test_model_development.DataTests.test_capture_groups_reject_merged_multi_label_files) ... ok
+test_capture_policy_groups_by_source_file_and_reports_isolation (test_model_development.DataTests.test_capture_policy_groups_by_source_file_and_reports_isolation) ... ok
+test_capture_policy_prefers_a_session_identifier_column (test_model_development.DataTests.test_capture_policy_prefers_a_session_identifier_column) ... ok
+test_evaluation_and_export_with_deterministic_doubles (test_model_development.DataTests.test_evaluation_and_export_with_deterministic_doubles) ... ok
+test_label_mapping_is_explicit (test_model_development.DataTests.test_label_mapping_is_explicit) ... ok
+test_model_features_are_the_25_dataset_columns_a_packet_window_can_reproduce (test_model_development.DataTests.test_model_features_are_the_25_dataset_columns_a_packet_window_can_reproduce) ... ok
+test_preprocessing_is_grouped_by_vector_and_scaler_is_train_only (test_model_development.DataTests.test_preprocessing_is_grouped_by_vector_and_scaler_is_train_only) ... ok
+test_raw_headers_reject_duplicate_required_column (test_model_development.DataTests.test_raw_headers_reject_duplicate_required_column) ... ok
+test_single_session_classes_are_divided_into_ordered_blocks (test_model_development.DataTests.test_single_session_classes_are_divided_into_ordered_blocks) ... ok
+test_supplement_adds_only_chosen_categories_and_deduplicates (test_model_development.DataTests.test_supplement_adds_only_chosen_categories_and_deduplicates) ... ok
+test_train_calibrate_evaluate_export_and_reload (test_model_development.DataTests.test_train_calibrate_evaluate_export_and_reload)
+A real (tiny, CPU, three-epoch) run of every stage on the synthetic rows. ... WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1797148599.415503   24540 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1797148623.472560   24540 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1797148628.669507   24540 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: SSE3 SSE4.1 SSE4.2 AVX AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING:tensorflow:TensorFlow GPU support is not available on native Windows for TensorFlow >= 2.11. Even if CUDA/cuDNN are installed, GPU will not be used. Please use WSL2 or the TensorFlow-DirectML plugin.
+D:\fun\iiot-intrusion-detection\.venv-win\Lib\site-packages\keras\src\backend\tensorflow\core.py:172: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  return np.array(x)
+D:\fun\iiot-intrusion-detection\.venv-win\Lib\site-packages\keras\src\backend\tensorflow\core.py:172: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  return np.array(x)
+WARNING:tensorflow:5 out of the last 13 calls to <function TensorFlowTrainer._make_function.<locals>.multi_step_on_iterator at 0x000001C17A7AA3E0> triggered tf.function retracing. Tracing is expensive and the excessive number of tracings could be due to (1) creating @tf.function repeatedly in a loop, (2) passing tensors with different shapes, (3) passing Python objects instead of tensors. For (1), please define your @tf.function outside of the loop. For (2), @tf.function has reduce_retracing=True option that can avoid unnecessary retracing. For (3), please refer to https://www.tensorflow.org/guide/function#controlling_retracing and https://www.tensorflow.org/api_docs/python/tf/function for  more details.
+D:\fun\iiot-intrusion-detection\.venv-win\Lib\site-packages\keras\src\backend\tensorflow\core.py:172: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  return np.array(x)
+WARNING:tensorflow:5 out of the last 13 calls to <function TensorFlowTrainer._make_function.<locals>.multi_step_on_iterator at 0x000001C17EB7BCE0> triggered tf.function retracing. Tracing is expensive and the excessive number of tracings could be due to (1) creating @tf.function repeatedly in a loop, (2) passing tensors with different shapes, (3) passing Python objects instead of tensors. For (1), please define your @tf.function outside of the loop. For (2), @tf.function has reduce_retracing=True option that can avoid unnecessary retracing. For (3), please refer to https://www.tensorflow.org/guide/function#controlling_retracing and https://www.tensorflow.org/api_docs/python/tf/function for  more details.
+D:\fun\iiot-intrusion-detection\.venv-win\Lib\site-packages\keras\src\backend\tensorflow\core.py:172: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  return np.array(x)
+D:\fun\iiot-intrusion-detection\.venv-win\Lib\site-packages\keras\src\backend\tensorflow\core.py:172: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  return np.array(x)
+D:\fun\iiot-intrusion-detection\.venv-win\Lib\site-packages\keras\src\backend\tensorflow\core.py:172: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  return np.array(x)
+ok
+test_unknown_labels_persist_audit_and_block_preprocessing (test_model_development.DataTests.test_unknown_labels_persist_audit_and_block_preprocessing) ... ok
+test_untrained_models_evaluate_export_and_reload_on_cpu (test_model_development.DataTests.test_untrained_models_evaluate_export_and_reload_on_cpu) ... D:\fun\iiot-intrusion-detection\.venv-win\Lib\site-packages\keras\src\backend\tensorflow\core.py:172: DeprecationWarning: __array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword
+  return np.array(x)
+ok
+test_balanced_threshold_counts_every_attack_category_equally (test_model_development.EvaluationTests.test_balanced_threshold_counts_every_attack_category_equally) ... ok
+test_fixed_false_positive_rate_operating_point (test_model_development.EvaluationTests.test_fixed_false_positive_rate_operating_point) ... ok
+test_non_numeric_value_masks_are_distinct (test_model_development.EvaluationTests.test_non_numeric_value_masks_are_distinct) ... ok
+test_threshold_objective_and_equality_rule (test_model_development.EvaluationTests.test_threshold_objective_and_equality_rule) ... ok
+test_undefined_precision_and_binary_rates (test_model_development.EvaluationTests.test_undefined_precision_and_binary_rates) ... ok
+test_an_error_equal_to_the_threshold_is_normal (test_model_development.InferenceTests.test_an_error_equal_to_the_threshold_is_normal) ... ok
+test_missing_duplicate_and_nonfinite_input (test_model_development.InferenceTests.test_missing_duplicate_and_nonfinite_input) ... ok
+test_only_anomalies_reach_the_ann (test_model_development.InferenceTests.test_only_anomalies_reach_the_ann) ... ok
+test_per_record_error_and_validation (test_model_development.InferenceTests.test_per_record_error_and_validation) ... ok
+test_reordered_features_ignore_metadata_and_labels (test_model_development.InferenceTests.test_reordered_features_ignore_metadata_and_labels) ... ok
+test_every_code_cell_is_valid_python (test_notebook_sync.NotebookSyncTests.test_every_code_cell_is_valid_python) ... ok
+test_notebook_defines_the_training_and_inference_logic_it_calls (test_notebook_sync.NotebookSyncTests.test_notebook_defines_the_training_and_inference_logic_it_calls) ... ok
+test_shared_definitions_match_the_python_modules (test_notebook_sync.NotebookSyncTests.test_shared_definitions_match_the_python_modules) ... ok
+test_fixture_expectations_follow_the_two_stage_rule (test_operating_points.RescoringTests.test_fixture_expectations_follow_the_two_stage_rule) ... ok
+test_stored_names_are_translated_to_the_current_class_list (test_operating_points.RescoringTests.test_stored_names_are_translated_to_the_current_class_list) ... ok
+test_the_file_is_reproduced_under_the_rule_it_was_written_with (test_operating_points.RescoringTests.test_the_file_is_reproduced_under_the_rule_it_was_written_with) ... ok
+test_two_stage_reports_an_attack_only_inside_the_anomalies (test_operating_points.RescoringTests.test_two_stage_reports_an_attack_only_inside_the_anomalies) ... ok
+test_capture_is_stopped_when_stop_races_start (test_production.ProductionTests.test_capture_is_stopped_when_stop_races_start) ... ok
+test_cross_origin_writes_are_refused (test_production.ProductionTests.test_cross_origin_writes_are_refused) ... Rejected cross-origin POST /api/auth/register from origin='https://evil.example' referer=None ip=127.0.0.1
+Rejected cross-origin POST /api/auth/register from origin=None referer='https://evil.example/form.html' ip=127.0.0.1
+Rejected cross-origin POST /api/auth/logout from origin='null' referer=None ip=127.0.0.1
+ok
+test_dashboard_cache_refreshes_after_any_write (test_production.ProductionTests.test_dashboard_cache_refreshes_after_any_write) ... ok
+test_database_uses_write_ahead_logging (test_production.ProductionTests.test_database_uses_write_ahead_logging) ... ok
+test_health_hides_capture_interface_from_anonymous_clients (test_production.ProductionTests.test_health_hides_capture_interface_from_anonymous_clients) ... ok
+test_invalid_late_row_leaves_no_partial_batch (test_production.ProductionTests.test_invalid_late_row_leaves_no_partial_batch) ... ok
+test_invalid_numeric_setting_fails_clearly (test_production.ProductionTests.test_invalid_numeric_setting_fails_clearly) ... ok
+test_login_failure_table_stays_bounded (test_production.ProductionTests.test_login_failure_table_stays_bounded) ... ok
+test_manage_cli_creates_an_account_that_can_sign_in (test_production.ProductionTests.test_manage_cli_creates_an_account_that_can_sign_in) ... ok
+test_old_failures_expire_before_a_lockout (test_production.ProductionTests.test_old_failures_expire_before_a_lockout) ... ok
+test_registration_can_be_disabled (test_production.ProductionTests.test_registration_can_be_disabled) ... ok
+test_security_headers_and_csp_hash_match_inline_script (test_production.ProductionTests.test_security_headers_and_csp_hash_match_inline_script) ... C:\Users\vamsi krishna\AppData\Local\Programs\Python\Python311\Lib\unittest\case.py:579: ResourceWarning: unclosed file <_io.BufferedReader name='D:\\fun\\iiot-intrusion-detection\\frontend/index.html'>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_server_enforces_each_session_lifetime (test_production.ProductionTests.test_server_enforces_each_session_lifetime) ... ok
+test_startup_warnings_for_network_exposure (test_production.ProductionTests.test_startup_warnings_for_network_exposure) ... ok
+test_stored_category_names_are_renamed_once (test_production.ProductionTests.test_stored_category_names_are_renamed_once) ... ok
+test_summary_counts_normal_anomalous_and_attack_records (test_production.ProductionTests.test_summary_counts_normal_anomalous_and_attack_records) ... ok
+test_traffic_charts_freeze_when_a_capture_ends (test_production.ProductionTests.test_traffic_charts_freeze_when_a_capture_ends) ... ok
+test_unexpected_errors_do_not_leak_details (test_production.ProductionTests.test_unexpected_errors_do_not_leak_details) ... ok
+test_upload_keeps_only_the_preview_in_memory_but_stores_every_row (test_production.ProductionTests.test_upload_keeps_only_the_preview_in_memory_but_stores_every_row) ... ok
+
+----------------------------------------------------------------------
+Ran 139 tests in 325.332s
+
+OK
