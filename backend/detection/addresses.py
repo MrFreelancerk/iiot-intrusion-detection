@@ -19,6 +19,7 @@ computer is no longer attached to are classified without that knowledge.
 """
 
 import ipaddress
+import socket
 import threading
 import time
 
@@ -27,6 +28,10 @@ BROADCAST_REFRESH_SECONDS = 300       # the routing table is read again after fi
 
 _cache_lock = threading.Lock()
 _cache = {"read_at": None, "addresses": frozenset()}
+# Which addresses are this computer's own and which are the routers it reaches the internet
+# through. Pages name them ("This computer", "Router") so that a person need not know them.
+IDENTITY_REFRESH_SECONDS = 60
+_identity = {"read_at": None, "own": frozenset(), "gateways": frozenset()}
 
 
 def peer_kind(address, broadcasts=frozenset()):
@@ -151,3 +156,65 @@ def interface_networks(addresses=(), interface=None):
         return networks_from_routes(conf.route.routes, addresses, interface)
     except Exception:  # no Scapy, or a routing table it could not read
         return []
+
+
+def _own_addresses():
+    """The addresses of this computer's adapters right now, IPv4 and IPv6."""
+    found = set()
+    try:
+        for entry in socket.getaddrinfo(socket.gethostname(), None):
+            found.add(str(entry[4][0]).split("%", 1)[0])
+    except OSError:  # a host name that does not resolve: no address is called its own
+        pass
+    return frozenset(found)
+
+
+def _default_gateways():
+    """The routers of this computer's default routes, read from Scapy's routing table."""
+    try:
+        from scapy.all import conf
+        conf.route.resync()
+        return frozenset(str(route[2]) for route in conf.route.routes
+                         if int(route[0]) == 0 and int(route[1]) == 0
+                         and str(route[2]) not in ("", "0.0.0.0"))
+    except Exception:  # no Scapy, or a routing table it could not read
+        return frozenset()
+
+
+def network_identity(clock=time.monotonic):
+    """This computer's own addresses and its routers, read at most once a minute."""
+    now = clock()
+    with _cache_lock:
+        read_at = _identity["read_at"]
+        if read_at is not None and now - read_at < IDENTITY_REFRESH_SECONDS:
+            return {"own": _identity["own"], "gateways": _identity["gateways"]}
+    own, gateways = _own_addresses(), _default_gateways()
+    with _cache_lock:
+        _identity.update(read_at=now, own=own, gateways=gateways)
+    return {"own": own, "gateways": gateways}
+
+
+def describe_addresses(addresses, broadcasts=frozenset(), names=None, identity=None):
+    """What each address is, in the terms a page shows to a person.
+
+    Returns {address: {"kind", "role", "name"}}. `kind` is `local`, `internet` or `group`
+    (`peer_kind`). `role` is "self" for an address of this computer, "gateway" for the
+    router of its default route, else None; both describe the network this computer is on
+    now, so records of an earlier network are only named when the address still fits.
+    `name` comes from `names` (the simulated devices have names), else None.
+    """
+    identity = network_identity() if identity is None else identity
+    names = names or {}
+    described = {}
+    for address in addresses:
+        if not address:
+            continue
+        text = str(address)
+        kind = peer_kind(text, broadcasts)
+        role = None
+        if text in identity["own"]:
+            role = "self"
+        elif kind == "local" and text in identity["gateways"]:
+            role = "gateway"
+        described[text] = {"kind": kind, "role": role, "name": names.get(text)}
+    return described

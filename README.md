@@ -71,7 +71,7 @@ again while it runs only opens the browser.
 
 | Page | What it does |
 |---|---|
-| Dashboard | Results of all your CSV uploads and captures: KPIs, traffic over time, outcomes and attack types, records by verdict and protocol, scores against the limit, top conversations, devices. Every panel has content on a network without an attack. Choose the source and the period: hour, day, week, month or all time. |
+| Dashboard | Results of all your CSV uploads and captures: KPIs, traffic over time, outcomes and attack types, records by verdict and protocol, how unusual the traffic was, the busiest connections and the devices on the network, each with its finding in one sentence. Every panel has content on a network without an attack. Choose the source and the period: hour, day, week, month or all time. |
 | Real-Time Monitoring | Captures a network interface and checks the traffic as it arrives. Results for the last 15 minutes, hour, day, week or month. |
 | Detection & History | Every analysed batch with the model's evidence; filter and export to CSV. |
 | Dataset Upload | Analyse a CICIoT2023-format CSV file. |

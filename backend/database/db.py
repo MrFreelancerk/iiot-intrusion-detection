@@ -663,7 +663,10 @@ def pair_outcomes(path, source="all", since=None, user_id=None):
 def device_outcomes(path, source="all", since=None, user_id=None, pairs=None):
     """Traffic outcome breakdown per IP address (deduplicated per record).
 
-    `pairs` is the result of `pair_outcomes` for the same scope, when the caller has it.
+    `attacks` counts the suspected attack records an address sent or received;
+    `attacks_sent` and `attacks_received` say which, so a page can tell the suspected
+    attacker from its target. `pairs` is the result of `pair_outcomes` for the same
+    scope, when the caller has it.
     """
     if pairs is None:
         pairs = pair_outcomes(path, source, since, user_id)
@@ -672,10 +675,15 @@ def device_outcomes(path, source="all", since=None, user_id=None, pairs=None):
         for address in {pair["source_ip"], pair["destination_ip"]}:
             if address is None:
                 continue
-            entry = totals.setdefault(address, {"address": address, "normal": 0, "unclassified": 0, "attacks": 0})
+            entry = totals.setdefault(address, {"address": address, "normal": 0, "unclassified": 0, "attacks": 0,
+                                                "attacks_sent": 0, "attacks_received": 0})
             entry["normal"] += pair["normal"]
             entry["unclassified"] += pair["unclassified"]
             entry["attacks"] += pair["attacks"]
+            if address == pair["source_ip"]:
+                entry["attacks_sent"] += pair["attacks"]
+            if address == pair["destination_ip"]:
+                entry["attacks_received"] += pair["attacks"]
     return sorted(
         totals.values(),
         key=lambda row: (-(row["unclassified"] + row["attacks"]), -row["normal"], row["address"]),
@@ -688,19 +696,21 @@ def conversation_outcomes(pairs, limit=6):
     A conversation is one direction of a pair of addresses (sender, receiver), so an
     attacker and its target stay apart from the target's answers. On a network without
     an attack the list is its main flows; an attack moves to the top. `count` is the
-    number of conversations in the scope, of which `items` holds the first `limit`.
+    number of conversations in the scope and `with_attacks` how many of them hold
+    suspected attacks; `items` holds the first `limit`.
     """
     rows = [pair for pair in pairs if pair["source_ip"] and pair["destination_ip"]]
     rows.sort(key=lambda row: (-row["attacks"], -(row["normal"] + row["unclassified"] + row["attacks"]),
                                row["source_ip"], row["destination_ip"]))
-    return {"count": len(rows), "items": rows[:limit]}
+    return {"count": len(rows), "with_attacks": sum(row["attacks"] > 0 for row in rows), "items": rows[:limit]}
 
 
 def upload_outcomes(path, source="all", since=None, user_id=None, limit=6):
     """Outcome counts per uploaded file of the scope, newest first.
 
     Uploaded records carry no addresses, so the file is what they can be told apart by.
-    `count` is the number of files in the scope, of which `items` holds the newest `limit`.
+    `count` is the number of files in the scope and `with_attacks` how many of them hold
+    suspected attacks; `items` holds the newest `limit`.
     """
     scope, params = _scope(source, since, user_id=user_id)
     with connection(path) as con:
@@ -715,7 +725,8 @@ def upload_outcomes(path, source="all", since=None, user_id=None, limit=6):
             GROUP BY b.id
             ORDER BY b.id DESC
         """, params).fetchall()
-    return {"count": len(rows), "items": [dict(row) for row in rows[:limit]]}
+    return {"count": len(rows), "with_attacks": sum(row["attacks"] > 0 for row in rows),
+            "items": [dict(row) for row in rows[:limit]]}
 
 
 def verdict_protocol_matrix(path, source="all", since=None, user_id=None, max_protocols=6):

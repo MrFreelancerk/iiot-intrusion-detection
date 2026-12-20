@@ -125,7 +125,7 @@ ignored by Git.
 |---|---|---|
 | `/login` | `index.html` | sign in |
 | `/register` | `register.html` | create account |
-| `/dashboard` | `dashboard.html` | security overview with a source and period selector, six KPI cards (§14), traffic and flagged records over the selected time, traffic outcomes with the attack types, records by verdict and protocol, scores against the limit, top conversations, devices by outcome, recent detection alerts and system status (§14, §23) |
+| `/dashboard` | `dashboard.html` | security overview with a source and period selector, six KPI cards (§14), traffic and flagged records over the selected time, traffic outcomes with the attack types, records by verdict and protocol, how unusual the traffic was, busiest connections, devices on the network, recent detection alerts and system status (§14, §23) |
 | `/upload` | `upload.html` | CSV upload, preview, download predictions |
 | `/evaluation` | `evaluation.html` | held-out metrics, class-wise report, 13 training graphs, provenance |
 | `/monitoring` | `monitoring.html` | one "Live monitoring" card that starts and stops a capture on a real network or the simulated test environment and learns normal traffic after every start (§15, §16), packet counters, device filter, traffic breakdown over time, packets per second by device, protocol mix, suspected attacks per device, device cards, anomaly-score chart |
@@ -1058,27 +1058,43 @@ loaded the monitoring page in each state without a script error. **Not checked:*
 device joining a real network, a real change of network during a capture, an attack on a real
 network, and a capture from the gateway of a network or a mirror port.
 
-## 23. Dashboard panels that have content with and without attacks (2026-12-20)
+## 23. Dashboard panels that have content with and without attacks, in plain words (2026-12-20)
 
 On a network without an attack three of the dashboard's panels were empty: the attack ×
 protocol matrix, the attack categories and the attack incidents drew attack records only.
 An empty panel says nothing about a healthy network. The three panels now cover every
 record of the selection and show the attacks among them when there are some.
 
+A first version of the new panels used the terms of the detector ("0.5×", "unconfirmed",
+"34 / 7.4k", bare addresses) and could not be read without knowing them. The three panels of
+the lower row were written again for a reader who has never seen an intrusion detector: the
+title asks a plain question, one sentence at the top answers it (with a green or red mark),
+devices are named by what they are, and every number has a word beside it.
+
 | Panel | Before | Now | Without attacks | With attacks |
 |---|---|---|---|---|
 | Traffic by verdict and protocol | Attack type × protocol, attack records only | Verdict × protocol for every record: the rows "Normal" and "Unconfirmed", then one row per attack type; a row is shaded in its own colour, darker for more records (logarithmic), with a total | Normal and unconfirmed traffic per protocol; a row "Suspected attacks" with a dash in every cell | One row per attack type beside the ordinary traffic |
-| Score against the limit | (Detected attack categories, a ring of attack records) | Records by reconstruction error ÷ the limit that judged them, in five bands, the limit drawn between the second and the third | How far normal traffic stays below its limits, and how far the few isolated anomalies are above them | The bands above the limit fill with attack records |
-| Top conversations | (Attack incidents by type, bars of attack bursts) | The busiest sender → receiver pairs with their outcome split; conversations with suspected attacks come first; uploaded files, which carry no addresses, are listed by file name | The main flows of the network | Attacker → target at the top |
+| How unusual was the traffic? | (Detected attack categories, a ring of attack records) | Records by how far their score was from the limit that judged them. Two groups, "Within the normal range" (well within it, close to the limit) and "Above the normal range" (slightly, clearly, far above), with the limit drawn between them | "99.5% of the records stayed within their normal range. 34 went above it, none as part of an attack." | "50.0% of the records went above their normal range, 231 of them as suspected attacks." |
+| Busiest connections | (Attack incidents by type, bars of attack bursts) | Who sent traffic to whom, with the finding in words ("All normal", "2 unusual · no attack", "135 suspected attack records") and the number of records it rests on; uploaded files, which carry no addresses, are listed by name | The main flows: "This computer → Internet host" | Attacker → target at the top |
+| Devices on the network | Addresses with "34 / 7.4k · 0% flagged" | Each local device by name with its finding; a device with suspected attack records says whether it sent them ("Suspected attacker") or received them ("Suspected target") | "2 local devices seen, none sent suspected attack traffic." | "Of 6 local devices, 2 sent suspected attack traffic and 1 received it." |
 | Traffic outcomes | Three rows: normal, suspected attacks, unconfirmed | The same rows; under "Suspected attacks" one line per attack type with records, separate incidents and the classifier's mean confidence | Unchanged | Attack types and incidents, which the two removed charts showed |
 
+- **Names instead of addresses.** `GET /api/dashboard` returns `addresses`: for every address on
+  the page its kind (local device, internet host, group address) and, where it applies, its role:
+  an address of this computer ("This computer", or "Monitoring computer" when the page is opened
+  from another computer) and the router of its default route ("Router"); simulated devices keep
+  their names. The roles describe the network the computer is on now
+  (`addresses.describe_addresses`, read at most once a minute) and are not part of the cached
+  figures. The address stays visible under the name.
+- **Attacker or target.** `db.device_outcomes` returns `attacks_sent` and `attacks_received`
+  beside `attacks`; `conversations` and `uploads` return `with_attacks`.
 - **Uploaded files by protocol.** A record of the dataset format has no protocol name, only
   the shares of its flow that were TCP, UDP, ICMP or ARP. The largest of the four is now
   stored as the record's protocol when a file is analysed (`DetectionService._attach_upload_protocol`),
   so uploads appear in the matrix by protocol. A record with none of the four (the GRE floods
   of the sample file) and every record uploaded before this change appear under OTHER.
-- **A selection of uploaded files only** has no devices: the panel "Devices by traffic outcome"
-  steps aside and the other two share the row.
+- **A selection of uploaded files only** has no devices: the panel "Devices on the network"
+  steps aside and the other two share the row; "Busiest connections" becomes "Uploaded files".
 - **One or two time buckets** (the first minutes of a capture, one uploaded file) drew an
   invisible line in "Traffic & threats over time"; the values are now drawn as points.
 - **Narrow screens.** The outcomes panel kept half the width below 760 px because the
@@ -1086,19 +1102,23 @@ record of the selection and show the attacks among them when there are some.
 - **Server.** `db.verdict_protocol_matrix` (replaces `attack_protocol_matrix` and the unused
   `protocol_outcomes`), `db.pair_outcomes` read once for the devices and for
   `db.conversation_outcomes`, `db.upload_outcomes`; `GET /api/dashboard` returns
-  `verdict_protocol_matrix`, `conversations`, `uploads` and no longer `attack_protocol_matrix`,
-  `protocol_outcomes` and `attack_categories`. The score bands were already returned
-  (`error_ratio_buckets`) and are now shown. A click on a cell opens the records of that
-  verdict as before.
+  `verdict_protocol_matrix`, `conversations`, `uploads`, `addresses` and no longer
+  `attack_protocol_matrix`, `protocol_outcomes` and `attack_categories`. The score bands were
+  already returned (`error_ratio_buckets`) and are now shown. A click on a cell of the matrix
+  opens the records of that verdict as before; a device row opens the flagged records only
+  when the device has some.
 - **Checked** in headless Edge, light and dark, 1,600 and 400 px wide, without a script error:
   a new account (every panel says that nothing was analysed), a capture without attacks, a
   capture with a scan by a never-learned device and a flood by a learned device, the sample
   upload alone, and all three together; and a copy of the owner's capture of 7,364 records
-  without an attack (matrix: 7,136 TCP, 179 UDP and 15 ARP normal, 26 TCP and 8 UDP
-  unconfirmed; 99.5% of the records at or below their limit). The clicks of the matrix and of
-  the attack types were checked against the filters they open.
+  without an attack (the laptop named "This computer", the hotspot phone "Router"). The clicks
+  of the matrix, of the attack types and of the device rows were checked against what they open.
+- **Not checked.** Whether readers without a background in security understand the panels was
+  not tested with such readers. The role "Router" was seen on one network only (a phone hotspot).
 - **Not changed.** Chapters 16 and 17 of the report and their screenshots still describe the
   earlier dashboard.
 
 Pictures: `docs/screenshots/dashboard-no-attack-desktop.png`,
-`docs/screenshots/dashboard-attack-desktop.png`, `docs/screenshots/new-account-dashboard-desktop.png`.
+`docs/screenshots/dashboard-attack-desktop.png`, `docs/screenshots/new-account-dashboard-desktop.png`;
+the three panels alone: `docs/screenshots/dashboard-panels-no-attack-desktop.png` and
+`docs/screenshots/dashboard-panels-attack-desktop.png`.

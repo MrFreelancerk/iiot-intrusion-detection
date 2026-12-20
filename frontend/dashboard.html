@@ -125,39 +125,49 @@
       </section>
 
       <section class="grid grid-3 dash-enter dash-section-3" id="evidence-row" style="margin-top:18px">
-        <div class="card chart-card">
+        <div class="card chart-card plain-panel">
           <div class="card-header">
-            <h2>Score against the limit</h2>
+            <h2>How unusual was the traffic?</h2>
           </div>
-          <p class="hint" id="score-note">How far each record was from the limit that judged it</p>
-          <ul id="score-bands" class="score-bands hidden"
-              aria-label="Records by reconstruction error as a multiple of their limit"></ul>
+          <p class="hint">The model gives every record (one small batch of traffic, or one row of an uploaded
+            file) a score for how unusual it looks. A record that scores above its limit is flagged.</p>
+          <p class="panel-takeaway hidden" id="score-takeaway"></p>
+          <ul id="score-bands" class="score-bands hidden" aria-label="Records by how far their score was from the limit"></ul>
           <p id="score-empty" class="empty hidden">No analyzed records in this selection.</p>
         </div>
 
-        <div class="card chart-card">
+        <div class="card chart-card plain-panel">
           <div class="card-header">
-            <h2 id="conversations-title">Top conversations</h2>
+            <h2 id="conversations-title">Busiest connections</h2>
           </div>
-          <p class="hint" id="conversations-note">Sender to receiver · suspected attacks first, then busiest</p>
-          <ul id="conversations-ranked" class="device-list hidden" aria-label="Conversations and uploaded files by traffic outcome"></ul>
+          <p class="hint" id="conversations-note">Which device sent traffic to which. A connection with a suspected
+            attack is listed first.</p>
+          <p class="panel-takeaway hidden" id="conversations-takeaway"></p>
+          <ul class="device-legend hidden" id="conversations-legend" aria-label="What the colours of the bars mean">
+            <li><span class="device-swatch normal" aria-hidden="true"></span>Normal</li>
+            <li><span class="device-swatch unclassified" aria-hidden="true"></span>Unusual, no attack</li>
+            <li><span class="device-swatch attack" aria-hidden="true"></span>Suspected attack</li>
+          </ul>
+          <ul id="conversations-ranked" class="device-list hidden" aria-label="Connections and uploaded files with what was found in them"></ul>
           <p id="conversations-empty" class="empty hidden">No analyzed records in this selection.</p>
         </div>
 
-        <div class="card chart-card" id="devices-card">
+        <div class="card chart-card plain-panel" id="devices-card">
           <div class="card-header">
-            <h2>Devices by traffic outcome</h2>
+            <h2>Devices on the network</h2>
           </div>
-          <p class="hint" id="devices-note">Top local IPs · Normal vs. flagged</p>
+          <p class="hint" id="devices-note">Every local device in this selection, and what was found in the traffic it
+            sent or received.</p>
+          <p class="panel-takeaway hidden" id="devices-takeaway"></p>
           <div id="devices-chart-box">
-            <ul class="device-legend" aria-label="Traffic outcomes legend">
+            <ul class="device-legend" aria-label="What the colours of the bars mean">
               <li><span class="device-swatch normal" aria-hidden="true"></span>Normal</li>
-              <li><span class="device-swatch unclassified" aria-hidden="true"></span>Unconfirmed</li>
-              <li><span class="device-swatch attack" aria-hidden="true"></span>Attacks</li>
+              <li><span class="device-swatch unclassified" aria-hidden="true"></span>Unusual, no attack</li>
+              <li><span class="device-swatch attack" aria-hidden="true"></span>Suspected attack</li>
             </ul>
-            <ul id="devices-ranked" class="device-list hidden" aria-label="Top local IPs by traffic outcome"></ul>
+            <ul id="devices-ranked" class="device-list hidden" aria-label="Local devices with what was found in their traffic"></ul>
           </div>
-          <p id="devices-empty" class="empty hidden">No local IP records in this selection.</p>
+          <p id="devices-empty" class="empty hidden">No local devices in this selection.</p>
         </div>
       </section>
 

@@ -11,7 +11,7 @@ from flask import Blueprint, Response, current_app, jsonify, request, send_from_
 
 from backend.config import DISPLAY_TIMEZONE
 from backend.database import db
-from backend.detection.addresses import local_broadcasts
+from backend.detection.addresses import describe_addresses, local_broadcasts
 from backend.detection.confirmation import RULE as CONFIRMATION_RULE
 from backend.detection.device_stats import is_local_address
 from backend.detection.live_monitor import list_interfaces, selectable_interfaces
@@ -177,12 +177,27 @@ def dashboard():
     user_id = session["user_id"]
     stored = service.cached(("dashboard", user_id, source, since),
                             lambda: _dashboard_data(settings.database_path, source, period, since, user_id))
+    # What the addresses on the page are ("this computer", "router", "internet host"). It
+    # depends on the network this computer is on now, so it is not part of the cached figures.
+    shown = {row["address"] for row in stored["kpis"]["device_outcomes"]}
+    for row in stored["conversations"]["items"]:
+        shown.update((row["source_ip"], row["destination_ip"]))
     return jsonify({
         **stored,
+        "addresses": describe_addresses(shown, local_broadcasts(), _simulated_device_names()),
         "scope": {"source": source, "range": period, "since": since.isoformat() if since else None},
         "monitor": monitor.view(user_id),
         "model": service.status(),
     })
+
+
+def _simulated_device_names():
+    """Names of the simulated devices by address, for records of the test environment."""
+    try:
+        from simulator.network import DEVICES
+    except Exception:  # the simulator package is optional
+        return {}
+    return {device["address"]: device["name"] for device in DEVICES}
 
 
 @api_bp.post("/upload")

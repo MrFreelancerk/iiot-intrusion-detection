@@ -539,15 +539,90 @@ function inspectAttackCategory(category) {
   }
 }
 
-/* How far the records were from the limit that judged them: the reconstruction error as a
-   multiple of the limit, in five bands. Normal traffic fills the bands below the limit, so the
-   panel shows the margin of a healthy network; anomalies and attacks fill the bands above it. */
+/* ------------------------------------------------------------------------------------------
+   Three panels written for someone who has never seen an intrusion detector. Each asks one
+   plain question in its title, answers it in one sentence (the takeaway), names devices by
+   what they are instead of by address alone, and puts a word beside every number.
+   ------------------------------------------------------------------------------------------ */
+
+/* What each address on the page is, as the server describes it (`addresses` of the answer). */
+let addressBook = {};
+// "This computer" is only true where the browser runs on the computer that monitors.
+const BROWSER_ON_MONITOR = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
+/* The name and the address of one end of a connection: "This computer · 192.168.1.20". */
+function endpoint(address) {
+  const info = addressBook[address] || {};
+  const simulated = String(address).startsWith('127.');
+  let name = simulated ? 'Simulated device' : 'Device';
+  if (info.name) name = info.name;
+  else if (info.role === 'self') name = BROWSER_ON_MONITOR ? 'This computer' : 'Monitoring computer';
+  else if (info.role === 'gateway') name = 'Router';
+  else if (info.kind === 'internet') name = 'Internet host';
+  else if (info.kind === 'group') name = 'Everyone on the network';
+  else if (info.kind === 'local' && !simulated) name = 'Local device';
+  return `<span class="endpoint">
+    <span class="endpoint-name">${escapeHtml(name)}${simulated ? '<span class="device-sim-tag">sim</span>' : ''}</span>
+    <span class="endpoint-address">${escapeHtml(address)}</span>
+  </span>`;
+}
+
+/* The finding for one row in words: all normal, some unusual records, or suspected attacks.
+   A device says whether it sent the suspected attack records or received them. */
+function resultChip(row) {
+  if (row.attacks) {
+    const sent = row.attacks_sent || 0;
+    const received = row.attacks_received || 0;
+    let words = `${formatNumber(row.attacks)} suspected attack ${row.attacks === 1 ? 'record' : 'records'}`;
+    if (sent && received) words = `Sent ${formatNumber(sent)} and received ${formatNumber(received)} suspected attack records`;
+    else if (sent) words = `Suspected attacker · sent ${formatNumber(sent)} attack ${sent === 1 ? 'record' : 'records'}`;
+    else if (received) words = `Suspected target · received ${formatNumber(received)} attack ${received === 1 ? 'record' : 'records'}`;
+    return `<span class="result-chip high">${words}</span>`;
+  }
+  if (row.unclassified) {
+    return `<span class="result-chip mid">${formatNumber(row.unclassified)} unusual · no attack</span>`;
+  }
+  return '<span class="result-chip ok">All normal</span>';
+}
+
+/* The second line of a row: the finding, then how many records it rests on. */
+function findingLine(row, total, verb) {
+  const flagged = row.attacks || row.unclassified;
+  return `<p class="plain-row-finding">${resultChip(row)}<span class="plain-row-count">${flagged ? 'of ' : ''}${recordsWord(total)} ${verb}</span></p>`;
+}
+
+/* The bar of one row: its records by outcome, as long as the row's share of the busiest row. */
+function outcomeBar(row, maxVolume) {
+  return [
+    { cls: 'seg-normal', count: row.normal },
+    { cls: 'seg-unclassified', count: row.unclassified },
+    { cls: 'seg-attack', count: row.attacks },
+  ].filter((segment) => segment.count > 0)
+    .map((segment) => `<span class="${segment.cls}" style="width:${Math.max(1, (segment.count / maxVolume) * 100).toFixed(1)}%"></span>`)
+    .join('');
+}
+
+/* The sentence at the top of a panel. `tone` is ok, mid or high and colours its dot. */
+function setTakeaway(id, tone, sentence) {
+  const element = document.getElementById(id);
+  element.classList.toggle('hidden', !sentence);
+  if (!sentence) return;
+  element.className = `panel-takeaway ${tone}`;
+  if (element.textContent !== sentence) element.textContent = sentence;
+}
+
+const recordsWord = (count) => `${formatNumber(count)} ${count === 1 ? 'record' : 'records'}`;
+const shareOf = (value, total) => (value > 0 && value / total < 0.001 ? 'under 0.1%' : formatPercent(value / total, 1));
+
+/* "How unusual was the traffic?" Every record has a score (the autoencoder's reconstruction
+   error) and was judged against a limit. The five bands say in words how far the score was
+   from that limit: two bands inside the normal range, the limit, three bands above it. */
 const SCORE_BANDS = {
-  '<=0.5x': 'Up to half of the limit',
-  '0.5-1x': 'Half of the limit up to the limit',
-  '1-2x': 'Up to twice the limit',
-  '2-10x': '2 to 10 times the limit',
-  '>10x': 'More than 10 times the limit',
+  '<=0.5x': { name: 'Well within it', detail: 'score under half of the limit' },
+  '0.5-1x': { name: 'Close to the limit', detail: 'score between half of the limit and the limit' },
+  '1-2x': { name: 'Slightly above', detail: 'score up to twice the limit' },
+  '2-10x': { name: 'Clearly above', detail: 'score 2 to 10 times the limit' },
+  '>10x': { name: 'Far above', detail: 'score more than 10 times the limit' },
 };
 
 function renderScoreBands(bands, summary) {
@@ -563,109 +638,117 @@ function renderScoreBands(bands, summary) {
     : 'The records of this selection were stored without a limit.';
   if (!hasData) {
     list.innerHTML = '';
-    setText('score-note', 'How far each record was from the limit that judged it');
+    setTakeaway('score-takeaway', 'ok', '');
     return;
   }
 
-  const below = rows.filter((band) => ['<=0.5x', '0.5-1x'].includes(band.key)).reduce((sum, band) => sum + band.total, 0);
-  const far = rows.find((band) => band.key === '<=0.5x')?.total || 0;
-  setText('score-note', `${formatPercent(below / total, 1)} at or below the limit · ${formatPercent(far / total, 1)} under half of it`);
-  const maxBand = Math.max(1, ...rows.map((band) => band.total));
-  const share = (value) => (value > 0 && value / total < 0.001 ? '<0.1%' : formatPercent(value / total, 1));
+  const within = rows.filter((band) => ['<=0.5x', '0.5-1x'].includes(band.key));
+  const above = rows.filter((band) => !['<=0.5x', '0.5-1x'].includes(band.key));
+  const sum = (group, key = 'total') => group.reduce((count, band) => count + band[key], 0);
+  const withinTotal = sum(within);
+  const aboveTotal = sum(above);
+  const attacksAbove = sum(above, 'attacks');
+  if (!aboveTotal) {
+    setTakeaway('score-takeaway', 'ok', `All ${recordsWord(total)} stayed within their normal range.`);
+  } else if (!attacksAbove) {
+    setTakeaway('score-takeaway', 'ok', `${shareOf(withinTotal, total)} of the records stayed within their normal range. `
+      + `${formatNumber(aboveTotal)} went above it, none as part of an attack.`);
+  } else {
+    setTakeaway('score-takeaway', 'high', `${shareOf(aboveTotal, total)} of the records went above their normal range, `
+      + `${formatNumber(attacksAbove)} of them as suspected attacks.`);
+  }
 
-  list.innerHTML = rows.map((band) => {
-    const segments = [
-      { cls: 'seg-normal', count: band.normal },
-      { cls: 'seg-unclassified', count: band.unclassified },
-      { cls: 'seg-attack', count: band.attacks },
-    ].filter((segment) => segment.count > 0)
-      .map((segment) => `<span class="${segment.cls}" style="width:${Math.max(1, (segment.count / maxBand) * 100).toFixed(1)}%"></span>`)
-      .join('');
-    // The limit itself is drawn between the last band below it and the first above it.
-    const limit = band.key === '1-2x'
-      ? '<li class="score-limit" role="presentation"><span>limit</span></li>' : '';
-    return `${limit}<li class="score-band" title="${escapeHtml(SCORE_BANDS[band.key] || band.label)}: ${formatNumber(band.normal)} normal · ${formatNumber(band.unclassified)} unconfirmed · ${formatNumber(band.attacks)} attacks">
-      <div class="device-row-top">
-        <span class="score-band-label">${escapeHtml(band.label)}</span>
-        <span class="device-stats">
-          <span class="device-flagged">${formatNumber(band.total)}</span>
-          <span class="device-rate">${share(band.total)}</span>
+  const maxBand = Math.max(1, ...rows.map((band) => band.total));
+  const bandRow = (band) => {
+    const words = SCORE_BANDS[band.key] || { name: band.label, detail: '' };
+    return `<li class="score-band" title="${escapeHtml(words.name)} (${escapeHtml(words.detail)}): ${formatNumber(band.normal)} normal · ${formatNumber(band.unclassified)} unusual without an attack · ${formatNumber(band.attacks)} suspected attack records">
+      <div class="score-band-top">
+        <span class="score-band-words">
+          <span class="score-band-label">${escapeHtml(words.name)}</span>
+          <span class="score-band-detail">${escapeHtml(words.detail)}</span>
         </span>
+        <span class="score-band-count">${formatNumber(band.total)}</span>
       </div>
-      <div class="device-track">${segments}</div>
+      <div class="device-track">${outcomeBar(band, maxBand)}</div>
     </li>`;
-  }).join('');
+  };
+  const groupHead = (title, count, tone) => `<li class="score-group ${tone}" role="presentation">
+      <span>${title}</span>
+      <span class="score-group-count">${recordsWord(count)} · ${shareOf(count, total)}</span>
+    </li>`;
+  list.innerHTML = groupHead('Within the normal range', withinTotal, 'ok')
+    + within.map(bandRow).join('')
+    + '<li class="score-limit" role="presentation"><span>the limit · records above it are flagged</span></li>'
+    + groupHead('Above the normal range', aboveTotal, aboveTotal ? (attacksAbove ? 'high' : 'mid') : 'ok')
+    + above.map(bandRow).join('');
 }
 
-/* Where the records came from: the conversations of captured traffic (one direction of a pair
-   of addresses) and, for uploaded files, the files. Those with suspected attacks come first,
-   then the busiest, so the list shows the main flows of a quiet network and moves an attacker
-   and its target to the top when there is one. */
+/* "Busiest connections": who sent traffic to whom (one direction of a pair of addresses) and,
+   for uploaded files, the files. Those with suspected attacks come first, then the busiest, so
+   the list shows the main flows of a quiet network and moves an attacker and its target to the
+   top when there is one. */
 function renderConversations(conversations, uploads, summary) {
   const list = document.getElementById('conversations-ranked');
   const empty = document.getElementById('conversations-empty');
-  const pairs = (conversations?.items || []).map((row) => ({
-    ...row, label: `${row.source_ip} → ${row.destination_ip}`, simulated: String(row.source_ip).startsWith('127.'),
-  }));
-  const files = (uploads?.items || []).map((row) => ({
-    ...row, label: row.filename || `Upload ${row.batch_id}`, file: true,
-  }));
+  const legend = document.getElementById('conversations-legend');
+  const pairs = (conversations?.items || []).map((row) => ({ ...row, pair: true }));
+  const files = (uploads?.items || []).map((row) => ({ ...row, file: true }));
   const volume = (row) => row.normal + row.unclassified + row.attacks;
   const rows = [...pairs, ...files]
     .sort((left, right) => right.attacks - left.attacks || volume(right) - volume(left))
     .slice(0, 6);
   const hasData = rows.length > 0;
   list.classList.toggle('hidden', !hasData);
+  legend.classList.toggle('hidden', !hasData);
   empty.classList.toggle('hidden', hasData);
   empty.textContent = !summary.total ? 'No analyzed records in this selection.'
     : 'The records of this selection carry no addresses and no file name.';
   const pairCount = conversations?.count || 0;
   const fileCount = uploads?.count || 0;
-  setText('conversations-title', pairCount && fileCount ? 'Top conversations and files'
-    : fileCount ? 'Uploaded files' : 'Top conversations');
+  setText('conversations-title', pairCount && fileCount ? 'Busiest connections and files'
+    : fileCount ? 'Uploaded files' : 'Busiest connections');
+  setText('conversations-note', fileCount && !pairCount
+    ? 'The files you uploaded and what was found in their records. A file with suspected attacks is listed first.'
+    : 'Which device sent traffic to which. A connection with a suspected attack is listed first.');
   if (!hasData) {
     list.innerHTML = '';
-    setText('conversations-note', 'Sender to receiver · suspected attacks first, then busiest');
+    setTakeaway('conversations-takeaway', 'ok', '');
     return;
   }
 
-  const parts = [
-    pairCount ? `${formatNumber(pairCount)} ${pairCount === 1 ? 'conversation' : 'conversations'}` : null,
+  const things = [
+    pairCount ? `${formatNumber(pairCount)} ${pairCount === 1 ? 'connection' : 'connections'}` : null,
     fileCount ? `${formatNumber(fileCount)} uploaded ${fileCount === 1 ? 'file' : 'files'}` : null,
   ].filter(Boolean).join(' and ');
-  setText('conversations-note', `Top ${rows.length} of ${parts} · suspected attacks first, then busiest`);
-  const maxVolume = Math.max(1, ...rows.map((row) => row.normal + row.unclassified + row.attacks));
+  // An older server does not count them; the rows on the page then stand in.
+  const withAttacks = (conversations?.with_attacks ?? pairs.filter((row) => row.attacks).length)
+    + (uploads?.with_attacks ?? files.filter((row) => row.attacks).length);
+  const more = pairCount + fileCount > rows.length ? ` The ${rows.length} busiest are shown.` : '';
+  setTakeaway('conversations-takeaway', withAttacks ? 'high' : 'ok', withAttacks
+    ? `${formatNumber(withAttacks)} of ${things} ${withAttacks === 1 ? 'holds' : 'hold'} suspected attacks.${more}`
+    : `${things} seen, none with a suspected attack.${more}`);
+  const maxVolume = Math.max(1, ...rows.map(volume));
 
   list.innerHTML = rows.map((row) => {
-    const rowTotal = row.normal + row.unclassified + row.attacks;
-    const flagged = row.unclassified + row.attacks;
-    const flagRatio = rowTotal ? flagged / rowTotal : 0;
-    const rateTone = row.attacks ? 'high' : flagged ? 'mid' : 'ok';
-    const segments = [
-      { cls: 'seg-normal', count: row.normal },
-      { cls: 'seg-unclassified', count: row.unclassified },
-      { cls: 'seg-attack', count: row.attacks },
-    ].filter((segment) => segment.count > 0)
-      .map((segment) => `<span class="${segment.cls}" style="width:${Math.max(1, (segment.count / maxVolume) * 100).toFixed(1)}%"></span>`)
-      .join('');
-    const tag = row.file ? '<span class="device-sim-tag">file</span>'
-      : row.simulated ? '<span class="device-sim-tag">sim</span>' : '';
-    const verdict = row.attacks ? `${formatNumber(row.attacks)} ${row.attacks === 1 ? 'attack' : 'attacks'}`
-      : flagged ? `${formatNumber(flagged)} unconfirmed` : 'all normal';
-    return `<li class="device-row conversation-row"
-                title="${escapeHtml(row.label)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unconfirmed · ${formatNumber(row.attacks)} attacks (${formatNumber(rowTotal)} records)">
-      <div class="device-row-top">
-        <span class="device-addr"><span class="device-addr-text">${escapeHtml(row.label)}</span>${tag}</span>
-        <span class="device-stats">
-          <span class="device-flagged">${escapeHtml(formatCompactTick(rowTotal))}</span>
-          <span class="device-rate ${rateTone}" title="${formatPercent(flagRatio, 1)} of its records flagged">${verdict}</span>
-        </span>
-      </div>
-      <div class="device-track">${segments}</div>
+    const rowTotal = volume(row);
+    const who = row.file
+      ? `<span class="endpoint">
+           <span class="endpoint-name">Uploaded file</span>
+           <span class="endpoint-address">${escapeHtml(row.filename || `Upload ${row.batch_id}`)}</span>
+         </span>`
+      : `${endpoint(row.source_ip)}<span class="flow-arrow" aria-label="sent to">→</span>${endpoint(row.destination_ip)}`;
+    const plain = row.file ? (row.filename || `Upload ${row.batch_id}`) : `${row.source_ip} to ${row.destination_ip}`;
+    return `<li class="device-row plain-row"
+                title="${escapeHtml(plain)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unusual without an attack · ${formatNumber(row.attacks)} suspected attack records">
+      <div class="flow">${who}</div>
+      ${findingLine(row, rowTotal, 'checked')}
+      <div class="device-track">${outcomeBar(row, maxVolume)}</div>
     </li>`;
   }).join('');
 }
 
+/* "Devices on the network": each local device with what was found in the traffic it sent or
+   received. A selection of uploaded files only has no devices; the panel then steps aside. */
 function renderDeviceList(kpis, summary) {
   const deviceRows = Array.isArray(kpis.device_outcomes) && kpis.device_outcomes.length
     ? kpis.device_outcomes
@@ -684,42 +767,37 @@ function renderDeviceList(kpis, summary) {
   box.classList.toggle('hidden', !hasData);
   list.classList.toggle('hidden', !hasData);
   empty.classList.toggle('hidden', hasData);
-  empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No local device addresses in this selection.';
+  empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No local devices in this selection.';
   if (!hasData) {
     list.innerHTML = '';
-    setText('devices-note', 'Top local IPs · Normal vs. flagged');
+    setTakeaway('devices-takeaway', 'ok', '');
     return;
   }
 
   const totalDevices = kpis.devices || deviceRows.length;
-  const affected = kpis.affected_device_count || 0;
-  setText('devices-note', `Top ${deviceRows.length} of ${formatNumber(totalDevices)} local IPs (${formatNumber(affected)} flagged) · Click row to filter`);
-  const maxVolume = Math.max(1, ...deviceRows.map((row) => row.normal + row.unclassified + row.attacks));
+  const devicesWord = `${formatNumber(totalDevices)} local ${totalDevices === 1 ? 'device' : 'devices'}`;
+  const attackers = kpis.attack_source_devices || 0;
+  // Targets among the devices listed; a device that both sent and received counts as an attacker.
+  const targets = deviceRows.filter((row) => row.attacks_received > 0 && !row.attacks_sent).length;
+  const more = totalDevices > deviceRows.length ? ` The ${deviceRows.length} with the most flagged records are shown.` : '';
+  setTakeaway('devices-takeaway', attackers || targets ? 'high' : 'ok', attackers || targets
+    ? `Of ${devicesWord}, ${formatNumber(attackers)} sent suspected attack traffic`
+      + `${targets ? ` and ${formatNumber(targets)} received it` : ''}.${more}`
+    : `${devicesWord} seen, none sent suspected attack traffic.${more}`);
+  const volume = (row) => row.normal + row.unclassified + row.attacks;
+  const maxVolume = Math.max(1, ...deviceRows.map(volume));
 
   list.innerHTML = deviceRows.map((row) => {
-    const rowTotal = row.normal + row.unclassified + row.attacks;
+    const rowTotal = volume(row);
     const flagged = row.unclassified + row.attacks;
-    const flagRatio = rowTotal ? flagged / rowTotal : 0;
-    const rateTone = flagRatio >= 0.5 ? 'high' : flagRatio > 0 ? 'mid' : 'ok';
-    const isSim = row.address.startsWith('127.');
-    const segs = [
-      { cls: 'seg-normal', count: row.normal },
-      { cls: 'seg-unclassified', count: row.unclassified },
-      { cls: 'seg-attack', count: row.attacks },
-    ].filter((seg) => seg.count > 0)
-      .map((seg) => `<span class="${seg.cls}" style="width:${Math.max(1, (seg.count / maxVolume) * 100).toFixed(1)}%"></span>`)
-      .join('');
-    const totalSuffix = rowTotal > flagged ? ` <span class="device-total">/ ${escapeHtml(formatCompactTick(rowTotal))}</span>` : '';
-    return `<li class="device-row" data-device="${escapeHtml(row.address)}" role="button" tabindex="0"
-                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unconfirmed · ${formatNumber(row.attacks)} attacks (${formatNumber(rowTotal)} total). Click to filter alerts.">
-      <div class="device-row-top">
-        <span class="device-addr">${escapeHtml(row.address)}${isSim ? '<span class="device-sim-tag">sim</span>' : ''}</span>
-        <span class="device-stats">
-          <span class="device-flagged">${formatNumber(flagged)}${totalSuffix}</span>
-          <span class="device-rate ${rateTone}">${formatPercent(flagRatio, 0)} flagged</span>
-        </span>
-      </div>
-      <div class="device-track">${segs}</div>
+    // Only a device with flagged records has something to show in the alerts below.
+    const opens = flagged > 0
+      ? ` data-device="${escapeHtml(row.address)}" role="button" tabindex="0"` : '';
+    return `<li class="device-row plain-row${flagged ? '' : ' plain-row-static'}"${opens}
+                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unusual without an attack · ${formatNumber(row.attacks)} suspected attack records.${flagged ? ' Click to see the flagged records.' : ''}">
+      ${endpoint(row.address)}
+      ${findingLine(row, rowTotal, 'sent or received')}
+      <div class="device-track">${outcomeBar(row, maxVolume)}</div>
     </li>`;
   }).join('');
 }
@@ -1032,6 +1110,7 @@ function renderDashboard(data) {
   renderStatus(data);
   const activity = Array.isArray(data.activity) ? { bucket_seconds: 3600, buckets: [] } : data.activity;
   drawActivity(activity, summary);
+  addressBook = data.addresses || {};
   renderTrafficOutcomes(summary, data.attack_category_breakdown || [], kpis.attack_events_by_type || [],
     kpis.attack_event_gap_seconds);
   drawProtocolHeatmap(data.verdict_protocol_matrix || {}, summary);
