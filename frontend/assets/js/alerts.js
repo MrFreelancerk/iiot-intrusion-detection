@@ -7,7 +7,7 @@ const form = document.getElementById('alerts-form');
 const byId = (id) => document.getElementById(id);
 const fields = {
   enabled: byId('alerts-enabled'),
-  recipients: byId('alerts-recipients'),
+  recipientInput: byId('recipient-input'),
   simulated: byId('alerts-simulated'),
   apiKey: byId('alerts-api-key'),
   senderName: byId('alerts-sender-name'),
@@ -34,6 +34,7 @@ const EMPTY_ICONS = {
 };
 let busy = false;
 let latest = null; // the last answer of GET /api/alerts
+let recipients = []; // the addresses in the list, saved or not
 
 function duration(seconds) {
   if (seconds < 90) return `${seconds} seconds`;
@@ -66,8 +67,9 @@ function setRadio(name, value) {
 
 const delivery = () => radioValue('delivery') || 'brevo';
 const reminderMinutes = () => Number(radioValue('reminder_minutes') ?? 60);
-const recipientList = () => fields.recipients.value.split(/[\s,;]+/).map((item) => item.trim()).filter(Boolean);
+const splitAddresses = (text) => String(text || '').split(/[\s,;]+/).map((item) => item.trim()).filter(Boolean);
 const maxRecipients = () => (latest ? latest.rules.max_recipients : 5);
+const savedRecipients = () => (latest ? splitAddresses(latest.settings.recipients) : []);
 
 function showMessage(text, kind = 'info') {
   const box = byId('alerts-form-message');
@@ -114,7 +116,9 @@ function secretHint(has, readable, encrypted, what) {
 function fillForm(settings) {
   setRadio('delivery', settings.delivery);
   setRadio('reminder_minutes', settings.reminder_minutes);
-  fields.recipients.value = settings.recipients;
+  recipients = splitAddresses(settings.recipients);
+  fields.recipientInput.value = '';
+  setRecipientError('');
   fields.simulated.checked = settings.include_simulated;
   fields.apiKey.value = '';
   fields.apiKey.placeholder = settings.has_api_key ? 'Saved · leave empty to keep' : 'xkeysib-...';
@@ -149,7 +153,7 @@ function payload(enabled = fields.enabled.checked) {
     delivery: delivery(),
     api_key: fields.apiKey.value,
     sender_name: fields.senderName.value,
-    recipients: fields.recipients.value,
+    recipients: recipients.join(', '),
     reminder_minutes: reminderMinutes(),
     include_simulated: fields.simulated.checked,
     smtp_host: fields.host.value,
@@ -161,29 +165,99 @@ function payload(enabled = fields.enabled.checked) {
   };
 }
 
-function renderRecipients() {
-  const list = recipientList();
-  const max = maxRecipients();
-  byId('recipient-chips').innerHTML = list.map((address) => {
-    const valid = ADDRESS.test(address);
-    return `<span class="ea-chip${valid ? '' : ' bad'}"${valid ? '' : ' title="Not a valid email address"'}>`
-      + `${escapeHtml(address)}</span>`;
-  }).join('');
-  const invalid = list.filter((address) => !ADDRESS.test(address)).length;
+/* ---------------------------------------------------------------- recipients */
+const REMOVE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">'
+  + '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+const NOBODY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'
+  + '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/></svg>';
+
+function hueOf(address) {
+  let sum = 0;
+  for (const character of address) sum += character.charCodeAt(0);
+  return sum % 4;
+}
+
+function setRecipientError(text) {
   const hint = byId('recipients-hint');
-  hint.dataset.tone = list.length > max || invalid ? 'bad' : '';
-  if (list.length > max) hint.textContent = `At most ${max} addresses: remove ${list.length - max}.`;
-  else if (invalid) hint.textContent = invalid === 1 ? 'One address is not valid.' : `${invalid} addresses are not valid.`;
-  else if (list.length) hint.textContent = `${list.length} of ${max} addresses.`;
-  else hint.textContent = `Up to ${max} addresses, separated by commas.`;
+  hint.dataset.tone = text ? 'bad' : '';
+  fields.recipientInput.setAttribute('aria-invalid', String(Boolean(text)));
+  if (text) hint.textContent = text;
+}
+
+/* Add what is typed in the field (one address or several pasted at once). Returns false when
+   something could not be added; what could not be added stays in the field. */
+function addRecipients() {
+  const typed = splitAddresses(fields.recipientInput.value);
+  if (!typed.length) return true;
+  const max = maxRecipients();
+  const rejected = [];
+  let problem = '';
+  let duplicate = '';
+  for (const address of typed) {
+    if (!ADDRESS.test(address)) {
+      rejected.push(address);
+      problem = problem || `"${address}" is not a valid email address.`;
+    } else if (recipients.some((item) => item.toLowerCase() === address.toLowerCase())) {
+      duplicate = duplicate || address; // already listed: nothing to add, nothing wrong
+    } else if (recipients.length >= max) {
+      rejected.push(address);
+      problem = problem || `At most ${max} recipients. Remove one to add another.`;
+    } else {
+      recipients.push(address);
+    }
+  }
+  fields.recipientInput.value = rejected.join(', ');
+  setRecipientError('');
+  renderAll();
+  if (problem) setRecipientError(problem);
+  else if (duplicate) byId('recipients-hint').textContent = `${duplicate} is already in the list.`;
+  return !problem;
+}
+
+function removeRecipient(index) {
+  recipients.splice(index, 1);
+  setRecipientError('');
+  renderAll();
+  fields.recipientInput.focus();
+}
+
+function renderRecipients() {
+  const max = maxRecipients();
+  const saved = savedRecipients().map((item) => item.toLowerCase());
+  const count = byId('recipient-count');
+  count.textContent = `${recipients.length} of ${max}`;
+  count.dataset.full = String(recipients.length >= max);
+  byId('recipient-list').innerHTML = recipients.length ? recipients.map((address, index) => {
+    const isSaved = saved.includes(address.toLowerCase());
+    let state = '<span class="ea-new">Not saved yet</span>';
+    if (isSaved) state = latest.settings.enabled ? '<span class="ea-live">Receives alerts</span>' : '<span>Saved</span>';
+    return `<li class="ea-recipient">
+      <span class="ea-avatar" data-hue="${hueOf(address)}" aria-hidden="true">${escapeHtml(address[0])}</span>
+      <span class="ea-recipient-main">
+        <span class="ea-recipient-address" title="${escapeHtml(address)}">${escapeHtml(address)}</span>
+        <span class="ea-recipient-meta">${state}</span>
+      </span>
+      <button type="button" class="ea-remove" data-remove="${index}" aria-label="Remove ${escapeHtml(address)}"
+              title="Remove">${REMOVE_ICON}</button>
+    </li>`;
+  }).join('') : `<li class="ea-recipient-empty">${NOBODY_ICON}<span>No recipient yet. Add the address that should `
+    + 'receive the alerts, for example the security team.</span></li>';
+  const full = recipients.length >= max;
+  fields.recipientInput.disabled = full;
+  byId('recipient-add').disabled = full;
+  fields.recipientInput.placeholder = full ? `The list is full (${max})` : 'name@company.com';
+  const hint = byId('recipients-hint');
+  if (hint.dataset.tone !== 'bad') {
+    hint.textContent = full ? `The list is full. Remove an address to add another.`
+      : 'Press Enter or Add. Several addresses can be pasted at once.';
+  }
 }
 
 /* A step is done when what it needs is entered (typed or saved); the test step when the last
    test email was accepted. */
 function stepState() {
   const settings = latest ? latest.settings : {};
-  const list = recipientList();
-  const recipientsDone = list.length > 0 && list.length <= maxRecipients() && list.every((item) => ADDRESS.test(item));
+  const recipientsDone = recipients.length > 0 && recipients.length <= maxRecipients();
   const sender = fields.sender.value.trim();
   let serviceDone;
   if (delivery() === 'brevo') {
@@ -423,6 +497,17 @@ function setBusy(value) {
 async function save({ test = false, fromSwitch = false } = {}) {
   if (busy) return;
   const wanted = fields.enabled.checked;
+  if (!addRecipients()) {
+    const problem = byId('recipients-hint').textContent;
+    if (fromSwitch) {
+      fields.enabled.checked = !wanted;
+      byId('alerts-enabled-label').textContent = fields.enabled.checked ? 'On' : 'Off';
+      toast(problem, 'error');
+    }
+    showMessage(problem, 'error');
+    fields.recipientInput.focus();
+    return;
+  }
   setBusy(true);
   if (!fromSwitch) showMessage(test ? 'Saving and sending a test email…' : 'Saving…');
   try {
@@ -485,8 +570,32 @@ for (const input of form.querySelectorAll('input[name="delivery"]')) {
 for (const input of form.querySelectorAll('input[name="reminder_minutes"]')) {
   input.addEventListener('change', renderAll);
 }
-// Typing updates the chips, the step marks and the example email at once.
-form.addEventListener('input', renderAll);
+// Typing updates the step marks and the example email at once.
+form.addEventListener('input', (event) => {
+  if (event.target === fields.recipientInput) {
+    setRecipientError('');
+    renderRecipients();
+    return;
+  }
+  renderAll();
+});
+byId('recipient-add').addEventListener('click', () => {
+  addRecipients();
+  fields.recipientInput.focus();
+});
+fields.recipientInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
+    event.preventDefault();
+    addRecipients();
+  }
+});
+fields.recipientInput.addEventListener('paste', () => setTimeout(() => {
+  if (/[\s,;]/.test(fields.recipientInput.value.trim())) addRecipients();
+}, 0));
+byId('recipient-list').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-remove]');
+  if (button) removeRecipient(Number(button.dataset.remove));
+});
 for (const toggle of document.querySelectorAll('[data-toggles]')) {
   toggle.addEventListener('click', () => {
     const input = byId(toggle.dataset.toggles);

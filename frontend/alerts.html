@@ -82,12 +82,21 @@
             </div>
             <div class="ea-step-body">
               <h3 id="step-recipients-title">Who receives the alerts</h3>
-              <div class="field">
-                <label for="alerts-recipients">Email addresses</label>
-                <input type="text" id="alerts-recipients" name="recipients" inputmode="email" spellcheck="false"
-                       placeholder="security@example.com, you@example.com">
-                <div class="ea-chips" id="recipient-chips" aria-live="polite"></div>
-                <p class="hint" id="recipients-hint">Up to 5 addresses, separated by commas.</p>
+              <div class="field ea-recipients-field">
+                <div class="ea-label-row">
+                  <label for="recipient-input">Recipients</label>
+                  <span class="ea-count" id="recipient-count">0 of 5</span>
+                </div>
+                <ul class="ea-recipient-list" id="recipient-list" aria-label="Recipients" aria-live="polite"></ul>
+                <div class="ea-add-row">
+                  <input type="text" id="recipient-input" inputmode="email" spellcheck="false" autocomplete="off"
+                         placeholder="name@company.com" aria-describedby="recipients-hint">
+                  <button type="button" class="btn secondary" id="recipient-add">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    Add
+                  </button>
+                </div>
+                <p class="hint" id="recipients-hint">Press Enter or Add. Several addresses can be pasted at once.</p>
               </div>
               <fieldset class="field ea-fieldset">
                 <legend>Reminder while an attack goes on</legend>

@@ -1291,8 +1291,11 @@ for the state. It now reads from top to bottom like the other pages of the appli
   `summary`.
 - **Set-up in three numbered steps** (who receives, how the emails are sent, test and switch
   on), each ticked when what it needs is entered or saved, and the test step when the last test
-  email was accepted. Recipients appear as chips and invalid addresses are marked while typing; the
-  reminder is a segmented choice; the two sending services are selectable cards, Brevo marked as
+  email was accepted. Recipients are a list, one row per address with its initial, whether it is
+  saved (and receives alerts) and a remove button, and a field below to add one (Enter or Add;
+  several pasted addresses are split; an invalid address, a sixth one or a duplicate is refused
+  with a message, and an address still typed in the field is added on Save); the reminder is a
+  segmented choice; the two sending services are selectable cards, Brevo marked as
   recommended; the Brevo and Gmail hints are folded away.
 - **Beside it**: an example of the email with its KPI cards (the sender name follows the field),
   the rules as a timeline (starts, still going on, stops) with the limits as four figures, and the
@@ -1302,7 +1305,7 @@ for the state. It now reads from top to bottom like the other pages of the appli
 The page has its own style sheet (`frontend/assets/css/alerts.css`) on the design tokens of the
 application, so light and dark themes follow. **Checked** in headless Edge at 1,600, 1,100 and
 400 px, light and dark, without a script error or horizontal scrolling: a new account (all
-steps open, switch refused with the server's message and set back), a configured account with
+steps open, switch refused with the server's message and set back; recipients added one by one and pasted, refused when invalid, duplicate or over 5, removed, and a typed address saved with Save), a configured account with
 alerts on, an open attack and sent emails, an email not delivered (amber state), and the switch
 to SMTP (its fields shown, Gmail filled in).
 
