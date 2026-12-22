@@ -12,13 +12,21 @@ conversation. A capture that contains a single conversation produces exactly
 the windows it produced before. The official CICIoT2023 extractor windows
 consecutive packets of one capture file; `grouping="interface"` keeps that
 behaviour for parity experiments.
+
+Several interfaces. A capture can listen on more than one interface at once (Wi-Fi and
+Ethernet, say). Their packets go into the same conversations, so everything after the
+capture works as with one interface. A frame that reaches the computer on two of them
+(a broadcast on a network both adapters are attached to) is counted once.
 """
 
 import ipaddress
 import threading
 import time
+from collections import Counter
 
 PROTOCOL_NAMES = {1: "ICMP", 6: "TCP", 17: "UDP", 2: "IGMP", 58: "IPv6-ICMP", 0: "ARP"}
+# How long a frame is remembered to recognise its copy on another interface.
+DUPLICATE_SECONDS = 1.0
 
 
 def summarise_packet(packet):
@@ -77,6 +85,7 @@ def conversation_key(record):
 class PacketCapture:
     """Capture packets and emit non-overlapping windows to a callback.
 
+    `interface` is one interface or a list of them.
     `on_window(packets, source_ip, destination_ip)` receives one window. The source
     is the device that sent the first packet of the conversation, the destination
     is the address it was talking to. `on_packet(record)` (optional) sees every
@@ -86,13 +95,16 @@ class PacketCapture:
     def __init__(self, interface, on_window, window_packets=10, window_seconds=5.0,
                  grouping="conversation", on_packet=None, max_conversations=512,
                  exclude_tcp_port=None, only_network=None, clock=time.monotonic):
-        if not interface:
+        interfaces = [interface] if isinstance(interface, str) else list(interface or ())
+        if not interfaces or not all(interfaces):
             raise ValueError("A capture interface is required.")
         if window_packets < 1:
             raise ValueError("Capture window must contain at least one packet.")
         if grouping not in GROUPINGS:
             raise ValueError(f"Capture grouping must be one of {', '.join(GROUPINGS)}.")
-        self.interface = interface
+        self.interfaces = [str(item) for item in interfaces]
+        # One interface is handed to the sniffer as before; several as a list.
+        self.interface = self.interfaces[0] if len(self.interfaces) == 1 else list(self.interfaces)
         self.on_window = on_window
         self.on_packet = on_packet
         self.window_packets = int(window_packets)
@@ -115,6 +127,11 @@ class PacketCapture:
         self._sniffer = None
         self.packets_captured = 0
         self.windows_emitted = 0
+        # With several interfaces: packets accepted from each, and the copies left out.
+        self.packets_by_interface = Counter()
+        self.duplicates_skipped = 0
+        self._recent_frames = {}      # frame fingerprint -> (interface, time it was seen)
+        self._frames_pruned = 0.0
 
     @property
     def exception(self):
@@ -136,9 +153,38 @@ class PacketCapture:
             self._conversations = {}
 
     def _handle(self, packet):
+        seen_on = None
+        if len(self.interfaces) > 1:
+            seen_on = str(getattr(packet, "sniffed_on", "") or "")
+            if self._seen_on_another_interface(packet, seen_on):
+                return
         record = summarise_packet(packet)
         if record is not None:
+            if seen_on is not None:
+                self.packets_by_interface[seen_on] += 1
             self.add_packet(record)
+
+    def _seen_on_another_interface(self, packet, seen_on):
+        """True for the copy of a frame that another interface delivered a moment ago.
+
+        Two adapters attached to the same network both receive its broadcasts. The same
+        bytes within DUPLICATE_SECONDS on a different interface are that one frame; the
+        same bytes on the same interface are a packet that was really sent twice.
+        """
+        frame = getattr(packet, "original", None) or bytes(packet)
+        fingerprint = hash(frame)
+        now = self._clock()
+        with self._lock:
+            if now - self._frames_pruned >= DUPLICATE_SECONDS:
+                self._frames_pruned = now
+                self._recent_frames = {key: value for key, value in self._recent_frames.items()
+                                       if now - value[1] < DUPLICATE_SECONDS}
+            earlier = self._recent_frames.get(fingerprint)
+            if earlier is not None and earlier[0] != seen_on and now - earlier[1] < DUPLICATE_SECONDS:
+                self.duplicates_skipped += 1
+                return True
+            self._recent_frames[fingerprint] = (seen_on, now)
+        return False
 
     def add_packet(self, record):
         """Add one parsed packet to its conversation; emit the window if it is complete."""

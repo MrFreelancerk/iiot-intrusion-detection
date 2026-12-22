@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/css/styles.css">
 </head>
-<body data-page="dashboard" data-title="Detection Dashboard"
+<body data-page="dashboard" data-title="Intrusion Detection Dashboard"
       data-subtitle="Detection results from CSV analysis and live capture.">
   <div class="shell">
     <aside class="sidebar" id="sidebar"></aside>
@@ -18,39 +18,28 @@
       <div id="alert-box" class="hidden"></div>
       <div id="anomaly-alert" class="alert alarm hidden" role="alert"></div>
 
-      <div class="status-strip" aria-label="System status">
-        <div class="status-items">
-          <span class="status-item"><span class="status-label">Model</span><span id="model-status">—</span></span>
-          <span class="status-item"><span class="status-label">Capture</span><span id="monitor-status">—</span></span>
-          <span class="status-item"><span class="status-label">Last record</span><span id="last-inference" class="status-value">—</span></span>
-        </div>
-        <div class="status-strip-meta">
-          <span class="status-caveat" title="A loaded model says nothing about the network. These states report the detection system, not network safety.">System state only · not network safety</span>
-          <a class="status-action" href="/monitoring">Open monitoring →</a>
-        </div>
-      </div>
-
       <section aria-labelledby="overview-title">
         <div class="scope-bar">
-          <div>
-            <h2 id="overview-title">Overview</h2>
-            <p class="scope-summary" id="scope-summary" role="status">Loading results…</p>
-          </div>
           <div class="scope-controls" id="scope-controls">
-            <div class="segmented" role="group" aria-label="Data source">
-              <button type="button" data-scope="source" data-value="all" aria-pressed="true">All sources <span></span></button>
-              <button type="button" data-scope="source" data-value="csv" aria-pressed="false">CSV upload <span></span></button>
-              <button type="button" data-scope="source" data-value="live" aria-pressed="false">Live capture <span></span></button>
-              <button type="button" data-scope="source" data-value="simulated" aria-pressed="false">Simulated <span></span></button>
-            </div>
-            <div class="segmented" role="group" aria-label="Time period">
-              <button type="button" data-scope="range" data-value="1h" aria-pressed="false" title="Last hour">Hour</button>
-              <button type="button" data-scope="range" data-value="24h" aria-pressed="false" title="Last 24 hours">Day</button>
-              <button type="button" data-scope="range" data-value="7d" aria-pressed="false" title="Last 7 days">Week</button>
-              <button type="button" data-scope="range" data-value="30d" aria-pressed="false" title="Last 30 days">Month</button>
-              <button type="button" data-scope="range" data-value="all" aria-pressed="true">All time</button>
+            <h2 id="overview-title">Overview</h2>
+            <div class="scope-filters">
+              <div class="segmented" role="group" aria-label="Time period">
+                <button type="button" data-scope="range" data-value="1h" aria-pressed="false" title="Last hour">Hour</button>
+                <button type="button" data-scope="range" data-value="24h" aria-pressed="false" title="Last 24 hours">Day</button>
+                <button type="button" data-scope="range" data-value="7d" aria-pressed="false" title="Last 7 days">Week</button>
+                <button type="button" data-scope="range" data-value="30d" aria-pressed="false" title="Last 30 days">Month</button>
+                <button type="button" data-scope="range" data-value="all" aria-pressed="true">All time</button>
+              </div>
+              <select id="source-select" class="scope-source" aria-label="Data source">
+                <option value="all" data-label="All sources">All sources</option>
+                <option value="csv" data-label="CSV upload">CSV upload</option>
+                <option value="live" data-label="Live capture">Live capture</option>
+                <option value="simulated" data-label="Simulated">Simulated</option>
+              </select>
+              <a class="btn scope-monitoring" href="/monitoring">Open monitoring →</a>
             </div>
           </div>
+          <p class="scope-summary" id="scope-summary" role="status">Loading results…</p>
         </div>
 
         <div class="card kpi-grid dash-enter" id="kpi-grid" aria-busy="true">
@@ -64,23 +53,23 @@
             <p class="kpi-value" id="kpi-records">—</p>
             <p class="kpi-sub" id="kpi-records-sub">—</p>
           </article>
-          <article class="kpi kpi-action" id="kpi-events-card" data-kpi-action="attack" role="button" tabindex="0" title="Attack records grouped by device, attack type and time. Click to filter Recent detection alerts.">
-            <header><h3><span class="kpi-dot" aria-hidden="true"></span>Attack events</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span></header>
+          <article class="kpi kpi-action" id="kpi-events-card" data-kpi-action="attack" role="button" tabindex="0" title="Attack records grouped by device, attack type and time. Click to view recently flagged traffic.">
+            <header><h3><span class="kpi-dot" aria-hidden="true"></span>Suspected attack events</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span></header>
             <p class="kpi-value" id="kpi-events">—</p>
             <p class="kpi-sub" id="kpi-events-sub">—</p>
           </article>
           <article class="kpi kpi-action" id="kpi-unclassified-card" data-kpi-action="unclassified" role="button" tabindex="0" title="Anomalies without a reported attack: single unusual batches of a live capture (isolated anomalies) and anomalies the classifier could not match to an attack type. Click to filter them below.">
-            <header><h3><span class="kpi-dot" aria-hidden="true"></span>Unconfirmed</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></header>
+            <header><h3><span class="kpi-dot" aria-hidden="true"></span>Unconfirmed anomalies</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></header>
             <p class="kpi-value" id="kpi-unclassified">—</p>
             <p class="kpi-sub" id="kpi-unclassified-sub">—</p>
           </article>
           <article class="kpi kpi-action" id="kpi-affected-card" data-kpi-action="devices" role="button" tabindex="0" title="Local-network addresses in flagged records — not confirmed compromised devices. Click to view Most affected devices.">
-            <header><h3>Affected devices</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="6" height="12" rx="1.5"/><rect x="10" y="5" width="6" height="15" rx="1.5"/><path d="M17 3h4M19 1v4"/></svg></span></header>
+            <header><h3>Devices in flagged traffic</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="6" height="12" rx="1.5"/><rect x="10" y="5" width="6" height="15" rx="1.5"/><path d="M17 3h4M19 1v4"/></svg></span></header>
             <p class="kpi-value" id="kpi-affected">—</p>
             <p class="kpi-sub" id="kpi-affected-sub">—</p>
           </article>
           <article class="kpi" id="kpi-rate-card" title="Flagged records as a share of records analyzed.">
-            <header><h3>Anomaly rate</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 18a9 9 0 1 1 14 0"/><path d="M12 12.4l3.6-4"/><circle cx="12" cy="12.6" r="1.3"/></svg></span></header>
+            <header><h3>Flagged traffic rate</h3><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 18a9 9 0 1 1 14 0"/><path d="M12 12.4l3.6-4"/><circle cx="12" cy="12.6" r="1.3"/></svg></span></header>
             <p class="kpi-value" id="kpi-rate">—</p>
             <p class="kpi-sub" id="kpi-rate-sub">—</p>
           </article>
@@ -89,82 +78,105 @@
 
       <section class="card chart-card dash-enter dash-section-1" style="margin-top:18px" aria-labelledby="activity-title">
         <div class="card-header">
-          <h2 id="activity-title">Traffic &amp; threats over time</h2>
+          <h2 id="activity-title">Traffic and Flagged Records Over Time</h2>
           <span class="chart-freshness" id="last-update">Waiting for results</span>
         </div>
-        <p class="hint" id="activity-note">Processing time (IST) · Total volume vs. flagged anomalies</p>
+        <p class="hint" id="activity-note">Records grouped by processing time (IST)</p>
         <div class="chart-box tall">
-          <canvas id="traffic-chart" role="img" aria-label="Total analyzed traffic compared with flagged anomalies over IST time"></canvas>
+          <canvas id="traffic-chart" role="img" aria-label="Records checked and records flagged over time (IST)"></canvas>
           <p id="traffic-empty" class="empty hidden">No analyzed records yet.</p>
         </div>
       </section>
 
-      <section class="grid-bento dash-enter dash-section-2" style="margin-top:18px" aria-labelledby="outcomes-title">
-        <div class="card chart-card span-5">
-          <div class="card-header">
-            <h2 id="outcomes-title">Traffic outcomes</h2>
+      <section class="grid traffic-verdict-grid dash-enter dash-section-2" style="margin-top:18px" aria-labelledby="outcomes-title">
+        <div class="card chart-card traffic-classification-card">
+          <div class="card-header outcome-card-header">
+            <div class="outcome-heading">
+              <h2 id="outcomes-title">Traffic Detection Results</h2>
+              <p class="hint outcome-overview" id="outcome-note">Waiting for analyzed traffic</p>
+            </div>
+            <ul class="outcome-summary hidden" id="outcome-summary" aria-label="Detection result counts"></ul>
           </div>
-          <p class="hint" id="outcome-note">How analyzed traffic was categorized</p>
           <div id="traffic-outcomes" class="traffic-outcomes hidden"></div>
           <p id="outcome-empty" class="empty hidden">No analyzed records yet.</p>
         </div>
 
-        <div class="card chart-card span-7">
+        <div class="card chart-card">
           <div class="card-header">
-            <h2>Traffic by verdict and protocol</h2>
+            <h2>Detection Results by Network Protocol</h2>
             <ul class="heatmap-legend" aria-label="Row colours; a darker cell holds more records">
               <li><span class="heatmap-swatch tone-normal tier-3" aria-hidden="true"></span>Normal</li>
               <li><span class="heatmap-swatch tone-unclassified tier-3" aria-hidden="true"></span>Unconfirmed</li>
-              <li><span class="heatmap-swatch tone-attack tier-3" aria-hidden="true"></span>Attack</li>
+              <li><span class="heatmap-swatch tone-attack tier-3" aria-hidden="true"></span>Suspected attacks</li>
             </ul>
           </div>
-          <p class="hint" id="heatmap-note">Every analyzed record by verdict and protocol · Click a cell to inspect</p>
+          <p class="hint" id="heatmap-note">Normal and flagged records by protocol · Select a cell to inspect</p>
           <div id="protocol-heatmap" class="heatmap-wrap hidden"></div>
           <p id="heatmap-empty" class="empty hidden">No analyzed records in this selection.</p>
         </div>
       </section>
 
       <section class="grid grid-3 dash-enter dash-section-3" id="evidence-row" style="margin-top:18px">
-        <div class="card chart-card plain-panel">
-          <div class="card-header">
-            <h2>How unusual was the traffic?</h2>
+        <section class="card score-distribution-card" aria-labelledby="score-distribution-title">
+          <div class="card-header score-distribution-header">
+            <div>
+              <h2 id="score-distribution-title">Traffic Anomaly Levels</h2>
+              <p class="hint" id="score-distribution-note">Anomaly scores relative to their detection thresholds</p>
+            </div>
+            <div class="score-distribution-actions">
+              <button type="button" class="btn small primary" id="score-inspect-alerts">View flagged traffic ↓</button>
+              <select id="score-band-filter" aria-label="Filter score bands">
+                <option value="all">All score bands</option>
+                <option value="above">Above the limit</option>
+                <option value="within">At or below the limit</option>
+              </select>
+            </div>
           </div>
-          <p class="hint">The model gives every record (one small batch of traffic, or one row of an uploaded
-            file) a score for how unusual it looks. A record that scores above its limit is flagged.</p>
-          <p class="panel-takeaway hidden" id="score-takeaway"></p>
-          <ul id="score-bands" class="score-bands hidden" aria-label="Records by how far their score was from the limit"></ul>
+          <div id="score-distribution" class="score-distribution hidden"></div>
           <p id="score-empty" class="empty hidden">No analyzed records in this selection.</p>
-        </div>
+        </section>
 
-        <div class="card chart-card plain-panel">
-          <div class="card-header">
-            <h2 id="conversations-title">Busiest connections</h2>
+        <section class="card connections-card" aria-labelledby="conversations-title">
+          <div class="card-header connections-header">
+            <div>
+              <h2 id="conversations-title">Network Connection Activity</h2>
+              <p class="hint" id="conversations-note">Waiting for analyzed traffic</p>
+            </div>
+            <div class="connections-controls">
+              <select id="connections-filter" class="hidden" aria-label="Filter connection outcomes" disabled>
+                <option value="all">All outcomes</option>
+                <option value="attack">Suspected attacks</option>
+                <option value="unclassified">Unconfirmed anomalies</option>
+                <option value="normal">Normal only</option>
+              </select>
+              <select id="connections-sort" class="hidden" aria-label="Sort connections" disabled>
+                <option value="volume">Volume checked</option>
+                <option value="attacks">Suspected records</option>
+                <option value="attack_share">Suspected share</option>
+              </select>
+              <button type="button" class="btn small secondary hidden" id="connections-browse" disabled>Browse all →</button>
+            </div>
           </div>
-          <p class="hint" id="conversations-note">Which device sent traffic to which. A connection with a suspected
-            attack is listed first.</p>
-          <p class="panel-takeaway hidden" id="conversations-takeaway"></p>
-          <ul class="device-legend hidden" id="conversations-legend" aria-label="What the colours of the bars mean">
-            <li><span class="device-swatch normal" aria-hidden="true"></span>Normal</li>
-            <li><span class="device-swatch unclassified" aria-hidden="true"></span>Unusual, no attack</li>
-            <li><span class="device-swatch attack" aria-hidden="true"></span>Suspected attack</li>
-          </ul>
-          <ul id="conversations-ranked" class="device-list hidden" aria-label="Connections and uploaded files with what was found in them"></ul>
+          <p class="connection-notice hidden" id="conversations-takeaway"></p>
+          <div id="conversations-ranked" class="connections-table-wrap hidden" aria-busy="true"></div>
           <p id="conversations-empty" class="empty hidden">No analyzed records in this selection.</p>
-        </div>
+          <div class="connections-footer hidden" id="connections-footer">
+            <span id="connections-page-summary" role="status"></span>
+            <span id="connections-freshness"></span>
+            <nav class="connections-pagination" aria-label="Connection pages">
+              <button type="button" class="btn small secondary" id="connections-prev" aria-label="Previous connection page">←</button>
+              <span id="connections-page-indicator"></span>
+              <button type="button" class="btn small secondary" id="connections-next" aria-label="Next connection page">→</button>
+            </nav>
+          </div>
+        </section>
 
         <div class="card chart-card plain-panel" id="devices-card">
           <div class="card-header">
-            <h2>Devices on the network</h2>
+            <h2>Network devices</h2>
           </div>
-          <p class="hint" id="devices-note">Every local device in this selection, and what was found in the traffic it
-            sent or received.</p>
           <p class="panel-takeaway hidden" id="devices-takeaway"></p>
           <div id="devices-chart-box">
-            <ul class="device-legend" aria-label="What the colours of the bars mean">
-              <li><span class="device-swatch normal" aria-hidden="true"></span>Normal</li>
-              <li><span class="device-swatch unclassified" aria-hidden="true"></span>Unusual, no attack</li>
-              <li><span class="device-swatch attack" aria-hidden="true"></span>Suspected attack</li>
-            </ul>
             <ul id="devices-ranked" class="device-list hidden" aria-label="Local devices with what was found in their traffic"></ul>
           </div>
           <p id="devices-empty" class="empty hidden">No local devices in this selection.</p>
@@ -174,7 +186,7 @@
       <section class="card suspicious-panel dash-enter dash-section-4" style="margin-top:18px" aria-labelledby="suspicious-title">
         <div class="card-header">
           <div class="suspicious-heading">
-            <h2 id="suspicious-title">Recent detection alerts</h2>
+            <h2 id="suspicious-title">Recently Flagged Traffic</h2>
             <p class="suspicious-note">Latest 10 flagged records · IST</p>
           </div>
           <div class="suspicious-actions">
@@ -195,10 +207,10 @@
       <section class="card model-summary-card dash-enter dash-section-5 hidden" id="model-summary-card" style="margin-top:18px" aria-labelledby="model-summary-title">
         <div class="card-header model-summary-header">
           <div>
-            <h2 id="model-summary-title">Model Performance Summary (CICIoT2023 Evaluation Split)</h2>
-            <p class="model-summary-sub" id="model-summary-sub">Offline held-out evaluation benchmark</p>
+            <h2 id="model-summary-title">Model Performance on Test Data</h2>
+            <p class="model-summary-sub" id="model-summary-sub">Results from the CICIoT2023 test dataset</p>
           </div>
-          <a class="model-summary-link" id="model-summary-link" href="/evaluation#graphs-section">Evaluation Graphs &#8599;</a>
+          <a class="model-summary-link" id="model-summary-link" href="/evaluation#graphs-section">View evaluation graphs &#8599;</a>
         </div>
         <dl class="model-summary-grid" id="model-summary-grid">
           <div class="model-summary-item">

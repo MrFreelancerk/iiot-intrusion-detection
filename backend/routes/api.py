@@ -11,7 +11,7 @@ from flask import Blueprint, Response, current_app, jsonify, request, send_from_
 
 from backend.config import DISPLAY_TIMEZONE
 from backend.database import db
-from backend.detection.addresses import describe_addresses, local_broadcasts
+from backend.detection.addresses import describe_addresses, local_broadcasts, public_hostnames
 from backend.detection.confirmation import RULE as CONFIRMATION_RULE
 from backend.detection.device_stats import is_local_address
 from backend.detection.live_monitor import list_interfaces, selectable_interfaces
@@ -137,8 +137,8 @@ def _dashboard_data(path, source="all", period="all", since=None, user_id=None):
         # protocol, the conversations (or uploaded files) the records came from, and (below)
         # how far the records were from the limit that judged them.
         "verdict_protocol_matrix": db.verdict_protocol_matrix(path, **scope),
-        "conversations": db.conversation_outcomes(pairs),
-        "uploads": db.upload_outcomes(path, **scope),
+        "conversations": db.conversation_outcomes(pairs, limit=None),
+        "uploads": db.upload_outcomes(path, limit=None, **scope),
         "attack_category_breakdown": db.attack_category_breakdown(path, **scope),
         "error_ratio_buckets": db.error_ratio_buckets(path, **scope),
         "recent": db.recent(path, 10, user_id=user_id),
@@ -169,6 +169,15 @@ def dashboard():
     period = request.args.get("range", "all")
     if source not in db.SOURCE_BATCHES or period not in DASHBOARD_RANGES:
         return jsonify({"error": "Unknown dashboard source or time range."}), 400
+    connection_outcome = request.args.get("connection_outcome", "all")
+    connection_order = request.args.get("connection_order", "volume")
+    if connection_outcome not in ("all", "attack", "unclassified", "normal") or connection_order not in ("volume", "attacks", "attack_share"):
+        return jsonify({"error": "Unknown connection filter or sort order."}), 400
+    try:
+        connection_page = max(1, int(request.args.get("connection_page", 1)))
+        connection_size = max(1, min(100, int(request.args.get("connection_size", 6))))
+    except ValueError:
+        return jsonify({"error": "Connection page and size must be integers."}), 400
     # A range starts on a whole minute, so polls within the same minute share one
     # cached result while the stored data is unchanged.
     since = None
@@ -179,11 +188,21 @@ def dashboard():
                             lambda: _dashboard_data(settings.database_path, source, period, since, user_id))
     # What the addresses on the page are ("this computer", "router", "internet host"). It
     # depends on the network this computer is on now, so it is not part of the cached figures.
+    connection_table = db.connection_listing(stored["conversations"], stored["uploads"],
+                                             connection_outcome, connection_order, connection_page, connection_size)
+    # Preserve the existing six-row summaries for earlier clients. Only the requested
+    # page of the full cached listing is sent over the network.
+    conversations = {**stored["conversations"], "items": stored["conversations"]["items"][:6]}
+    uploads = {**stored["uploads"], "items": stored["uploads"]["items"][:6]}
     shown = {row["address"] for row in stored["kpis"]["device_outcomes"]}
-    for row in stored["conversations"]["items"]:
-        shown.update((row["source_ip"], row["destination_ip"]))
+    for row in conversations["items"] + connection_table["items"]:
+        if row.get("kind") != "file":
+            shown.update((row["source_ip"], row["destination_ip"]))
     return jsonify({
         **stored,
+        "conversations": conversations,
+        "uploads": uploads,
+        "connection_table": connection_table,
         "addresses": describe_addresses(shown, local_broadcasts(), _simulated_device_names()),
         "scope": {"source": source, "range": period, "since": since.isoformat() if since else None},
         "monitor": monitor.view(user_id),
@@ -268,6 +287,24 @@ def batch_predictions(batch_id):
                           "inference_ms"])
 
 
+def _history_scope_filters():
+    score_band = request.args.get("score_band") or None
+    source = request.args.get("source", "all")
+    since = request.args.get("since") or None
+    if score_band and score_band not in db.ERROR_RATIO_BANDS:
+        raise ValueError("Unknown score band.")
+    if source not in db.SOURCE_BATCHES:
+        raise ValueError("Unknown data source.")
+    if since:
+        try:
+            since = datetime.fromisoformat(since)
+        except ValueError as error:
+            raise ValueError("Invalid start time.") from error
+        if since.tzinfo is None:
+            raise ValueError("Start time must include a time zone.")
+    return {"score_band": score_band, "source": source, "since": since}
+
+
 @api_bp.get("/detections")
 @login_required
 def detections():
@@ -281,8 +318,12 @@ def detections():
     status = request.args.get("status") or None
     if category and len(category) > 64:
         return jsonify({"error": "Unknown category filter."}), 400
+    try:
+        filters = _history_scope_filters()
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
     result = db.query(settings.database_path, category=category, status=status,
-                      limit=limit, offset=offset, user_id=session["user_id"])
+                      limit=limit, offset=offset, user_id=session["user_id"], **filters)
     for item in result["items"]:
         item["detail"] = json.loads(item.pop("detail_json"))
     return jsonify(result)
@@ -292,10 +333,14 @@ def detections():
 @login_required
 def detections_export():
     settings, _, _ = _parts()
+    try:
+        filters = _history_scope_filters()
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
     rows = db.all_matching(settings.database_path,
                            category=request.args.get("category") or None,
                            status=request.args.get("status") or None,
-                           user_id=session["user_id"])
+                           user_id=session["user_id"], **filters)
     return _csv_response("attack_history.csv", rows,
                          ["id", "detected_at", "traffic_status", "predicted_category",
                           "detection_status", "reconstruction_error", "threshold",
@@ -333,8 +378,14 @@ def monitoring_status():
                      **db.live_activity(settings.database_path, since, bucket_seconds, user_id=user_id,
                                         origin=shown)},
     }))
-    # Per-device and per-protocol counters of the current (or last) capture.
-    status["traffic"] = monitor.traffic_for(user_id)
+    # Counters and address names of the operator's current (or last) capture.
+    traffic = monitor.traffic_for(user_id)
+    devices = traffic.get("devices", [])
+    addresses = describe_addresses((row["address"] for row in devices), local_broadcasts(),
+                                   _simulated_device_names()) if devices else {}
+    for address, hostname in public_hostnames(row["address"] for row in devices if not row["local"]).items():
+        addresses[address].update(hostname)
+    status["traffic"] = {**traffic, "addresses": addresses}
     # Learning of the network's normal traffic and the limits this account learned.
     status["baseline"] = monitor.baseline_status(user_id)
     # When an anomaly counts as a suspected attack (sustained) instead of an isolated one.
@@ -383,8 +434,14 @@ def monitoring_start():
     refused = _refuse_other_accounts_capture(monitor)
     if refused:
         return refused
+    # One interface ("interface") or several that are monitored together ("interfaces").
+    chosen = payload.get("interfaces")
+    if chosen is not None and not (isinstance(chosen, list) and chosen
+                                   and all(isinstance(item, str) and item.strip() for item in chosen)):
+        return jsonify({"error": "interfaces must be a list of interface names."}), 400
     try:
         status = monitor.start(interface=payload.get("interface"),
+                               interfaces=chosen,
                                operator_id=session["user_id"],
                                learn_seconds=payload.get("learn_seconds"))
     except PermissionError as error:

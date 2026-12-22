@@ -387,6 +387,7 @@ unless `IIOT_CAPTURE_INTERFACE` is set, so starting a capture stays a deliberate
 Since 2026-12-18 only adapters attached to a network are listed (plus loopback and the
 configured interface); virtual WAN Miniport and disconnected Wi-Fi Direct adapters are hidden,
 and the list reads "No connected network" when nothing is left (`docs/live-monitoring.md` §6.3).
+Since 2026-12-20 the list has tick boxes and several interfaces can be captured at once (§24).
 
 **Four device views**, all fed by `traffic` in `GET /api/monitoring/status` (server-side
 counters of the current or last capture, `docs/live-monitoring.md` §6.2):
@@ -1122,6 +1123,54 @@ Pictures: `docs/screenshots/dashboard-no-attack-desktop.png`,
 `docs/screenshots/dashboard-attack-desktop.png`, `docs/screenshots/new-account-dashboard-desktop.png`;
 the three panels alone: `docs/screenshots/dashboard-panels-no-attack-desktop.png` and
 `docs/screenshots/dashboard-panels-attack-desktop.png`.
+
+## 24. Several interfaces in one capture (2026-12-20)
+
+**What changed.** The interface picker of the monitoring page has tick boxes. One interface
+works as before. Several interfaces of real networks (Wi-Fi and Ethernet, say) can be ticked
+and are then captured at once.
+
+**How it behaves.**
+
+- The ticked interfaces are one selection and are monitored together: one learning period, one
+  set of learned limits, one list of devices, one set of alerts and counters. The selection is
+  named after its interfaces in alphabetical order ("Ethernet + Wi-Fi"), so what was learned for
+  it is found again whatever the order of ticking.
+- Another selection is learned on its own, like another network: limits learned for "Wi-Fi"
+  alone are not used for "Ethernet + Wi-Fi". Nothing is judged before the selection has been
+  learned (§21).
+- A frame that two of the interfaces both deliver (a broadcast on a network both adapters are
+  attached to) is counted once. The same bytes within one second on another interface are that
+  frame; the same bytes on the same interface are a packet that was sent twice.
+- While a capture runs, the status line names each interface with its packets, so an interface
+  that receives nothing is noticed.
+- When one of the adapters joins another network, the selection is learned again. While an
+  adapter that was on a network is on none, nothing changes.
+- The loopback interface of the test environment is captured alone: ticking it unticks the
+  others, and the server refuses a mixed selection.
+- The server still runs one capture at a time (§19).
+
+**API.** `POST /api/monitoring/start` accepts `interfaces`, a list of interface names or
+identifiers, besides the single `interface`. `GET /api/monitoring/status` returns `interfaces`
+(for each captured interface `id`, `name`, `address`, `network` and `packets`) and
+`duplicate_packets`; `interface` holds the name of the selection.
+
+**Limits.** Results are not kept apart per interface: a stored detection does not say on which
+interface its batch arrived. Two networks that use the same address range are mixed, because
+the same address on both counts as one device. Capturing several busy networks at once raises
+the load on the computer; when analysis falls behind, batches are skipped and counted as before.
+
+**Verification.** 26 checks of the capture and the monitor with stand-in adapters: selection,
+naming, networks, copies of a frame, change of network, refusal of loopback with others, and
+the unchanged status of a single interface. On the project laptop the application was started
+through its API on Wi-Fi plus a second adapter that is not connected (709 packets in 16 seconds,
+all from Wi-Fi; learning started for the new selection), and the page was driven in headless
+Edge: ticking, the exclusive loopback, a start with nothing ticked, start and stop on Wi-Fi, no
+script errors. **Not tested:** two connected networks at the same time. The laptop has one
+connected adapter.
+
+Picture: `docs/screenshots/monitoring-interface-picker.png` (the list was filled with example
+adapters for the picture).
 
 ## 25. Graph export times follow the installed bundle (2026-12-20)
 

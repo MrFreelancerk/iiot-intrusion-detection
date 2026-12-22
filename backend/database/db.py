@@ -729,6 +729,32 @@ def upload_outcomes(path, source="all", since=None, user_id=None, limit=6):
             "items": [dict(row) for row in rows[:limit]]}
 
 
+def connection_listing(conversations, uploads, outcome="all", order="volume", page=1, page_size=6):
+    """Filter, sort and paginate directional conversations and uploaded files in a scope."""
+    rows = [{**row, "kind": "connection"} for row in conversations["items"]]
+    rows.extend({**row, "kind": "file"} for row in uploads["items"])
+    for row in rows:
+        row["total"] = row["normal"] + row["unclassified"] + row["attacks"]
+    if outcome == "attack":
+        rows = [row for row in rows if row["attacks"]]
+    elif outcome == "unclassified":
+        rows = [row for row in rows if row["unclassified"]]
+    elif outcome == "normal":
+        rows = [row for row in rows if row["normal"] == row["total"]]
+    if order == "attacks":
+        rows.sort(key=lambda row: (-row["attacks"], -row["total"]))
+    elif order == "attack_share":
+        rows.sort(key=lambda row: (-(row["attacks"] / row["total"] if row["total"] else 0), -row["total"]))
+    else:
+        rows.sort(key=lambda row: (-row["total"], -row["attacks"]))
+    total = len(rows)
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = min(page, pages)
+    start = (page - 1) * page_size
+    return {"items": rows[start:start + page_size], "total": total, "page": page,
+            "page_size": page_size, "pages": pages, "outcome": outcome, "order": order}
+
+
 def verdict_protocol_matrix(path, source="all", since=None, user_id=None, max_protocols=6):
     """Every record of the scope cross-tabulated by verdict and protocol.
 
@@ -799,15 +825,18 @@ def attack_category_breakdown(path, source="all", since=None, user_id=None):
     )
 
 
+ERROR_RATIO_BANDS = {
+    "<=0.5x": ("≤ 0.5×", "d.reconstruction_error <= 0.5 * d.threshold"),
+    "0.5-1x": ("0.5–1×", "d.reconstruction_error > 0.5 * d.threshold AND d.reconstruction_error <= d.threshold"),
+    "1-2x": ("1–2×", "d.reconstruction_error > d.threshold AND d.reconstruction_error <= 2.0 * d.threshold"),
+    "2-10x": ("2–10×", "d.reconstruction_error > 2.0 * d.threshold AND d.reconstruction_error <= 10.0 * d.threshold"),
+    ">10x": ("> 10×", "d.reconstruction_error > 10.0 * d.threshold"),
+}
+
+
 def error_ratio_buckets(path, source="all", since=None, user_id=None):
     """Distribution of Stage 1 reconstruction_error / threshold across 5 bands."""
-    bands = [
-        ("<=0.5x", "≤ 0.5×", "d.reconstruction_error <= 0.5 * d.threshold"),
-        ("0.5-1x", "0.5–1×", "d.reconstruction_error > 0.5 * d.threshold AND d.reconstruction_error <= d.threshold"),
-        ("1-2x", "1–2×", "d.reconstruction_error > d.threshold AND d.reconstruction_error <= 2.0 * d.threshold"),
-        ("2-10x", "2–10×", "d.reconstruction_error > 2.0 * d.threshold AND d.reconstruction_error <= 10.0 * d.threshold"),
-        (">10x", "> 10×", "d.reconstruction_error > 10.0 * d.threshold"),
-    ]
+    bands = [(key, label, condition) for key, (label, condition) in ERROR_RATIO_BANDS.items()]
     scope, params = _scope(source, since, user_id=user_id)
     select_parts = []
     for index, (_, _, cond) in enumerate(bands):
@@ -944,41 +973,37 @@ WHILE_LEARNING_COLUMN = (f"CASE WHEN batch_id IN ({LEARNING_BATCHES}) THEN 1 ELS
                          " AS judged_while_learning")
 
 
-def query(path, category=None, status=None, limit=100, offset=0, user_id=None):
-    clauses, params = [], []
-    if user_id is not None:
-        clauses.append(f"batch_id IN ({ACCOUNT_BATCHES})")
-        params.append(user_id)
+def _history_filters(category, status, user_id, score_band, source, since):
+    scope, params = _scope(source, since, learning="exclude" if score_band else "include", user_id=user_id)
+    where = " WHERE 1 = 1" + scope
     if category:
-        clauses.append("predicted_category = ?")
+        where += " AND d.predicted_category = ?"
         params.append(category)
     if status:
-        clauses.append("traffic_status = ?")
+        where += " AND d.traffic_status = ?"
         params.append(status)
-    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    if score_band:
+        _, condition = ERROR_RATIO_BANDS[score_band]
+        where += f" AND d.threshold > 0 AND d.reconstruction_error IS NOT NULL AND ({condition})"
+    return where, params
+
+
+def query(path, category=None, status=None, limit=100, offset=0, user_id=None,
+          score_band=None, source="all", since=None):
+    where, params = _history_filters(category, status, user_id, score_band, source, since)
     with connection(path) as con:
-        total = con.execute(f"SELECT COUNT(*) FROM detections{where}", params).fetchone()[0]
+        total = con.execute(f"SELECT COUNT(*) FROM detections AS d{where}", params).fetchone()[0]
         rows = con.execute(
-            f"SELECT *, {WHILE_LEARNING_COLUMN} FROM detections{where} ORDER BY id DESC LIMIT ? OFFSET ?",
+            f"SELECT d.*, {WHILE_LEARNING_COLUMN} FROM detections AS d{where} ORDER BY d.id DESC LIMIT ? OFFSET ?",
             [*params, limit, offset],
         ).fetchall()
     return {"total": total, "items": [dict(row) for row in rows]}
 
 
-def all_matching(path, category=None, status=None, user_id=None):
-    clauses, params = [], []
-    if user_id is not None:
-        clauses.append(f"batch_id IN ({ACCOUNT_BATCHES})")
-        params.append(user_id)
-    if category:
-        clauses.append("predicted_category = ?")
-        params.append(category)
-    if status:
-        clauses.append("traffic_status = ?")
-        params.append(status)
-    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+def all_matching(path, category=None, status=None, user_id=None, score_band=None, source="all", since=None):
+    where, params = _history_filters(category, status, user_id, score_band, source, since)
     with connection(path) as con:
-        rows = con.execute(f"SELECT *, {WHILE_LEARNING_COLUMN} FROM detections{where} ORDER BY id",
+        rows = con.execute(f"SELECT d.*, {WHILE_LEARNING_COLUMN} FROM detections AS d{where} ORDER BY d.id",
                            params).fetchall()
     return [dict(row) for row in rows]
 

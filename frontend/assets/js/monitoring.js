@@ -78,7 +78,7 @@ function updateCaptureControls() {
   stop.classList.toggle('hidden', !running);
   start.disabled = cannotStart;
   stop.disabled = captureCommandPending || !running;
-  document.getElementById('interface').disabled = running || captureCommandPending;
+  setInterfacePickerDisabled(running || captureCommandPending);
   // While a capture runs the status line names the interface, so the list is put away.
   document.getElementById('live-interface').classList.toggle('hidden', running);
 
@@ -179,7 +179,12 @@ function renderCaptureOverview(status) {
     ? { endsAt: Date.now() + learning.seconds_left * 1000, total: learning.seconds * 1000 } : null;
   tickLearning();
 
-  const where = status.interface ? `${status.interface}${test ? ' · simulated devices' : ''}` : null;
+  // Several interfaces are named with the packets of each, so a silent one is noticed.
+  const several = running && Array.isArray(status.interfaces) && status.interfaces.length > 1;
+  const captured = several
+    ? status.interfaces.map((item) => `${item.name} (${formatNumber(item.packets)} packets)`).join(' + ')
+    : status.interface;
+  const where = captured ? `${captured}${test ? ' · simulated devices' : ''}` : null;
   const latest = Date.parse(status.last_window_at);
   const learned = status.baseline && status.baseline.state === 'active' ? status.baseline.learned : null;
   let context;
@@ -197,7 +202,7 @@ function renderCaptureOverview(status) {
     const learnNote = status.baseline ? 'learns normal traffic on first start' : null;
     context = [liveSource === 'test'
       ? 'Loopback simulator on this computer'
-      : 'Choose interface to start',
+      : 'Choose one or more interfaces to start',
       learnNote];
   }
   document.getElementById('capture-context').textContent = context.filter(Boolean).join(' · ');
@@ -205,7 +210,9 @@ function renderCaptureOverview(status) {
 
   document.getElementById('capture-details').hidden = !status.last_error && !(status.simulator && status.simulator.errors && status.simulator.errors.length);
   document.getElementById('capture-error').textContent = status.last_error || '';
-  if (running && status.interface_id) document.getElementById('interface').value = status.interface_id;
+  if (running && Array.isArray(status.interfaces) && status.interfaces.length) {
+    chooseInterfaces(status.interfaces.map((item) => item.id));
+  }
   // A message about a start that failed is out of date once a capture runs.
   if (running && document.getElementById('mon-alert').textContent.startsWith('Could not')) showCaptureMessage();
   updateCaptureControls();
@@ -387,7 +394,8 @@ function renderBaselineRow(status) {
       + (keptHere.length && shown === 'network'
         ? ` Also kept: ${keptHere.length === 1 ? 'network' : 'networks'} ${keptNames}.` : '');
   } else if (learned) {
-    text = `Normal traffic was learned on ${learned.interface || 'another interface'}, not on this one. `
+    text = `Normal traffic was learned on ${learned.interface || 'another interface'}, not on `
+      + `${status.interfaces && status.interfaces.length > 1 ? 'these interfaces together' : 'this one'}. `
       + 'Learn again to check this network against its own normal traffic.';
   } else if (baseline.state === 'stale' && baseline.stale_reason === 'network') {
     // The same adapter on another network: at home, on a phone hotspot, at a college.
@@ -656,9 +664,9 @@ function drawTimeline(activity) {
   empty.textContent = any ? 'The chart could not be loaded.'
     : `No captured batches in ${MONITORING_RANGES[monitoringRange].sentence}.`;
   const seconds = activity?.bucket_seconds || 30;
-  const bucketLabel = seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${seconds / 60} min`
-    : seconds < 86400 ? `${seconds / 3600} h` : `${seconds / 86400} day`;
-  note.textContent = `Per ${bucketLabel} · Processing time (IST)`;
+  const bucketLabel = seconds < 60 ? `${seconds}-second` : seconds < 3600 ? `${seconds / 60}-minute`
+    : seconds < 86400 ? `${seconds / 3600}-hour` : `${seconds / 86400}-day`;
+  note.textContent = `Traffic activity at ${bucketLabel} intervals`;
   if (!canDraw) return;
 
   const width = seconds * 1000;
@@ -705,7 +713,7 @@ function drawTimeline(activity) {
       plugins: {
         legend: { position: 'bottom' },
         tooltip: { callbacks: {
-          title: ([item]) => item ? `${formatTime(item.raw.start)} · ${bucketLabel}` : '',
+          title: ([item]) => item ? `${formatTime(item.raw.start)} · ${bucketLabel} interval` : '',
           afterBody: ([item]) => {
             if (!item) return '';
             const bucket = buckets[item.dataIndex];
@@ -729,6 +737,14 @@ function renderStatus(status) {
     };
   }
   const running = status.running;
+  if (captureStatus?.started_at !== status.started_at) {
+    observedIpPage = 1;
+    observedIpExpanded = false;
+    document.getElementById('observed-ips-search').value = '';
+    document.getElementById('observed-ips-kind').value = 'all';
+    document.getElementById('observed-ips-order').value = 'observed';
+    document.getElementById('observed-ips-settings').open = false;
+  }
   captureStatus = status;
   // The card first: which source is shown, its controls, then the status and the note.
   renderLiveSource(status);
@@ -822,10 +838,11 @@ function drawWindowBreakdowns(activity) {
           ? `${formatNumber(totals.attacks)} suspected ${totals.attacks === 1 ? 'attack' : 'attacks'}`
           : 'No suspected attacks')
     : rangeLabel();
-  document.getElementById('live-categories-note').textContent = !total
-    ? `Normal, isolated anomalies and each suspected attack type · ${rangeLabel().toLowerCase()}`
-    : `Normal, isolated anomalies and each suspected attack type · ${formatNumber(judged || total)} `
-      + `${(judged || total) === 1 ? 'batch' : 'batches'} · ${rangeLabel().toLowerCase()}`;
+  const count = judged || total;
+  const action = judged ? 'analyzed' : 'collected during learning';
+  document.getElementById('live-categories-note').textContent = count
+    ? `${formatNumber(count)} ${count === 1 ? 'batch' : 'batches'} ${action} \u00b7 ${rangeLabel()}`
+    : 'No batches analyzed';
 
   const wrap = document.getElementById('live-categories-wrap');
   const empty = document.getElementById('live-categories-empty');
@@ -949,7 +966,7 @@ function drawTrafficSeries(chart, { canvasId, emptyId, emptyMessage, series, tra
       borderWidth: 1.5,
       pointRadius: 0,
       pointHoverRadius: 3,
-      tension: 0,
+      cubicInterpolationMode: 'monotone',
       fill: stacked ? (index === 0 ? 'origin' : '-1') : false,
     };
   });
@@ -1164,11 +1181,134 @@ function renderDeviceCards(traffic, running, simulated) {
   }).join('') + (hidden > 0 ? `<p class="live-error-note">${hidden} more local ${hidden === 1 ? 'device is' : 'devices are'} not shown.</p>` : '');
 }
 
+const OBSERVED_IP_PAGE_SIZE = 10;
+const OBSERVED_IP_EXPANDED_PAGE_SIZE = 25;
+let observedIpPage = 1;
+let observedIpExpanded = false;
+const OBSERVED_IP_ICONS = {
+  local: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg>',
+  self: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="13" rx="1"/><path d="M5 16l-3 4h20l-3-4"/></svg>',
+  gateway: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 14V5m10 9V5M7 17h.01M10 17h.01"/></svg>',
+  internet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+};
+
+function renderObservedIps(traffic, running) {
+  const devices = Array.isArray(traffic?.devices) ? traffic.devices : [];
+  const names = traffic?.addresses || {};
+  const search = document.getElementById('observed-ips-search');
+  const query = search.value.trim().toLowerCase();
+  const kind = document.getElementById('observed-ips-kind').value;
+  const order = document.getElementById('observed-ips-order').value;
+  const localCount = devices.filter((device) => device.local).length;
+  const rows = devices.map((device) => {
+    const info = names[device.address] || {};
+    const name = info.name || simulatedNames.get(device.address) || info.hostname;
+    const localName = info.role === 'self' ? 'Monitoring computer' : info.role === 'gateway' ? 'Router' : 'Local device';
+    const hostname = name || (device.local ? localName : info.hostname_status === 'pending' ? 'Resolving hostname…' : 'Hostname unavailable');
+    const icon = device.local && (info.role === 'self' || info.role === 'gateway')
+      ? info.role : device.local ? 'local' : 'internet';
+    return { ...device, hostname, icon, unresolved: !name && !device.local, network: device.local ? 'Local' : 'Internet' };
+  }).filter((device) => (kind === 'all' || device.network.toLowerCase() === kind)
+    && (!query || [device.address, device.hostname, device.network].some((value) => value.toLowerCase().includes(query))));
+  if (order === 'packets') rows.sort((a, b) => b.packets - a.packets);
+  if (order === 'recent') rows.sort((a, b) => b.last_seen - a.last_seen);
+  const pageSize = observedIpExpanded ? OBSERVED_IP_EXPANDED_PAGE_SIZE : OBSERVED_IP_PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  observedIpPage = Math.min(observedIpPage, pages);
+  const start = (observedIpPage - 1) * pageSize;
+  const shown = rows.slice(start, start + pageSize);
+  const empty = document.getElementById('observed-ips-empty');
+  const card = document.getElementById('observed-ips-card');
+  const expand = document.getElementById('observed-ips-expand');
+  card.classList.toggle('expanded', observedIpExpanded);
+  card.parentElement.classList.toggle('observed-ips-expanded', observedIpExpanded);
+  document.getElementById('observed-ips-collapse').classList.toggle('hidden', !observedIpExpanded);
+  document.getElementById('observed-local-count').textContent = formatNumber(localCount);
+  document.getElementById('observed-internet-count').textContent = formatNumber(devices.length - localCount);
+  document.getElementById('observed-ips-search-wrap').classList.toggle('hidden', !devices.length);
+  document.getElementById('observed-ips-body').classList.toggle('hidden', !rows.length);
+  empty.classList.toggle('hidden', rows.length > 0);
+  empty.textContent = devices.length ? 'No IP addresses match your filters.' : running ? 'Waiting for observed IP addresses…' : 'Start a capture to see observed IP addresses.';
+  document.getElementById('observed-ips-footer').classList.toggle('hidden', !devices.length);
+  document.getElementById('observed-ips-summary').textContent = rows.length
+    ? `Showing ${formatNumber(start + 1)}–${formatNumber(start + shown.length)} of ${formatNumber(rows.length)} addresses` : '0 matching addresses';
+  document.getElementById('observed-ips-page').textContent = `${observedIpPage} / ${pages}`;
+  document.getElementById('observed-ips-prev').disabled = observedIpPage <= 1;
+  document.getElementById('observed-ips-next').disabled = observedIpPage >= pages;
+  document.querySelector('.observed-ips-pagination').classList.toggle('hidden', pages <= 1);
+  expand.classList.toggle('hidden', observedIpExpanded || rows.length <= OBSERVED_IP_PAGE_SIZE);
+  expand.setAttribute('aria-expanded', String(observedIpExpanded));
+  expand.textContent = query || kind !== 'all' ? `View ${formatNumber(rows.length)} matches →` : `View all ${formatNumber(rows.length)} →`;
+
+  document.getElementById('observed-ips-body').innerHTML = shown.map((device) => {
+    const tone = device.local ? 'local' : 'internet';
+    const seen = Number.isFinite(device.last_seen) ? formatTime(device.last_seen * 1000, { zone: false }) : '—';
+    const seenTime = Number.isFinite(device.last_seen) ? formatClock(device.last_seen * 1000) : '—';
+    return `<li class="observed-ip-row">
+      <span class="observed-ip-icon" aria-hidden="true">${OBSERVED_IP_ICONS[device.icon]}</span>
+      <div class="observed-ip-main">
+        <strong class="observed-ip-address">${escapeHtml(device.address)}</strong>
+        <span class="observed-ip-hostname${device.unresolved ? ' unresolved' : ''}" title="${escapeHtml(device.hostname)}">${escapeHtml(device.hostname)}</span>
+      </div>
+      <span class="observed-ip-kind ${tone}"><i class="observed-ip-dot ${tone}" aria-hidden="true"></i>${device.network}</span>
+      <div class="observed-ip-activity" title="Packets observed · Last observed (IST)">
+        <span class="observed-ip-packets">${formatNumber(device.packets)} <span>pkts</span></span>
+        <span class="observed-ip-separator" aria-hidden="true">·</span>
+        <time class="observed-ip-time" title="Last observed (IST): ${escapeHtml(seen)}">${escapeHtml(seenTime)}</time>
+      </div>
+    </li>`;
+  }).join('');
+}
+
+document.getElementById('observed-ips-search').addEventListener('input', () => {
+  observedIpPage = 1;
+  document.getElementById('observed-ips-body').scrollTop = 0;
+  renderObservedIps(captureStatus?.traffic, captureStatus?.running);
+});
+for (const id of ['observed-ips-kind', 'observed-ips-order']) {
+  document.getElementById(id).addEventListener('change', () => {
+    observedIpPage = 1;
+    document.getElementById('observed-ips-body').scrollTop = 0;
+    renderObservedIps(captureStatus?.traffic, captureStatus?.running);
+  });
+}
+const observedIpSettings = document.getElementById('observed-ips-settings');
+document.addEventListener('click', (event) => {
+  if (observedIpSettings.open && !observedIpSettings.contains(event.target)) observedIpSettings.open = false;
+});
+observedIpSettings.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && observedIpSettings.open) {
+    observedIpSettings.open = false;
+    observedIpSettings.querySelector('summary').focus();
+  }
+});
+document.getElementById('observed-ips-prev').addEventListener('click', () => {
+  observedIpPage = Math.max(1, observedIpPage - 1);
+  document.getElementById('observed-ips-body').scrollTop = 0;
+  renderObservedIps(captureStatus?.traffic, captureStatus?.running);
+});
+document.getElementById('observed-ips-next').addEventListener('click', () => {
+  observedIpPage += 1;
+  document.getElementById('observed-ips-body').scrollTop = 0;
+  renderObservedIps(captureStatus?.traffic, captureStatus?.running);
+});
+function setObservedIpExpanded(expanded) {
+  observedIpExpanded = expanded;
+  observedIpPage = 1;
+  renderObservedIps(captureStatus?.traffic, captureStatus?.running);
+  document.getElementById('observed-ips-card').scrollIntoView({ block: 'start' });
+  const nextControl = document.getElementById(expanded ? 'observed-ips-collapse' : 'observed-ips-expand');
+  (nextControl.classList.contains('hidden') ? document.getElementById('observed-ips-search') : nextControl).focus({ preventScroll: true });
+}
+document.getElementById('observed-ips-expand').addEventListener('click', () => setObservedIpExpanded(true));
+document.getElementById('observed-ips-collapse').addEventListener('click', () => setObservedIpExpanded(false));
+
 function renderDeviceTraffic(traffic, running) {
   // Before the first capture since the server started there is nothing to chart: one panel
   // says so in place of a row of empty boxes. A stopped capture keeps its charts.
   document.querySelector('.monitoring-bento').dataset.capture =
     traffic && !running && captureEndedAt(traffic) === null ? 'none' : 'some';
+  renderObservedIps(traffic, running);
   if (!traffic) return;
   const palette = chartPalette();
   // Register colours in a stable order (local devices first, by first appearance).
@@ -1442,33 +1582,117 @@ document.getElementById('baseline-forget').addEventListener('click', () => basel
 
 /* ------------------------------------------------------- interface picker
    The server lists the interfaces it can capture on, with the names a person
-   recognises ("Wi-Fi"), so nobody has to type a device path. */
+   recognises ("Wi-Fi"), so nobody has to type a device path. One or several can be
+   ticked: several are captured at once and monitored together, as one selection that
+   is learned together. The loopback interface of the test environment is captured alone. */
 let interfaceOptions = [];
 let configuredInterface = '';
 let interfacesLoaded = null;           // resolves when the list has arrived (or could not be read)
 let interfacesReceived = false;        // the server has answered, even with an empty list
+let chosenInterfaces = [];             // the identifiers that are ticked
+let interfacePickerDisabled = false;
+
+/* The interfaces offered here. With a test environment tab, loopback is started from there. */
+function shownInterfaces() {
+  return interfaceOptions.filter((item) => !(simulatorEnabled && item.loopback));
+}
+
+function interfaceDetails(item) {
+  return [item.address || 'no address', item.loopback ? 'test environment' : null].filter(Boolean).join(' · ');
+}
+
+/* What the closed picker says: nothing chosen, the one chosen, or how many and which. */
+function renderInterfaceSummary(placeholder) {
+  const summary = document.getElementById('interface-summary');
+  const shown = shownInterfaces();
+  const chosen = shown.filter((item) => chosenInterfaces.includes(item.id));
+  let text = placeholder;
+  if (!text) {
+    if (!chosen.length) text = shown.length > 1 ? 'Choose interfaces' : 'Choose an interface';
+    else if (chosen.length === 1) text = `${chosen[0].name} · ${interfaceDetails(chosen[0])}`;
+    else text = `${chosen.length} interfaces: ${chosen.map((item) => item.name).join(' + ')}`;
+  }
+  if (summary.textContent !== text) summary.textContent = text;
+  summary.title = chosen.length > 1 ? chosen.map((item) => `${item.name} · ${interfaceDetails(item)}`).join('\n') : '';
+}
+
+/* Tick exactly these interfaces (the ones a running capture uses, for example). */
+function chooseInterfaces(identifiers) {
+  const wanted = identifiers.filter((id) => shownInterfaces().some((item) => item.id === id));
+  if (wanted.length === chosenInterfaces.length && wanted.every((id) => chosenInterfaces.includes(id))) return;
+  chosenInterfaces = wanted;
+  for (const box of document.querySelectorAll('#interface-menu input[type="checkbox"]')) {
+    box.checked = chosenInterfaces.includes(box.value);
+  }
+  renderInterfaceSummary();
+}
+
+function setInterfacePickerDisabled(disabled) {
+  interfacePickerDisabled = disabled;
+  const picker = document.getElementById('interface-picker');
+  picker.classList.toggle('disabled', disabled);
+  document.getElementById('interface-summary').setAttribute('aria-disabled', String(disabled));
+  if (disabled) picker.open = false;
+  for (const box of picker.querySelectorAll('input[type="checkbox"]')) box.disabled = disabled;
+}
 
 function renderInterfaceOptions() {
   if (!interfacesReceived) return;
-  const select = document.getElementById('interface');
-  const previous = select.value;
-  // With a test environment tab, the loopback interface is started from there.
-  const shown = interfaceOptions.filter((item) => !(simulatorEnabled && item.loopback));
+  const menu = document.getElementById('interface-menu');
+  const shown = shownInterfaces();
   // The server lists only adapters attached to a network (and loopback).
   if (!shown.length) {
-    select.innerHTML = '<option value="">No connected network</option>';
+    menu.innerHTML = '';
+    chosenInterfaces = [];
+    document.getElementById('interface-picker').open = false;
+    renderInterfaceSummary('No connected network');
     return;
   }
-  select.innerHTML = '<option value="">Choose an interface</option>' + shown.map((item) => {
-    const details = [item.address || 'no address', item.loopback ? 'test environment' : null].filter(Boolean).join(' · ');
-    return `<option value="${escapeHtml(item.id)}" title="${escapeHtml(item.description)}">`
-      + `${escapeHtml(item.name)} · ${escapeHtml(details)}</option>`;
-  }).join('');
   const configured = shown.find((item) => configuredInterface
     && [item.id, item.name, item.description].some((value) => value.toLowerCase() === configuredInterface));
-  const active = captureStatus && captureStatus.running ? captureStatus.interface_id : '';
-  select.value = active || previous || (configured ? configured.id : '');
+  const active = captureStatus && captureStatus.running && Array.isArray(captureStatus.interfaces)
+    ? captureStatus.interfaces.map((item) => item.id) : [];
+  const previous = chosenInterfaces.filter((id) => shown.some((item) => item.id === id));
+  chosenInterfaces = active.length ? active.filter((id) => shown.some((item) => item.id === id))
+    : previous.length ? previous : (configured ? [configured.id] : []);
+  menu.innerHTML = shown.map((item) => `<label class="interface-option" title="${escapeHtml(item.description)}">`
+    + `<input type="checkbox" value="${escapeHtml(item.id)}"${item.loopback ? ' data-loopback="true"' : ''}`
+    + `${chosenInterfaces.includes(item.id) ? ' checked' : ''}${interfacePickerDisabled ? ' disabled' : ''}>`
+    + `<span class="interface-name">${escapeHtml(item.name)}</span>`
+    + `<span class="interface-detail">${escapeHtml(interfaceDetails(item))}</span></label>`).join('')
+    + (shown.filter((item) => !item.loopback).length > 1
+      ? '<p class="interface-hint">Ticked interfaces are captured at once and monitored together.</p>' : '');
+  renderInterfaceSummary();
 }
+
+(() => {
+  const picker = document.getElementById('interface-picker');
+  document.getElementById('interface-menu').addEventListener('change', ({ target }) => {
+    if (!target.matches('input[type="checkbox"]')) return;
+    // The test environment's loopback interface is captured on its own.
+    if (target.checked) {
+      const loopback = target.dataset.loopback === 'true';
+      for (const box of picker.querySelectorAll('input[type="checkbox"]')) {
+        if (box !== target && (loopback || box.dataset.loopback === 'true')) box.checked = false;
+      }
+    }
+    chosenInterfaces = [...picker.querySelectorAll('input[type="checkbox"]:checked')].map((box) => box.value);
+    renderInterfaceSummary();
+    showCaptureMessage();
+  });
+  // A picker that cannot be used does not open; one that is open closes on Escape or a click elsewhere.
+  document.getElementById('interface-summary').addEventListener('click', (event) => {
+    if (interfacePickerDisabled || !shownInterfaces().length) event.preventDefault();
+  });
+  document.addEventListener('click', ({ target }) => {
+    if (picker.open && !picker.contains(target)) picker.open = false;
+  });
+  picker.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !picker.open) return;
+    picker.open = false;
+    document.getElementById('interface-summary').focus();
+  });
+})();
 
 async function loadInterfaces() {
   try {
@@ -1478,7 +1702,7 @@ async function loadInterfaces() {
     interfacesReceived = true;
     renderInterfaceOptions();
   } catch (error) {
-    document.getElementById('interface').innerHTML = '<option value="">Interfaces unavailable</option>';
+    renderInterfaceSummary('Interfaces unavailable');
     showCaptureMessage(`Could not list the network interfaces. ${error.message}`, 'warn');
   }
 }
@@ -1486,6 +1710,8 @@ async function loadInterfaces() {
 let statusRequests = 0;          // answers that are still on their way
 
 /* `force` is true after a command, whose result must be shown even while a poll is out. */
+const monitoringKpis = document.getElementById('monitoring-kpis');
+
 async function refresh(force) {
   // A slow answer is waited for. Asking again every two seconds regardless would make
   // every answer out of date before it arrives, and a busy server would freeze the page.
@@ -1510,6 +1736,7 @@ async function refresh(force) {
     document.getElementById('live-error-window').textContent = 'Refresh failed';
     document.getElementById('device-rate-badge').textContent = 'Refresh failed · last loaded data';
   } finally {
+    if (version === refreshVersion && !other) monitoringKpis.setAttribute('aria-busy', 'false');
     statusRequests -= 1;
   }
   if (other) await refresh(true);
@@ -1579,14 +1806,17 @@ async function startLearning({ onlyIfMissing = true } = {}) {
 }
 
 function startCapture() {
-  const input = document.getElementById('interface');
-  if (!input.value) {
+  const chosen = shownInterfaces().filter((item) => chosenInterfaces.includes(item.id)).map((item) => item.id);
+  if (!chosen.length) {
     showCaptureMessage('Choose a network interface to start capture.');
-    input.focus();
+    const picker = document.getElementById('interface-picker');
+    // After this click has been handled: a click outside the list closes it.
+    if (shownInterfaces().length) setTimeout(() => { picker.open = true; }, 0);
+    document.getElementById('interface-summary').focus();
     return;
   }
   runLiveCommand('start capture', () => postJson('/api/monitoring/start',
-    { interface: input.value, learn_seconds: learningSeconds() }));
+    { interfaces: chosen, learn_seconds: learningSeconds() }));
 }
 
 function startTest() {
@@ -1632,6 +1862,7 @@ document.getElementById('live-source').addEventListener('click', ({ target }) =>
   if (!button || button.disabled || !captureStatus) return;
   liveSource = button.dataset.source;
   renderLiveSource(captureStatus);
+  monitoringKpis.setAttribute('aria-busy', 'true');
   refresh(true);          // the detection results of the chosen source
 });
 
@@ -1645,6 +1876,7 @@ document.getElementById('live-source').addEventListener('click', ({ target }) =>
   control.addEventListener('click', ({ target }) => {
     const button = target.closest('button[data-range]');
     if (!button || button.dataset.range === monitoringRange) return;
+    monitoringKpis.setAttribute('aria-busy', 'true');
     monitoringRange = button.dataset.range;
     localStorage.setItem(MONITORING_RANGE_KEY, monitoringRange);
     mark();

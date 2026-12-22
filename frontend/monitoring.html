@@ -32,10 +32,11 @@
             </div>
             <div class="live-action" id="live-network">
               <div class="field" id="live-interface">
-                <label class="sr-only" for="interface">Network interface</label>
-                <select id="interface" aria-label="Network interface" aria-describedby="capture-context">
-                  <option value="">Loading interfaces…</option>
-                </select>
+                <!-- One or several interfaces can be ticked; several are monitored together. -->
+                <details class="interface-picker" id="interface-picker">
+                  <summary id="interface-summary" aria-describedby="capture-context">Loading interfaces…</summary>
+                  <div class="interface-menu" id="interface-menu" role="group" aria-label="Network interfaces to capture on"></div>
+                </details>
               </div>
               <button class="btn large" id="start-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Start capture</button>
               <button class="btn large stop hidden" id="stop-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg>Stop capture</button>
@@ -111,7 +112,7 @@
         </div>
       </div>
 
-      <section class="kpi-strip" id="monitoring-kpis" aria-label="Monitoring key metrics">
+      <section class="kpi-strip" id="monitoring-kpis" aria-busy="true" aria-label="Monitoring key metrics">
         <dl class="kpi-cells">
           <div class="kpi-cell" title="Accepted packets per second in the latest complete 2-second interval.">
             <div class="kpi-cell-top">
@@ -129,9 +130,9 @@
             <dd class="kpi-cell-num" id="mon-packets">—</dd>
             <dd class="kpi-cell-sub" id="mon-windows">Since capture started</dd>
           </div>
-          <div class="kpi-cell" title="Distinct source IP addresses observed in the current capture (not a physical-device inventory).">
+          <div class="kpi-cell" title="Distinct IP addresses observed in the current or most recent capture.">
             <div class="kpi-cell-top">
-              <dt>Observed IPs</dt>
+              <dt><a class="observed-ips-link" href="#observed-ips-card">Observed IPs <span aria-hidden="true">↓</span></a></dt>
               <svg class="kpi-cell-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>
             </div>
             <dd class="kpi-cell-num" id="mon-devices">—</dd>
@@ -167,8 +168,8 @@
       <section class="monitoring-bento" aria-label="Monitoring charts">
         <div class="grid monitoring-primary">
           <div class="card monitoring-chart-card">
-            <div class="card-header"><h2>Traffic breakdown over time</h2><span class="badge muted" id="monitoring-outcome-window">Last 15 min</span></div>
-            <p class="live-error-note" id="monitoring-outcome-note">Batches per interval · IST</p>
+            <div class="card-header"><h2>Network Activity Over Time</h2><span class="badge muted" id="monitoring-outcome-window">Last 15 min</span></div>
+            <p class="live-error-note" id="monitoring-outcome-note">Traffic activity by time interval</p>
             <div class="chart-box monitoring-plot">
               <canvas id="timeline-chart" role="img" aria-label="Normal, isolated-anomaly, unclassified-anomaly and suspected-attack batches by IST processing time"
                       aria-describedby="monitoring-outcome-note monitoring-outcome-summary"></canvas>
@@ -176,12 +177,65 @@
             </div>
             <p id="monitoring-outcome-summary" class="live-error-note"></p>
           </div>
+          <section class="card observed-ips-card" id="observed-ips-card" aria-labelledby="observed-ips-title">
+            <header class="observed-ips-header">
+              <div class="observed-ips-heading">
+                <h2 id="observed-ips-title">Observed IP Addresses</h2>
+                <button class="btn small secondary hidden" type="button" id="observed-ips-collapse" aria-controls="observed-ips-body">Compact view ↑</button>
+              </div>
+              <p class="hint observed-ips-note">Current or last capture · Hostnames via DNS</p>
+              <div class="observed-ips-counts" id="observed-ips-counts" aria-label="Observed address counts">
+                <span class="local"><i class="observed-ip-dot local" aria-hidden="true"></i><strong id="observed-local-count">0</strong> Local</span>
+                <span class="internet"><i class="observed-ip-dot internet" aria-hidden="true"></i><strong id="observed-internet-count">0</strong> Internet</span>
+              </div>
+              <div class="observed-ips-toolbar hidden" id="observed-ips-search-wrap">
+                <div class="observed-ips-search">
+                  <label class="sr-only" for="observed-ips-search">Search IP addresses or hostnames</label>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+                  <input id="observed-ips-search" type="search" placeholder="Search IPs…" autocomplete="off">
+                </div>
+                <details class="observed-ips-settings" id="observed-ips-settings">
+                  <summary class="btn secondary observed-ips-settings-toggle" aria-label="Address display settings" title="Address display settings">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.08A1.65 1.65 0 0 0 9 19.42a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.08A1.65 1.65 0 0 0 4.58 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.08A1.65 1.65 0 0 0 15 4.58a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 9a1.65 1.65 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.08a1.65 1.65 0 0 0-1.52 1Z"/></svg>
+                  </summary>
+                  <div class="observed-ips-settings-menu">
+                    <label for="observed-ips-kind">Network</label>
+                    <select id="observed-ips-kind">
+                      <option value="all">All networks</option>
+                      <option value="local">Local</option>
+                      <option value="internet">Internet</option>
+                    </select>
+                    <label for="observed-ips-order">Sort by</label>
+                    <select id="observed-ips-order">
+                      <option value="observed">Local first</option>
+                      <option value="packets">Most packets</option>
+                      <option value="recent">Last observed</option>
+                    </select>
+                  </div>
+                </details>
+              </div>
+            </header>
+            <ul class="observed-ips-list hidden" id="observed-ips-body" aria-label="Observed IP addresses and hostnames"></ul>
+            <p class="empty" id="observed-ips-empty">Start a capture to see observed IP addresses.</p>
+            <div class="observed-ips-footer hidden" id="observed-ips-footer">
+              <span id="observed-ips-summary" role="status"></span>
+              <nav class="observed-ips-pagination" aria-label="Observed IP pages">
+                <button class="btn small secondary" type="button" id="observed-ips-prev" aria-label="Previous IP page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+                <span id="observed-ips-page"></span>
+                <button class="btn small secondary" type="button" id="observed-ips-next" aria-label="Next IP page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              </nav>
+              <button class="btn small secondary" type="button" id="observed-ips-expand" aria-expanded="false" aria-controls="observed-ips-body">View all →</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="grid monitoring-secondary">
           <div class="card monitoring-breakdown">
             <div class="card-header">
-              <h2>Traffic verdicts</h2>
+              <h2>Traffic Classification</h2>
               <span class="badge muted" id="live-categories-badge">Last 15 min</span>
             </div>
-            <p id="live-categories-note" class="live-error-note">Normal, isolated anomalies and each suspected attack type</p>
+            <p id="live-categories-note" class="live-error-note">Analyzed packet batches</p>
             <div class="attack-donut-layout hidden" id="live-categories-wrap">
               <div class="attack-donut-box">
                 <canvas id="live-categories-chart" role="img" aria-label="Share of normal, isolated-anomaly, unclassified and suspected-attack batches"
@@ -195,6 +249,24 @@
             </div>
             <p id="live-categories-empty" class="empty">No checked batches yet.</p>
           </div>
+          <div class="card monitoring-chart-card needs-capture">
+            <div class="card-header"><h2>Network Traffic by Device</h2><span class="badge muted" id="device-rate-badge">Last 5 minutes</span></div>
+            <p class="live-error-note" id="device-rate-note">Top 5 active devices by packets per second</p>
+            <div class="chart-box monitoring-plot with-legend">
+              <canvas id="device-rate-chart" role="img" aria-label="Packets per second sent by each device over the last five minutes"
+                      aria-describedby="device-rate-note"></canvas>
+              <p id="device-rate-empty" class="empty hidden">No packets captured in the last 5 minutes.</p>
+            </div>
+          </div>
+          <div class="card monitoring-chart-card needs-capture">
+            <div class="card-header"><h2>Network Traffic by Protocol</h2><span class="badge muted" id="protocol-mix-badge">Last 5 minutes</span></div>
+            <p class="live-error-note" id="protocol-mix-note">Packets per second across network protocols</p>
+            <div class="chart-box monitoring-plot with-legend">
+              <canvas id="protocol-mix-chart" role="img" aria-label="Packets per second by protocol over the last five minutes"
+                      aria-describedby="protocol-mix-note"></canvas>
+              <p id="protocol-mix-empty" class="empty hidden">No packets captured in the last 5 minutes.</p>
+            </div>
+          </div>
         </div>
 
         <div class="card capture-empty" id="capture-empty">
@@ -205,31 +277,10 @@
           </div>
         </div>
 
-        <div class="grid grid-2 needs-capture">
-          <div class="card monitoring-chart-card">
-            <div class="card-header"><h2>Packets per second by device</h2><span class="badge muted" id="device-rate-badge">Last 5 minutes</span></div>
-            <p class="live-error-note" id="device-rate-note">Top 5 busiest source IPs · pkt/s</p>
-            <div class="chart-box monitoring-plot with-legend">
-              <canvas id="device-rate-chart" role="img" aria-label="Packets per second sent by each device over the last five minutes"
-                      aria-describedby="device-rate-note"></canvas>
-              <p id="device-rate-empty" class="empty hidden">No packets captured in the last 5 minutes.</p>
-            </div>
-          </div>
-          <div class="card monitoring-chart-card">
-            <div class="card-header"><h2>Protocol mix over time</h2><span class="badge muted" id="protocol-mix-badge">Last 5 minutes</span></div>
-            <p class="live-error-note" id="protocol-mix-note">Stacked pkt/s by protocol</p>
-            <div class="chart-box monitoring-plot with-legend">
-              <canvas id="protocol-mix-chart" role="img" aria-label="Packets per second by protocol over the last five minutes"
-                      aria-describedby="protocol-mix-note"></canvas>
-              <p id="protocol-mix-empty" class="empty hidden">No packets captured in the last 5 minutes.</p>
-            </div>
-          </div>
-        </div>
-
         <div class="grid grid-2 attack-pair">
           <div class="card monitoring-chart-card needs-capture">
-            <div class="card-header"><h2>Verdicts per device</h2><span class="badge muted" id="device-attack-badge">This capture</span></div>
-            <p class="live-error-note" id="device-attack-note">Checked batches by sending device · normal, isolated anomalies and suspected attacks · not counted while learning</p>
+            <div class="card-header"><h2>Detection Results by Device</h2><span class="badge muted" id="device-attack-badge">This capture</span></div>
+            <p class="live-error-note" id="device-attack-note">Analyzed batches grouped by device</p>
             <div class="chart-box monitoring-plot with-legend">
               <canvas id="device-attack-chart" role="img" aria-label="Checked batches per sending device, split into normal, isolated anomalies, unclassified and each suspected attack type"
                       aria-describedby="device-attack-note"></canvas>
@@ -237,7 +288,8 @@
             </div>
           </div>
           <div class="card monitoring-window-card">
-            <div class="card-header"><h2>Latest packet batches</h2><span class="badge muted">Up to 12</span></div>
+            <div class="card-header"><h2>Recent Detection Results</h2><span class="badge muted">Up to 12</span></div>
+            <p class="live-error-note">Latest 12 analyzed packet batches</p>
             <div id="anomaly-alert" class="alert alarm hidden" role="alert"></div>
             <div class="table-wrap monitoring-window-list" tabindex="0" role="region" aria-label="Latest checked batches">
               <table>

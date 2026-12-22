@@ -15,7 +15,9 @@ const suspiciousFilters = document.getElementById('suspicious-filters');
 const suspiciousList = document.getElementById('suspicious-list');
 /* Overview scope: every stored-data widget on the page covers the same source and period. */
 const scope = { source: 'all', range: 'all' };
+const connectionScope = { outcome: 'all', order: 'volume', page: 1, size: 6 };
 const scopeControls = document.getElementById('scope-controls');
+const sourceSelect = document.getElementById('source-select');
 const kpiGrid = document.getElementById('kpi-grid');
 const SOURCE_NAMES = { all: 'all sources', csv: 'CSV uploads', live: 'live capture', simulated: 'simulated devices (test)' };
 const RANGE_NAMES = { '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days',
@@ -75,12 +77,6 @@ function drawChart(canvasId, type, configuration) {
   }
 }
 
-function statusPill(available, okText, badText) {
-  return available
-    ? `<span class="badge ok"><span class="dot ok"></span>${escapeHtml(okText)}</span>`
-    : `<span class="badge bad">${escapeHtml(badText)}</span>`;
-}
-
 function setCardTone(id, tone) {
   const card = document.getElementById(id);
   if (!card) return;
@@ -116,7 +112,7 @@ function renderKpis(summary, kpis, applied) {
   setCardTone('kpi-events-card', kpis.attack_events > 0 ? 'attack' : '');
   if (kpis.attack_event_gap_seconds) {
     document.getElementById('kpi-events-card').title = 'One attack event: attack records of one attack type from one device '
-      + `(or one CSV upload) that follow each other within ${kpis.attack_event_gap_seconds} seconds. Click to filter Recent detection alerts.`;
+      + `(or one CSV upload) that follow each other within ${kpis.attack_event_gap_seconds} seconds. Click to view recently flagged traffic.`;
   }
 
   // Anomalies without a reported attack are records, not events: isolated anomalies of a live
@@ -126,7 +122,7 @@ function renderKpis(summary, kpis, applied) {
     ? 'No records'
     : summary.unclassified
       ? (summary.isolated ? `${formatNumber(summary.isolated)} isolated · Filter ↓` : 'Anomalies · Filter ↓')
-    : summary.anomalous ? 'All confirmed' : '0 flagged');
+    : summary.anomalous ? 'Flagged records matched an attack type' : '0 flagged');
   setCardTone('kpi-unclassified-card', summary.unclassified > 0 ? 'warn' : '');
 
   // Affected devices: local addresses seen in flagged records. Association is
@@ -149,16 +145,15 @@ function renderKpis(summary, kpis, applied) {
     : `${formatNumber(summary.anomalous)} / ${formatNumber(total)}`);
   setCardTone('kpi-rate-card', '');
 
-  // Record counts on the source buttons cover the selected period.
+  // Record counts in the source dropdown cover the selected period.
   const bySource = kpis.records_by_source || {};
-  for (const button of scopeControls.querySelectorAll('[data-scope="source"]')) {
-    const records = button.dataset.value === 'all'
+  sourceSelect.value = scope.source;
+  for (const option of sourceSelect.options) {
+    const records = option.value === 'all'
       ? Object.values(bySource).reduce((sum, value) => sum + value, 0)
-      : bySource[button.dataset.value];
-    button.querySelector('span').textContent = count(records);
+      : bySource[option.value];
+    option.textContent = `${option.dataset.label} ${count(records)}`;
   }
-  const sourceGroup = scopeControls.querySelector('[data-scope="source"]')?.parentElement;
-  if (typeof syncSegmented === 'function' && sourceGroup) syncSegmented(sourceGroup, true);
   // Records judged while the live monitor learned normal traffic have no verdict and are
   // left out of every figure; the scope line says how many, so the totals stay explainable.
   const learning = summary.judged_while_learning || 0;
@@ -192,9 +187,18 @@ scopeControls.addEventListener('click', ({ target }) => {
   const button = target.closest('button[data-scope]');
   if (!button || button.getAttribute('aria-pressed') === 'true') return;
   scope[button.dataset.scope] = button.dataset.value;
+  connectionScope.page = 1;
   for (const option of button.parentElement.querySelectorAll('button')) {
     option.setAttribute('aria-pressed', String(option === button));
   }
+  scopeVersion += 1;
+  kpiGrid.setAttribute('aria-busy', 'true');
+  refresh();
+});
+
+sourceSelect.addEventListener('change', () => {
+  scope.source = sourceSelect.value;
+  connectionScope.page = 1;
   scopeVersion += 1;
   kpiGrid.setAttribute('aria-busy', 'true');
   refresh();
@@ -252,7 +256,7 @@ function drawActivity(activity, summary) {
   empty.classList.toggle('hidden', hasRecords);
   empty.textContent = summary.total ? 'The chart could not be loaded.' : 'No analyzed records in this selection.';
   if (!hasRecords) {
-    setText('activity-note', 'Processing time (IST) · Total volume vs. flagged anomalies');
+    setText('activity-note', 'Records grouped by processing time (IST)');
     charts['traffic-chart']?.destroy();
     delete charts['traffic-chart'];
     return;
@@ -263,7 +267,7 @@ function drawActivity(activity, summary) {
   const totals = buckets.map(({ normal, unclassified, attacks }) => normal + unclassified + attacks);
   const flagged = buckets.map(({ unclassified, attacks }) => unclassified + attacks);
   const bucketName = BUCKET_NAMES[widthMs / 1000] || 'bucket';
-  setText('activity-note', `Per ${bucketName} · Processing time (IST) · Total volume vs. flagged threats`);
+  setText('activity-note', `Records per ${bucketName} · By processing time (IST)`);
 
   const palette = chartPalette();
   // One or two time buckets make no line (the first minutes of a capture, one uploaded file):
@@ -276,12 +280,12 @@ function drawActivity(activity, summary) {
       labels,
       datasets: [
         {
-          label: 'Total analyzed',
+          label: 'Records checked',
           data: totals,
           borderColor: palette.series,
           backgroundColor: (context) => areaGradient(context, palette),
           borderWidth: 2,
-          tension: 0,
+          cubicInterpolationMode: 'monotone',
           pointRadius: sparse ? 4 : 0,
           pointBackgroundColor: palette.series,
           pointHitRadius: 14,
@@ -292,12 +296,12 @@ function drawActivity(activity, summary) {
           fill: true,
         },
         {
-          label: 'Flagged threats',
+          label: 'Flagged records',
           data: flagged,
           borderColor: palette.anomaly,
           backgroundColor: 'transparent',
           borderWidth: 2,
-          tension: 0,
+          cubicInterpolationMode: 'monotone',
           pointRadius: sparse ? 4 : 0,
           pointBackgroundColor: palette.anomaly,
           pointHitRadius: 14,
@@ -335,7 +339,7 @@ function drawActivity(activity, summary) {
             footer: (items) => {
               const row = items[0] ? buckets[items[0].dataIndex] : null;
               if (!row) return '';
-              return `${formatNumber(row.normal)} normal · ${formatNumber(row.attacks)} attacks · ${formatNumber(row.unclassified)} unconfirmed`;
+              return `${formatNumber(row.normal)} normal · ${formatNumber(row.attacks)} suspected attacks · ${formatNumber(row.unclassified)} unconfirmed`;
             },
           },
         },
@@ -344,107 +348,180 @@ function drawActivity(activity, summary) {
   });
 }
 
-/* The three outcomes of the selection. When there are suspected attacks, their types follow
-   the "Suspected attacks" row with records, separate incidents and the classifier's mean
-   confidence; without attacks the panel is the same three rows. */
-function renderTrafficOutcomes(summary, breakdown = [], events = [], gapSeconds = 60) {
+/* The three mutually exclusive outcomes for the selected source and period. */
+function renderTrafficOutcomes(summary, breakdown = [], events = [], gapSeconds = 60, protocolMatrix = {}) {
   const container = document.getElementById('traffic-outcomes');
   const empty = document.getElementById('outcome-empty');
+  const note = document.getElementById('outcome-note');
+  const overview = document.getElementById('outcome-summary');
   const total = summary.total || 0;
   container.classList.toggle('hidden', !total);
   empty.classList.toggle('hidden', Boolean(total));
+  overview.classList.toggle('hidden', !total);
   if (!total) {
     container.innerHTML = '';
-    setText('outcome-note', 'How analyzed traffic was categorized');
+    overview.innerHTML = '';
+    note.textContent = 'Waiting for analyzed traffic';
     return;
   }
 
   const pct = (value) => (value > 0 && value / total < 0.001 ? '<0.1%' : formatPercent(value / total, 1));
-  const flaggedRate = pct(summary.anomalous);
-  setText('outcome-note', `${formatNumber(total)} records analyzed · ${flaggedRate} flagged`);
+  const flagged = summary.anomalous || 0;
+  note.innerHTML = `<span>${formatNumber(total)} records analyzed</span>
+    <span class="outcome-flagged${flagged ? ' has-flags' : ''}"><strong>${escapeHtml(pct(flagged))} flagged</strong> · ${formatNumber(flagged)} records</span>`;
 
   const rows = [
     {
       action: 'normal',
       tone: 'normal',
       label: 'Normal traffic',
-      desc: 'Safe — no threat detected',
+      summaryLabel: 'Normal',
+      desc: 'No anomaly detected by the model',
       count: summary.normal || 0,
-      title: 'View Normal records in Detection & History',
+      title: 'View normal records in Detection & History',
+      detailAction: 'View normal records',
+      arrow: '↗',
     },
     {
       action: 'attack',
       tone: 'attack',
       label: 'Suspected attacks',
+      summaryLabel: 'Suspected attacks',
       desc: 'Flagged and matched to an attack type',
       count: summary.attacks || 0,
-      title: 'Filter Suspected attack alerts below',
+      title: 'View recent suspected attack alerts',
+      detailAction: 'View recent suspected attacks',
+      arrow: '↓',
     },
     {
       action: 'unclassified',
       tone: 'unclassified',
       label: 'Unconfirmed anomalies',
-      desc: 'Unusual, but no attack reported: isolated batches or no attack type matched',
+      summaryLabel: 'Unconfirmed',
+      desc: 'Unusual traffic without a reported attack',
       count: summary.unclassified || 0,
-      title: 'Filter Unconfirmed anomalies below',
+      title: 'View recent unconfirmed anomalies',
+      arrow: '↓',
     },
   ];
 
+  overview.innerHTML = rows.map((row) => `<li class="outcome-summary-item">
+    <span class="outcome-summary-label"><i class="outcome-summary-dot ${row.tone}" aria-hidden="true"></i>${row.summaryLabel}</span>
+    <span class="outcome-summary-value"><strong>${formatNumber(row.count)}</strong><span>(${escapeHtml(pct(row.count))})</span></span>
+  </li>`).join('');
+
+  const panels = {
+    normal: normalProtocolTable(protocolMatrix, summary.normal || 0),
+    attack: attackTypeTable(breakdown, events, summary.attacks || 0, gapSeconds),
+  };
   container.innerHTML = `
-    <div class="outcome-proportion-bar" role="group" aria-label="Traffic outcomes split">
+    <div class="outcome-proportion-bar" role="group" aria-label="Share of traffic by detection result">
       ${rows.filter((row) => row.count > 0).map((row) => `
         <button type="button" class="outcome-seg ${row.tone}"
                 data-outcome-action="${row.action}"
                 style="flex:${row.count} 1 0%"
-                aria-label="${row.label}: ${formatNumber(row.count)} (${pct(row.count)})"
-                title="${row.label}: ${formatNumber(row.count)} (${pct(row.count)})"></button>
+                aria-label="${row.label}: ${formatNumber(row.count)} (${escapeHtml(pct(row.count))})"
+                title="${row.label}: ${formatNumber(row.count)} (${escapeHtml(pct(row.count))})"></button>
       `).join('')}
     </div>
     <div class="outcome-rows">
-      ${rows.map((row) => `
-        <button type="button" class="outcome-row" data-outcome-action="${row.action}" title="${row.title}">
-          <span class="outcome-row-left">
-            <span class="outcome-dot ${row.tone}" aria-hidden="true"></span>
-            <span class="outcome-meta">
-              <span class="outcome-name">${row.label}</span>
-              <span class="outcome-desc">${row.desc}</span>
-            </span>
+      ${rows.map((row) => {
+        const content = `
+          <span class="outcome-meta">
+            <span class="outcome-name">${row.label}</span>
+            <span class="outcome-desc">${row.desc}</span>
           </span>
           <span class="outcome-row-right">
             <span class="outcome-count">${formatNumber(row.count)}</span>
-            <span class="outcome-share">${pct(row.count)}</span>
-          </span>
-        </button>
-        ${row.action === 'attack' ? attackTypeRows(breakdown, events, summary.attacks || 0, gapSeconds) : ''}
-      `).join('')}
+            <span class="outcome-share">${escapeHtml(pct(row.count))}</span>
+          </span>`;
+        if (panels[row.action]) {
+          // Retain disclosure state when the dashboard polls for new records.
+          const expanded = container.querySelector(`details.outcome-detail.${row.tone}`)?.open ?? (row.action === 'attack');
+          return `<details class="outcome-detail ${row.tone}"${expanded ? ' open' : ''}>
+            <summary class="outcome-row ${row.tone}">
+              ${content}<span class="outcome-chevron" aria-hidden="true"></span>
+            </summary>
+            ${panels[row.action]}
+            <button type="button" class="outcome-detail-link" data-outcome-action="${row.action}">${row.detailAction} <span aria-hidden="true">${row.arrow}</span></button>
+          </details>`;
+        }
+        return `<button type="button" class="outcome-row ${row.tone}" data-outcome-action="${row.action}" title="${row.title}">
+          ${content}<span class="outcome-arrow" aria-hidden="true">${row.arrow}</span>
+        </button>`;
+      }).join('')}
     </div>`;
 }
 
-/* One line per attack type under "Suspected attacks", most records first. */
-function attackTypeRows(breakdown, events, attacks, gapSeconds) {
+/* Normal records grouped by the protocols already reported in the verdict matrix. */
+function normalProtocolTable(matrix, normalTotal) {
+  if (!normalTotal) return '';
+  const normal = (Array.isArray(matrix?.rows) ? matrix.rows : []).find((row) => row.kind === 'normal');
+  const protocols = Object.entries(normal?.counts || {})
+    .filter(([, count]) => count > 0)
+    .sort(([firstName, firstCount], [secondName, secondCount]) => secondCount - firstCount || firstName.localeCompare(secondName));
+  if (!protocols.length) return '<p class="outcome-protocol-empty">Protocol breakdown unavailable for this selection.</p>';
+
+  return `<div class="outcome-table-wrap">
+    <table class="outcome-protocols" aria-label="Normal traffic by protocol">
+      <thead><tr>
+        <th scope="col">Protocol</th>
+        <th scope="col">Records</th>
+        <th scope="col">Share of normal records</th>
+      </tr></thead>
+      <tbody>${protocols.map(([protocol, count]) => {
+        const share = count / normalTotal;
+        const shareLabel = share < 0.001 ? '<0.1%' : formatPercent(share, 1);
+        return `<tr>
+          <th scope="row"${protocol === 'OTHER' ? ' title="Other protocols or records stored without a protocol"' : ''}>${escapeHtml(protocol)}</th>
+          <td>${formatNumber(count)}</td>
+          <td><span class="outcome-share-cell">
+            <span class="outcome-type-track" aria-hidden="true"><span style="width:${Math.min(100, share * 100).toFixed(2)}%"></span></span>
+            <span class="outcome-share">${escapeHtml(shareLabel)}</span>
+          </span></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>
+  </div>`;
+}
+
+/* Breakdown of suspected attack records; percentages use the attack total. */
+function attackTypeTable(breakdown, events, attacks, gapSeconds) {
   const types = (Array.isArray(breakdown) ? breakdown : []).filter((row) => row.count > 0);
   if (!types.length || !attacks) return '';
   const incidents = new Map((Array.isArray(events) ? events : []).map((row) => [row.category, row.count]));
   const palette = chartPalette();
-  return `<ul class="outcome-types" aria-label="Suspected attacks by type">${types.map((row) => {
-    const bursts = incidents.get(row.category) || 0;
-    const share = row.count / attacks;
-    const details = [
-      `${formatNumber(row.count)} ${row.count === 1 ? 'record' : 'records'}`,
-      bursts ? `${formatNumber(bursts)} ${bursts === 1 ? 'incident' : 'incidents'}` : null,
-      Number.isFinite(row.avg_confidence) ? `${formatConfidence(row.avg_confidence)} confidence` : null,
-    ].filter(Boolean).join(' · ');
-    return `<li>
-      <button type="button" class="outcome-type" data-category="${escapeHtml(row.category)}"
-              title="${escapeHtml(row.category)}: ${escapeHtml(details)}. An incident is a burst of records of one type from one device with no pause of ${gapSeconds} seconds. Click to inspect the records.">
-        <i class="outcome-type-swatch" aria-hidden="true" style="background-color:${palette.categories[row.category] || palette.fallback}"></i>
-        <span class="outcome-type-name">${escapeHtml(row.category)}</span>
-        <span class="outcome-type-details">${escapeHtml(details)}</span>
-        <span class="outcome-type-track" aria-hidden="true"><span style="width:${Math.max(2, share * 100).toFixed(1)}%"></span></span>
-        <span class="outcome-share">${share < 0.001 ? '<0.1%' : formatPercent(share, 1)}</span>
-      </button>
-    </li>`;
-  }).join('')}</ul>`;
+  return `<div class="outcome-table-wrap" role="region" aria-label="Suspected attack breakdown" tabindex="0">
+    <table role="table" class="outcome-types" aria-label="Suspected attacks by type">
+      <thead role="rowgroup"><tr role="row">
+        <th role="columnheader" scope="col">Attack type</th>
+        <th role="columnheader" scope="col">Records</th>
+        <th role="columnheader" scope="col" title="A burst of records of one type from one device with no pause of ${gapSeconds} seconds">Incidents</th>
+        <th role="columnheader" scope="col">Avg. confidence</th>
+        <th role="columnheader" scope="col" title="Share of suspected attack records">Attack record share</th>
+      </tr></thead>
+      <tbody role="rowgroup">${types.map((row) => {
+        const bursts = incidents.get(row.category);
+        const share = row.count / attacks;
+        const category = escapeHtml(row.category);
+        const confidence = Number.isFinite(row.avg_confidence) ? formatConfidence(row.avg_confidence) : '—';
+        const shareLabel = share < 0.001 ? '<0.1%' : formatPercent(share, 1);
+        return `<tr role="row" data-category="${category}">
+          <th role="rowheader" scope="row"><button type="button" class="outcome-type" data-category="${category}" title="Inspect ${category} records">
+            <i class="outcome-type-swatch" aria-hidden="true" style="background-color:${palette.categories[row.category] || palette.fallback}"></i>
+            <span class="outcome-type-name">${category}</span>
+          </button></th>
+          <td role="cell" data-label="Records">${formatNumber(row.count)}</td>
+          <td role="cell" data-label="Incidents">${Number.isFinite(bursts) ? formatNumber(bursts) : '—'}</td>
+          <td role="cell" data-label="Avg. confidence">${escapeHtml(confidence)}</td>
+          <td role="cell" data-label="Record share"><span class="outcome-share-cell">
+            <span class="outcome-type-track" aria-hidden="true"><span style="width:${Math.min(100, share * 100).toFixed(2)}%"></span></span>
+            <span class="outcome-share">${escapeHtml(shareLabel)}</span>
+          </span></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>
+  </div>`;
 }
 
 /* Every record of the selection by verdict (rows) and protocol (columns). The first two rows,
@@ -466,7 +543,7 @@ function drawProtocolHeatmap(matrix, summary) {
   empty.classList.toggle('hidden', hasData);
   if (!hasData) {
     container.innerHTML = '';
-    setText('heatmap-note', 'Every analyzed record by verdict and protocol · Click a cell to inspect');
+    setText('heatmap-note', 'Normal and flagged records by protocol · Select a cell to inspect');
     return;
   }
 
@@ -474,7 +551,7 @@ function drawProtocolHeatmap(matrix, summary) {
   const shown = rows.filter((row) => row.kind !== 'attack').map((row) => ({ ...row, ...MATRIX_ROWS[row.kind] }));
   if (attackRows.length) {
     attackRows.forEach((row) => shown.push({
-      ...row, label: row.category, tone: 'attack', noun: `${row.category} attack records`,
+      ...row, label: row.category, tone: 'attack', noun: `${row.category} suspected attack records`,
     }));
   } else {
     // No attack is information too: the row says so for every protocol.
@@ -496,14 +573,14 @@ function drawProtocolHeatmap(matrix, summary) {
   };
   const unnamed = protocols.includes('OTHER') ? ' · OTHER = another protocol or none stored' : '';
   setText('heatmap-note', attackRows.length
-    ? `${formatNumber(summary.total)} records · ${attackRows.length} attack ${attackRows.length === 1 ? 'type' : 'types'} × ${protocols.length} ${protocols.length === 1 ? 'protocol' : 'protocols'} · darker = more records${unnamed}`
-    : `${formatNumber(summary.total)} records × ${protocols.length} ${protocols.length === 1 ? 'protocol' : 'protocols'} · no suspected attack on any of them · darker = more records${unnamed}`);
+    ? `${formatNumber(summary.total)} records · ${attackRows.length} suspected attack ${attackRows.length === 1 ? 'type' : 'types'} across ${protocols.length} network ${protocols.length === 1 ? 'protocol' : 'protocols'} · darker cells contain more records${unnamed}`
+    : `${formatNumber(summary.total)} records across ${protocols.length} network ${protocols.length === 1 ? 'protocol' : 'protocols'} · no suspected attacks · darker cells contain more records${unnamed}`);
 
   const target = (row) => `data-kind="${row.kind}"${row.category ? ` data-category="${escapeHtml(row.category)}"` : ''}`;
   container.innerHTML = `
-    <div class="heatmap-grid" role="grid" aria-label="Records by verdict and protocol"
+    <div class="heatmap-grid" role="grid" aria-label="Detection results by network protocol"
          style="grid-template-columns: minmax(104px, auto) repeat(${protocols.length}, minmax(48px, 1fr)) minmax(56px, auto)">
-      <div class="heatmap-corner" role="columnheader">Verdict</div>
+      <div class="heatmap-corner" role="columnheader">Detection result</div>
       ${protocols.map((proto) => `<div class="heatmap-col-head" role="columnheader">${escapeHtml(proto)}</div>`).join('')}
       <div class="heatmap-col-head heatmap-total-head" role="columnheader">Total</div>
       ${shown.map((row) => `
@@ -550,8 +627,23 @@ let addressBook = {};
 // "This computer" is only true where the browser runs on the computer that monitors.
 const BROWSER_ON_MONITOR = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 
-/* The name and the address of one end of a connection: "This computer · 192.168.1.20". */
-function endpoint(address) {
+/* Icon for one end of a connection, by what the server says it is. */
+const ENDPOINT_ICONS = {
+  monitor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>',
+  router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 17h.01M11 17h.01"/><path d="M8 10a6 6 0 0 1 8 0M10.5 12.2a2.5 2.5 0 0 1 3 0"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6"/></svg>',
+};
+
+function endpointIcon(address) {
+  const info = addressBook[address] || {};
+  if (info.role === 'gateway') return ENDPOINT_ICONS.router;
+  if (info.kind === 'internet') return ENDPOINT_ICONS.globe;
+  return ENDPOINT_ICONS.monitor;
+}
+
+/* What one end of a connection is called, as the server describes it (`addresses` of the answer). */
+function endpointName(address) {
   const info = addressBook[address] || {};
   const simulated = String(address).startsWith('127.');
   let name = simulated ? 'Simulated device' : 'Device';
@@ -561,245 +653,246 @@ function endpoint(address) {
   else if (info.kind === 'internet') name = 'Internet host';
   else if (info.kind === 'group') name = 'Everyone on the network';
   else if (info.kind === 'local' && !simulated) name = 'Local device';
-  return `<span class="endpoint">
-    <span class="endpoint-name">${escapeHtml(name)}${simulated ? '<span class="device-sim-tag">sim</span>' : ''}</span>
-    <span class="endpoint-address">${escapeHtml(address)}</span>
+  return `${escapeHtml(name)}${simulated ? '<span class="device-sim-tag">sim</span>' : ''}`;
+}
+
+/* One end of a connection as an icon + name over address block. */
+function endpointBlock(address) {
+  return `<span class="x-end">
+    <span class="x-icon" aria-hidden="true">${endpointIcon(address)}</span>
+    <span class="x-who">
+      <span class="x-name">${endpointName(address)}</span>
+      <span class="x-addr">${escapeHtml(address)}</span>
+    </span>
   </span>`;
 }
 
-/* The finding for one row in words: all normal, some unusual records, or suspected attacks.
-   A device says whether it sent the suspected attack records or received them. */
-function resultChip(row) {
-  if (row.attacks) {
-    const sent = row.attacks_sent || 0;
-    const received = row.attacks_received || 0;
-    let words = `${formatNumber(row.attacks)} suspected attack ${row.attacks === 1 ? 'record' : 'records'}`;
-    if (sent && received) words = `Sent ${formatNumber(sent)} and received ${formatNumber(received)} suspected attack records`;
-    else if (sent) words = `Suspected attacker · sent ${formatNumber(sent)} attack ${sent === 1 ? 'record' : 'records'}`;
-    else if (received) words = `Suspected target · received ${formatNumber(received)} attack ${received === 1 ? 'record' : 'records'}`;
-    return `<span class="result-chip high">${words}</span>`;
-  }
-  if (row.unclassified) {
-    return `<span class="result-chip mid">${formatNumber(row.unclassified)} unusual · no attack</span>`;
-  }
-  return '<span class="result-chip ok">All normal</span>';
-}
-
-/* The second line of a row: the finding, then how many records it rests on. */
-function findingLine(row, total, verb) {
-  const flagged = row.attacks || row.unclassified;
-  return `<p class="plain-row-finding">${resultChip(row)}<span class="plain-row-count">${flagged ? 'of ' : ''}${recordsWord(total)} ${verb}</span></p>`;
-}
-
-/* The bar of one row: its records by outcome, as long as the row's share of the busiest row. */
-function outcomeBar(row, maxVolume) {
-  return [
-    { cls: 'seg-normal', count: row.normal },
-    { cls: 'seg-unclassified', count: row.unclassified },
-    { cls: 'seg-attack', count: row.attacks },
-  ].filter((segment) => segment.count > 0)
-    .map((segment) => `<span class="${segment.cls}" style="width:${Math.max(1, (segment.count / maxVolume) * 100).toFixed(1)}%"></span>`)
-    .join('');
-}
-
-/* The sentence at the top of a panel. `tone` is ok, mid or high and colours its dot. */
-function setTakeaway(id, tone, sentence) {
-  const element = document.getElementById(id);
-  element.classList.toggle('hidden', !sentence);
-  if (!sentence) return;
-  element.className = `panel-takeaway ${tone}`;
-  if (element.textContent !== sentence) element.textContent = sentence;
-}
-
 const recordsWord = (count) => `${formatNumber(count)} ${count === 1 ? 'record' : 'records'}`;
-const shareOf = (value, total) => (value > 0 && value / total < 0.001 ? 'under 0.1%' : formatPercent(value / total, 1));
 
-/* "How unusual was the traffic?" Every record has a score (the autoencoder's reconstruction
-   error) and was judged against a limit. The five bands say in words how far the score was
-   from that limit: two bands inside the normal range, the limit, three bands above it. */
+/* Score levels are relative to the threshold stored with each record. */
 const SCORE_BANDS = {
-  '<=0.5x': { name: 'Well within it', detail: 'score under half of the limit' },
-  '0.5-1x': { name: 'Close to the limit', detail: 'score between half of the limit and the limit' },
-  '1-2x': { name: 'Slightly above', detail: 'score up to twice the limit' },
-  '2-10x': { name: 'Clearly above', detail: 'score 2 to 10 times the limit' },
-  '>10x': { name: 'Far above', detail: 'score more than 10 times the limit' },
+  '<=0.5x': { name: 'Well within limit', range: '≤ 0.5× threshold', level: 'Low', tone: 'low', above: false },
+  '0.5-1x': { name: 'Approaching limit', range: '> 0.5× – 1× threshold', level: 'Near limit', tone: 'near', above: false },
+  '1-2x': { name: 'Slightly above limit', range: '> 1× – 2× threshold', level: 'Elevated', tone: 'elevated', above: true },
+  '2-10x': { name: 'Clearly above limit', range: '> 2× – 10× threshold', level: 'High', tone: 'high', above: true },
+  '>10x': { name: 'Far above limit', range: '> 10× threshold', level: 'Very high', tone: 'very-high', above: true },
 };
 
-function renderScoreBands(bands, summary) {
-  const list = document.getElementById('score-bands');
+function renderScoreBands(bands, summary, applied = {}) {
+  const panel = document.getElementById('score-distribution');
+  const note = document.getElementById('score-distribution-note');
   const empty = document.getElementById('score-empty');
+  const filter = document.getElementById('score-band-filter');
+  const inspect = document.getElementById('score-inspect-alerts');
   const rows = (Array.isArray(bands) ? bands : [])
-    .map((band) => ({ ...band, total: band.normal + band.unclassified + band.attacks }));
+    .filter((band) => Object.hasOwn(SCORE_BANDS, band.key))
+    .map((band) => ({ ...band, ...SCORE_BANDS[band.key], total: band.normal + band.unclassified + band.attacks }));
+  rows.sort((first, second) => Object.keys(SCORE_BANDS).indexOf(first.key) - Object.keys(SCORE_BANDS).indexOf(second.key));
   const total = rows.reduce((sum, band) => sum + band.total, 0);
   const hasData = total > 0;
-  list.classList.toggle('hidden', !hasData);
+  panel.classList.toggle('hidden', !hasData);
   empty.classList.toggle('hidden', hasData);
-  empty.textContent = !summary.total ? 'No analyzed records in this selection.'
-    : 'The records of this selection were stored without a limit.';
+  filter.disabled = !hasData;
+  inspect.disabled = !summary.anomalous;
+  note.textContent = total ? `${recordsWord(total)} compared with their saved detection limits`
+    : 'Anomaly scores relative to their detection thresholds';
+  empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No records with a usable threshold in this selection.';
   if (!hasData) {
-    list.innerHTML = '';
-    setTakeaway('score-takeaway', 'ok', '');
+    panel.innerHTML = '';
     return;
   }
 
-  const within = rows.filter((band) => ['<=0.5x', '0.5-1x'].includes(band.key));
-  const above = rows.filter((band) => !['<=0.5x', '0.5-1x'].includes(band.key));
   const sum = (group, key = 'total') => group.reduce((count, band) => count + band[key], 0);
-  const withinTotal = sum(within);
-  const aboveTotal = sum(above);
-  const attacksAbove = sum(above, 'attacks');
-  if (!aboveTotal) {
-    setTakeaway('score-takeaway', 'ok', `All ${recordsWord(total)} stayed within their normal range.`);
-  } else if (!attacksAbove) {
-    setTakeaway('score-takeaway', 'ok', `${shareOf(withinTotal, total)} of the records stayed within their normal range. `
-      + `${formatNumber(aboveTotal)} went above it, none as part of an attack.`);
-  } else {
-    setTakeaway('score-takeaway', 'high', `${shareOf(aboveTotal, total)} of the records went above their normal range, `
-      + `${formatNumber(attacksAbove)} of them as suspected attacks.`);
-  }
-
-  const maxBand = Math.max(1, ...rows.map((band) => band.total));
-  const bandRow = (band) => {
-    const words = SCORE_BANDS[band.key] || { name: band.label, detail: '' };
-    return `<li class="score-band" title="${escapeHtml(words.name)} (${escapeHtml(words.detail)}): ${formatNumber(band.normal)} normal · ${formatNumber(band.unclassified)} unusual without an attack · ${formatNumber(band.attacks)} suspected attack records">
-      <div class="score-band-top">
-        <span class="score-band-words">
-          <span class="score-band-label">${escapeHtml(words.name)}</span>
-          <span class="score-band-detail">${escapeHtml(words.detail)}</span>
-        </span>
-        <span class="score-band-count">${formatNumber(band.total)}</span>
-      </div>
-      <div class="device-track">${outcomeBar(band, maxBand)}</div>
-    </li>`;
+  const within = sum(rows.filter((band) => !band.above));
+  const above = total - within;
+  const pct = (count) => (count > 0 && count / total < 0.001 ? '<0.1%' : formatPercent(count / total, 1));
+  const metrics = [
+    { label: 'Normal traffic', count: sum(rows, 'normal'), tone: 'normal' },
+    { label: 'Suspected attacks', count: sum(rows, 'attacks'), tone: 'attack' },
+    { label: 'Unconfirmed anomalies', count: sum(rows, 'unclassified'), tone: 'unclassified' },
+  ];
+  const visible = rows.filter((band) => filter.value === 'all' || (filter.value === 'above' ? band.above : !band.above)).reverse();
+  const missing = Math.max(0, (summary.total || 0) - total);
+  const historyUrl = (band) => {
+    const params = new URLSearchParams({ score_band: band.key });
+    if (applied.source && applied.source !== 'all') params.set('source', applied.source);
+    if (applied.since) params.set('since', applied.since);
+    return `/detection?${params}`;
   };
-  const groupHead = (title, count, tone) => `<li class="score-group ${tone}" role="presentation">
-      <span>${title}</span>
-      <span class="score-group-count">${recordsWord(count)} · ${shareOf(count, total)}</span>
-    </li>`;
-  list.innerHTML = groupHead('Within the normal range', withinTotal, 'ok')
-    + within.map(bandRow).join('')
-    + '<li class="score-limit" role="presentation"><span>the limit · records above it are flagged</span></li>'
-    + groupHead('Above the normal range', aboveTotal, aboveTotal ? (attacksAbove ? 'high' : 'mid') : 'ok')
-    + above.map(bandRow).join('');
+  panel.innerHTML = `
+    <dl class="score-metrics" aria-label="Detection results for records with saved detection limits">
+      ${metrics.map((metric) => `<div class="score-metric ${metric.tone}">
+        <dt><span class="score-metric-dot" aria-hidden="true"></span>${metric.label}</dt>
+        <dd><strong>${formatNumber(metric.count)}</strong> <span class="score-metric-unit">records</span><span class="score-metric-pct">${escapeHtml(pct(metric.count))}</span></dd>
+      </div>`).join('')}
+    </dl>
+    <div class="score-axis">
+      <div class="score-axis-graphic" style="--threshold-position:${(within / total * 100).toFixed(4)}%"
+           role="img" aria-label="${escapeHtml(pct(within))} at or below the threshold, ${escapeHtml(pct(above))} above it">
+        <span class="score-threshold-label">Detection limit (1×)</span>
+        <div class="score-axis-track">
+          ${rows.filter((band) => band.total > 0).map((band) => `<span class="score-band-tone tone-${band.tone}" style="flex:${band.total} 1 0%" title="${band.name}: ${formatNumber(band.total)} records (${escapeHtml(pct(band.total))})"></span>`).join('')}
+        </div>
+        <span class="score-threshold-marker" aria-hidden="true"></span>
+      </div>
+      <div class="score-axis-labels">
+        <span><strong>At or below limit</strong><span>${escapeHtml(pct(within))} · ${formatNumber(within)} records</span></span>
+        <span><strong>Above limit</strong><span>${escapeHtml(pct(above))} · ${formatNumber(above)} records</span></span>
+      </div>
+    </div>
+    <div class="score-table-wrap">
+      <table class="score-table" aria-label="Traffic grouped by score compared with its detection limit" role="table">
+        <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader">Traffic score range</th><th scope="col" role="columnheader">Records</th><th scope="col" role="columnheader">% of traffic</th><th scope="col" role="columnheader">Score level</th><th scope="col" role="columnheader">Action</th>
+        </tr></thead>
+        <tbody role="rowgroup">${visible.map((band) => `<tr role="row" class="score-band-tone tone-${band.tone}">
+          <th scope="row" role="rowheader"><span class="score-band-name"><i aria-hidden="true"></i>${band.name}</span><span class="score-band-range">${band.range}</span></th>
+          <td role="cell" data-label="Records" class="score-number">${formatNumber(band.total)}</td>
+          <td role="cell" data-label="% of traffic" class="score-number">${escapeHtml(pct(band.total))}</td>
+          <td role="cell" data-label="Score level"><span class="score-level">${band.level}</span></td>
+          <td role="cell" class="score-action-cell">${band.total ? `<a class="btn small secondary score-record-link" href="${escapeHtml(historyUrl(band))}">View records <span aria-hidden="true">↗</span></a>` : '<span class="score-no-records">—</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p class="score-distribution-footnote">A score above 1× the detection limit indicates unusual traffic.${missing ? ` ${recordsWord(missing)} without a usable threshold ${missing === 1 ? 'is' : 'are'} excluded.` : ''}</p>`;
 }
 
-/* "Busiest connections": who sent traffic to whom (one direction of a pair of addresses) and,
-   for uploaded files, the files. Those with suspected attacks come first, then the busiest, so
-   the list shows the main flows of a quiet network and moves an attacker and its target to the
-   top when there is one. */
-function renderConversations(conversations, uploads, summary) {
+/* Directional connections and CSV uploads ranked within the active dashboard scope. */
+function renderConversations(conversations, uploads, summary, table) {
   const list = document.getElementById('conversations-ranked');
   const empty = document.getElementById('conversations-empty');
-  const legend = document.getElementById('conversations-legend');
-  const pairs = (conversations?.items || []).map((row) => ({ ...row, pair: true }));
-  const files = (uploads?.items || []).map((row) => ({ ...row, file: true }));
-  const volume = (row) => row.normal + row.unclassified + row.attacks;
-  const rows = [...pairs, ...files]
-    .sort((left, right) => right.attacks - left.attacks || volume(right) - volume(left))
-    .slice(0, 6);
-  const hasData = rows.length > 0;
-  list.classList.toggle('hidden', !hasData);
-  legend.classList.toggle('hidden', !hasData);
-  empty.classList.toggle('hidden', hasData);
-  empty.textContent = !summary.total ? 'No analyzed records in this selection.'
-    : 'The records of this selection carry no addresses and no file name.';
+  const note = document.getElementById('conversations-note');
+  const notice = document.getElementById('conversations-takeaway');
+  const footer = document.getElementById('connections-footer');
+  const filter = document.getElementById('connections-filter');
+  const sort = document.getElementById('connections-sort');
+  const browse = document.getElementById('connections-browse');
+  const prev = document.getElementById('connections-prev');
+  const next = document.getElementById('connections-next');
   const pairCount = conversations?.count || 0;
   const fileCount = uploads?.count || 0;
-  setText('conversations-title', pairCount && fileCount ? 'Busiest connections and files'
-    : fileCount ? 'Uploaded files' : 'Busiest connections');
-  setText('conversations-note', fileCount && !pairCount
-    ? 'The files you uploaded and what was found in their records. A file with suspected attacks is listed first.'
-    : 'Which device sent traffic to which. A connection with a suspected attack is listed first.');
-  if (!hasData) {
-    list.innerHTML = '';
-    setTakeaway('conversations-takeaway', 'ok', '');
-    return;
-  }
+  const count = pairCount + fileCount;
+  const noun = pairCount && fileCount ? 'entries' : fileCount ? 'files' : 'connections';
+  const pairAttacks = conversations?.with_attacks ?? 0;
+  const fileAttacks = uploads?.with_attacks ?? 0;
+  const withAttacks = pairAttacks + fileAttacks;
+  const volume = (row) => row.normal + row.unclassified + row.attacks;
+  // Earlier servers still provide the overview's six-row preview.
+  const rows = table?.items ?? [
+    ...(conversations?.items || []).map((row) => ({ ...row, kind: 'connection', total: volume(row) })),
+    ...(uploads?.items || []).map((row) => ({ ...row, kind: 'file', total: volume(row) })),
+  ].sort((first, second) => second.total - first.total || second.attacks - first.attacks).slice(0, 6);
+  const filteredCount = table?.total ?? count;
+  const page = table?.page ?? 1;
+  const pages = table?.pages ?? 1;
+  const pageSize = table?.page_size ?? 6;
+  const order = table?.order || 'volume';
+  const hasData = rows.length > 0;
+  const hasScopeData = count > 0;
+  const entities = [pairCount ? `${formatNumber(pairCount)} ${pairCount === 1 ? 'connection' : 'connections'}` : '',
+    fileCount ? `${formatNumber(fileCount)} uploaded ${fileCount === 1 ? 'file' : 'files'}` : ''].filter(Boolean).join(' · ');
+  const orderLabels = { volume: 'total records checked', attacks: 'suspected attack records', attack_share: 'suspected attack share' };
 
-  const things = [
-    pairCount ? `${formatNumber(pairCount)} ${pairCount === 1 ? 'connection' : 'connections'}` : null,
-    fileCount ? `${formatNumber(fileCount)} uploaded ${fileCount === 1 ? 'file' : 'files'}` : null,
-  ].filter(Boolean).join(' and ');
-  // An older server does not count them; the rows on the page then stand in.
-  const withAttacks = (conversations?.with_attacks ?? pairs.filter((row) => row.attacks).length)
-    + (uploads?.with_attacks ?? files.filter((row) => row.attacks).length);
-  const more = pairCount + fileCount > rows.length ? ` The ${rows.length} busiest are shown.` : '';
-  setTakeaway('conversations-takeaway', withAttacks ? 'high' : 'ok', withAttacks
-    ? `${formatNumber(withAttacks)} of ${things} ${withAttacks === 1 ? 'holds' : 'hold'} suspected attacks.${more}`
-    : `${things} seen, none with a suspected attack.${more}`);
-  const maxVolume = Math.max(1, ...rows.map(volume));
-
-  list.innerHTML = rows.map((row) => {
-    const rowTotal = volume(row);
-    const who = row.file
-      ? `<span class="endpoint">
-           <span class="endpoint-name">Uploaded file</span>
-           <span class="endpoint-address">${escapeHtml(row.filename || `Upload ${row.batch_id}`)}</span>
-         </span>`
-      : `${endpoint(row.source_ip)}<span class="flow-arrow" aria-label="sent to">→</span>${endpoint(row.destination_ip)}`;
-    const plain = row.file ? (row.filename || `Upload ${row.batch_id}`) : `${row.source_ip} to ${row.destination_ip}`;
-    return `<li class="device-row plain-row"
-                title="${escapeHtml(plain)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unusual without an attack · ${formatNumber(row.attacks)} suspected attack records">
-      <div class="flow">${who}</div>
-      ${findingLine(row, rowTotal, 'checked')}
-      <div class="device-track">${outcomeBar(row, maxVolume)}</div>
-    </li>`;
-  }).join('');
-}
-
-/* "Devices on the network": each local device with what was found in the traffic it sent or
-   received. A selection of uploaded files only has no devices; the panel then steps aside. */
-function renderDeviceList(kpis, summary) {
-  const deviceRows = Array.isArray(kpis.device_outcomes) && kpis.device_outcomes.length
-    ? kpis.device_outcomes
-    : (Array.isArray(kpis.affected_devices) ? kpis.affected_devices.map(({ address, flagged }) => ({
-      address, normal: 0, unclassified: 0, attacks: flagged,
-    })) : []);
-  const box = document.getElementById('devices-chart-box');
-  const list = document.getElementById('devices-ranked');
-  const empty = document.getElementById('devices-empty');
-  const hasData = deviceRows.length > 0;
-  // Uploaded files carry no addresses. A selection of files only has no devices to show, so
-  // the panel steps aside and the other two share the row.
-  const notApplicable = !hasData && Boolean(summary.total);
-  document.getElementById('devices-card').classList.toggle('hidden', notApplicable);
-  document.getElementById('evidence-row').classList.toggle('two-up', notApplicable);
-  box.classList.toggle('hidden', !hasData);
+  setText('conversations-title', pairCount && fileCount ? 'Network and Uploaded File Activity' : fileCount ? 'Uploaded File Analysis' : 'Network Connection Activity');
+  note.textContent = hasScopeData ? `${entities} · Sorted by ${orderLabels[order]}` : 'No connections or uploaded files in this selection';
+  notice.className = `connection-notice${withAttacks ? ' has-attacks' : ''}${hasScopeData ? '' : ' hidden'}`;
+  const attackFacts = [pairCount ? `${formatNumber(pairAttacks)} of ${formatNumber(pairCount)} ${pairCount === 1 ? 'connection' : 'connections'}` : '',
+    fileCount ? `${formatNumber(fileAttacks)} of ${formatNumber(fileCount)} uploaded ${fileCount === 1 ? 'file' : 'files'}` : ''].filter(Boolean).join(' and ');
+  notice.innerHTML = withAttacks ? `<span><strong>${escapeHtml(attackFacts)}</strong> ${withAttacks === 1 ? 'contains' : 'contain'} suspected attack records.</span>`
+    : '<span>No suspected attack records in the selected connections or files.</span>';
   list.classList.toggle('hidden', !hasData);
   empty.classList.toggle('hidden', hasData);
-  empty.textContent = !summary.total ? 'No analyzed records in this selection.' : 'No local devices in this selection.';
+  footer.classList.toggle('hidden', !hasScopeData);
+  empty.textContent = !summary.total ? 'No analyzed records in this selection.'
+    : hasScopeData ? 'No connections or files match this outcome filter.' : 'No paired addresses or uploaded files in this selection.';
+  const browsing = Boolean(table && pageSize > 6);
+  filter.classList.toggle('hidden', !browsing);
+  sort.classList.toggle('hidden', !browsing);
+  filter.disabled = !browsing || !hasScopeData;
+  sort.disabled = !browsing || !hasScopeData;
+  browse.classList.toggle('hidden', !table || (!browsing && count <= 6));
+  browse.disabled = !table;
+  browse.textContent = browsing ? 'Back to overview' : `Browse all ${formatNumber(count)} ${noun} →`;
+  prev.disabled = !table || page <= 1;
+  next.disabled = !table || page >= pages;
+  setText('connections-page-summary', hasData ? `Showing ${formatNumber((page - 1) * pageSize + 1)}–${formatNumber((page - 1) * pageSize + rows.length)} of ${formatNumber(filteredCount)} ${noun}` : `0 matching ${noun}`);
+  setText('connections-freshness', lastRefreshAt ? `Updated ${formatClock(lastRefreshAt, { zone: true })}` : '');
+  setText('connections-page-indicator', table ? `Page ${page} of ${pages}` : 'Overview preview');
+  list.setAttribute('aria-busy', 'false');
   if (!hasData) {
     list.innerHTML = '';
-    setTakeaway('devices-takeaway', 'ok', '');
     return;
   }
+  list.innerHTML = `<table class="connections-table" aria-label="Connection and file outcomes" role="table">
+    <thead role="rowgroup"><tr role="row">
+      <th scope="col" role="columnheader">${fileCount ? 'Source / uploaded file' : 'Source device'}</th>
+      <th scope="col" role="columnheader" class="connection-arrow-col" aria-label="Direction">→</th>
+      <th scope="col" role="columnheader">Destination</th>
+      <th scope="col" role="columnheader">Records checked</th>
+      <th scope="col" role="columnheader">Suspected attacks (% of records)</th>
+    </tr></thead>
+    <tbody role="rowgroup">${rows.map((row) => {
+      const rowTotal = row.total || volume(row);
+      const attackShare = rowTotal ? row.attacks / rowTotal : 0;
+      const pct = attackShare > 0 && attackShare < 0.001 ? '<0.1%' : formatPercent(attackShare, 1);
+      const source = row.kind === 'file'
+        ? `<span class="x-end"><span class="x-icon" aria-hidden="true">${ENDPOINT_ICONS.file}</span><span class="x-who"><span class="x-name">Uploaded file</span><span class="x-addr">${escapeHtml(row.filename || `Upload ${row.batch_id}`)}</span></span></span>`
+        : endpointBlock(row.source_ip);
+      const destination = row.kind === 'file' ? '<span class="connection-no-destination">—</span>' : endpointBlock(row.destination_ip);
+      const finding = row.attacks ? `<span class="connection-finding attack">${formatNumber(row.attacks)} suspected</span>`
+        : row.unclassified ? `<span class="connection-finding unclassified">${formatNumber(row.unclassified)} unconfirmed</span>`
+        : '<span class="connection-finding normal">All normal</span>';
+      return `<tr role="row" title="${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unconfirmed · ${formatNumber(row.attacks)} suspected attack records">
+        <th scope="row" role="rowheader" class="connection-source">${source}</th>
+        <td role="cell" class="connection-arrow-col" aria-label="${row.kind === 'file' ? 'No destination' : 'Sent to'}">${row.kind === 'file' ? '—' : '→'}</td>
+        <td role="cell" class="connection-destination">${destination}</td>
+        <td role="cell" class="connection-volume" data-label="Records checked"><strong>${formatNumber(rowTotal)}</strong><span>records</span></td>
+        <td role="cell" class="connection-share" data-label="Suspected attack share">
+          <div class="connection-share-heading"><div class="connection-findings">${finding}${row.attacks && row.unclassified ? `<span class="connection-other">${formatNumber(row.unclassified)} unconfirmed</span>` : ''}</div><strong>${escapeHtml(pct)}</strong></div>
+          <div class="connection-track" aria-hidden="true"><span style="width:${(attackShare * 100).toFixed(2)}%"></span></div>
+        </td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+}
 
-  const totalDevices = kpis.devices || deviceRows.length;
-  const devicesWord = `${formatNumber(totalDevices)} local ${totalDevices === 1 ? 'device' : 'devices'}`;
-  const attackers = kpis.attack_source_devices || 0;
-  // Targets among the devices listed; a device that both sent and received counts as an attacker.
-  const targets = deviceRows.filter((row) => row.attacks_received > 0 && !row.attacks_sent).length;
-  const more = totalDevices > deviceRows.length ? ` The ${deviceRows.length} with the most flagged records are shown.` : '';
-  setTakeaway('devices-takeaway', attackers || targets ? 'high' : 'ok', attackers || targets
-    ? `Of ${devicesWord}, ${formatNumber(attackers)} sent suspected attack traffic`
-      + `${targets ? ` and ${formatNumber(targets)} received it` : ''}.${more}`
-    : `${devicesWord} seen, none sent suspected attack traffic.${more}`);
-  const volume = (row) => row.normal + row.unclassified + row.attacks;
-  const maxVolume = Math.max(1, ...deviceRows.map(volume));
+function refreshConnectionTable() {
+  scopeVersion += 1;
+  document.getElementById('conversations-ranked').setAttribute('aria-busy', 'true');
+  refresh();
+}
 
-  list.innerHTML = deviceRows.map((row) => {
-    const rowTotal = volume(row);
-    const flagged = row.unclassified + row.attacks;
-    // Only a device with flagged records has something to show in the alerts below.
-    const opens = flagged > 0
-      ? ` data-device="${escapeHtml(row.address)}" role="button" tabindex="0"` : '';
-    return `<li class="device-row plain-row${flagged ? '' : ' plain-row-static'}"${opens}
-                title="${escapeHtml(row.address)}: ${formatNumber(row.normal)} normal · ${formatNumber(row.unclassified)} unusual without an attack · ${formatNumber(row.attacks)} suspected attack records.${flagged ? ' Click to see the flagged records.' : ''}">
-      ${endpoint(row.address)}
-      ${findingLine(row, rowTotal, 'sent or received')}
-      <div class="device-track">${outcomeBar(row, maxVolume)}</div>
-    </li>`;
-  }).join('');
+document.getElementById('connections-filter').addEventListener('change', (event) => {
+  connectionScope.outcome = event.target.value;
+  connectionScope.page = 1;
+  refreshConnectionTable();
+});
+document.getElementById('connections-sort').addEventListener('change', (event) => {
+  connectionScope.order = event.target.value;
+  connectionScope.page = 1;
+  refreshConnectionTable();
+});
+document.getElementById('connections-browse').addEventListener('click', () => {
+  connectionScope.size = connectionScope.size === 6 ? 25 : 6;
+  connectionScope.page = 1;
+  connectionScope.outcome = 'all';
+  connectionScope.order = 'volume';
+  document.getElementById('connections-filter').value = 'all';
+  document.getElementById('connections-sort').value = 'volume';
+  refreshConnectionTable();
+});
+document.getElementById('connections-prev').addEventListener('click', () => {
+  connectionScope.page = Math.max(1, connectionScope.page - 1);
+  refreshConnectionTable();
+});
+document.getElementById('connections-next').addEventListener('click', () => {
+  connectionScope.page += 1;
+  refreshConnectionTable();
+});
+
+/* "Devices on the network" is hidden; the connections card takes the whole row width. */
+function renderDeviceList() {
+  document.getElementById('devices-card').classList.add('hidden');
+  document.getElementById('evidence-row').classList.remove('two-up');
 }
 
 function focusSuspiciousOutcome(outcome) {
@@ -999,6 +1092,11 @@ function wireAlertAccordions(container) {
   }
 }
 
+document.getElementById('score-inspect-alerts')?.addEventListener('click', () => focusSuspiciousOutcome('all'));
+document.getElementById('score-band-filter')?.addEventListener('change', () => {
+  if (lastDashboard) renderScoreBands(lastDashboard.error_ratio_buckets || [], lastDashboard.summary, lastDashboard.scope || {});
+});
+
 document.getElementById('traffic-outcomes')?.addEventListener('click', ({ target }) => {
   const type = target.closest('[data-category]');
   if (type) {
@@ -1052,7 +1150,7 @@ async function refreshSuspiciousActivity(rows) {
   } catch {
     if (suspiciousKey === null) {
       const list = document.getElementById('suspicious-list');
-      list.innerHTML = '<p class="empty">Recent detection alerts are unavailable.</p>';
+      list.innerHTML = '<p class="empty">Recently flagged traffic is unavailable.</p>';
       list.setAttribute('aria-busy', 'false');
     } else {
       status.textContent = 'Could not refresh the alerts. Showing the last loaded results.';
@@ -1061,17 +1159,12 @@ async function refreshSuspiciousActivity(rows) {
   }
 }
 
-/* Operational states only. A loaded model does not prove successful inference
-   or live capture, and no state says the network is safe. */
-function renderStatus(data) {
-  const model = data.model || {};
-  const monitor = data.monitor || {};
-  const element = document.getElementById('model-status');
+function renderModelWarning(model) {
+  const box = document.getElementById('alert-box');
   if (model.available) {
-    element.innerHTML = statusPill(true, 'Bundle loaded', 'Unavailable');
+    box.className = 'hidden';
+    box.textContent = '';
   } else {
-    element.innerHTML = statusPill(false, 'Loaded', 'Model bundle missing');
-    const box = document.getElementById('alert-box');
     box.className = 'alert warn';
     box.innerHTML = `Model inference is unavailable, so upload and live monitoring are
       disabled. ${escapeHtml(model.message)} <button class="btn small secondary" id="reload-model">Retry loading</button>`;
@@ -1080,42 +1173,27 @@ function renderStatus(data) {
         available: false, message: error.message,
       }));
       if (status.available) {
-        box.className = 'alert success';
-        box.textContent = 'Model bundle loaded successfully.';
-        toast('Model bundle loaded');
+        box.className = 'hidden';
+        box.textContent = '';
+        toast('Model available', 'success');
       }
     });
   }
-
-  const monitorStatus = document.getElementById('monitor-status');
-  if (monitor.in_use_by_other) {
-    // The server runs one capture at a time; another account's is not this account's data.
-    monitorStatus.innerHTML = '<span class="badge muted" title="Another account is capturing on this server">In use by another account</span>';
-  } else if (monitor.running) {
-    const simulated = monitor.origin === 'simulated' ? ' · simulated (test)' : '';
-    monitorStatus.innerHTML = `<span class="badge ok"><span class="dot live"></span>Capturing on ${escapeHtml(monitor.interface || '')}${simulated}</span>`;
-  } else if (monitor.last_error) {
-    monitorStatus.innerHTML = `<span class="badge bad" title="Last capture error">${escapeHtml(monitor.last_error)}</span>`;
-  } else {
-    monitorStatus.innerHTML = '<span class="badge muted">Stopped</span>';
-  }
-  setText('last-inference', data.summary.last_detection
-    ? formatTime(data.summary.last_detection) : '—');
 }
 
 function renderDashboard(data) {
   const summary = data.summary;
   const kpis = data.kpis || {};
   renderKpis(summary, kpis, data.scope || { source: 'all', range: 'all' });
-  renderStatus(data);
+  renderModelWarning(data.model || {});
   const activity = Array.isArray(data.activity) ? { bucket_seconds: 3600, buckets: [] } : data.activity;
   drawActivity(activity, summary);
   addressBook = data.addresses || {};
   renderTrafficOutcomes(summary, data.attack_category_breakdown || [], kpis.attack_events_by_type || [],
-    kpis.attack_event_gap_seconds);
+    kpis.attack_event_gap_seconds, data.verdict_protocol_matrix || {});
   drawProtocolHeatmap(data.verdict_protocol_matrix || {}, summary);
-  renderScoreBands(data.error_ratio_buckets || [], summary);
-  renderConversations(data.conversations, data.uploads, summary);
+  renderScoreBands(data.error_ratio_buckets || [], summary, data.scope || {});
+  renderConversations(data.conversations, data.uploads, summary, data.connection_table);
   renderDeviceList(kpis, summary);
 }
 
@@ -1124,9 +1202,12 @@ async function refresh() {
   requestsInFlight += 1;
   const updateBadge = document.getElementById('last-update');
   try {
-    const data = await api(`/api/dashboard?source=${scope.source}&range=${scope.range}`);
+    const params = new URLSearchParams({ ...scope, connection_outcome: connectionScope.outcome,
+      connection_order: connectionScope.order, connection_page: connectionScope.page, connection_size: connectionScope.size });
+    const data = await api(`/api/dashboard?${params}`);
     // The selection changed while this was loading; the newer request shows its own answer.
     if (version !== scopeVersion) return;
+    if (data.connection_table) connectionScope.page = data.connection_table.page;
     raiseAnomalyAlerts(data.recent);
     lastDashboard = data;
     lastRefreshAt = new Date();
@@ -1138,9 +1219,10 @@ async function refresh() {
   } catch (error) {
     if (version !== scopeVersion) return;
     kpiGrid.setAttribute('aria-busy', 'false');
+    document.getElementById('conversations-ranked').setAttribute('aria-busy', 'false');
     const list = document.getElementById('suspicious-list');
     if (list.getAttribute('aria-busy') === 'true') {
-      list.innerHTML = '<p class="empty">Recent detection alerts are unavailable.</p>';
+      list.innerHTML = '<p class="empty">Recently flagged traffic is unavailable.</p>';
       list.setAttribute('aria-busy', 'false');
     }
     updateBadge.className = 'badge bad';
@@ -1167,13 +1249,13 @@ function renderModelSummary(report) {
   }
 
   const classCount = Object.keys(hybrid.test_class_counts || {}).length || (hybrid.multiclass?.classes?.length ?? 0);
-  const rowsText = Number.isFinite(hybrid.test_rows) ? `${formatNumber(hybrid.test_rows)} held-out flows` : 'held-out flows';
+  const rowsText = Number.isFinite(hybrid.test_rows) ? `${formatNumber(hybrid.test_rows)} records` : 'records';
   const classesText = classCount ? ` across all ${formatNumber(classCount)} classes` : '';
   const runText = hybrid.run_id ? ` · Offline run ${hybrid.run_id}` : ' · Offline evaluation';
-  setText('model-summary-sub', `Benchmarked on ${rowsText}${classesText}${runText}`);
+  setText('model-summary-sub', `CICIoT2023 test set · ${rowsText}${classesText}${runText}`);
 
   const graphCount = Array.isArray(report.graphs) ? report.graphs.length : 0;
-  setText('model-summary-link', graphCount ? `All ${formatNumber(graphCount)} Evaluation Graphs ↗` : 'Model Evaluation ↗');
+  setText('model-summary-link', graphCount ? `View all ${formatNumber(graphCount)} evaluation graphs ↗` : 'View model evaluation ↗');
 
   setText('eval-sum-accuracy', formatPercent(binary.accuracy, 2));
   setText('eval-sum-precision', formatPercent(binary.macro_precision, 2));

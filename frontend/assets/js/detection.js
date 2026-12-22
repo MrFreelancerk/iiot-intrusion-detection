@@ -75,18 +75,24 @@ function formatConfidence(value) {
 }
 
 /* ------------------------------------------------------------------ filters */
+let historyScope = { source: '', since: '' };
+
 function filters() {
   return {
     status: document.getElementById('filter-status').value,
     category: document.getElementById('filter-category').value,
+    scoreBand: document.getElementById('filter-score-band').value,
   };
 }
 
 function filterParams() {
-  const { status, category } = filters();
+  const { status, category, scoreBand } = filters();
   const params = new URLSearchParams();
   if (status) params.set('status', status);
   if (category) params.set('category', category);
+  if (scoreBand) params.set('score_band', scoreBand);
+  if (historyScope.source) params.set('source', historyScope.source);
+  if (historyScope.since) params.set('since', historyScope.since);
   return params;
 }
 
@@ -349,7 +355,7 @@ function drawErrorChart() {
         pointRadius: rows.map((row) => (isSelected(row) ? 7 : 3)),
         pointHoverRadius: 6,
         fill: true,
-        tension: 0,
+        cubicInterpolationMode: 'monotone',
       },
       {
         label: 'Detection threshold',
@@ -455,6 +461,12 @@ function reloadFromFirstPage() {
 
 document.getElementById('filter-status').addEventListener('change', reloadFromFirstPage);
 document.getElementById('filter-category').addEventListener('change', reloadFromFirstPage);
+document.getElementById('filter-score-band').addEventListener('change', reloadFromFirstPage);
+document.getElementById('clear-history-scope').addEventListener('click', () => {
+  historyScope = { source: '', since: '' };
+  document.getElementById('history-scope').classList.add('hidden');
+  reloadFromFirstPage();
+});
 document.getElementById('feed-refresh').addEventListener('click', () => load());
 document.getElementById('detail-close').addEventListener('click', () => clearSelection());
 document.getElementById('pagination-controls').addEventListener('click', (event) => {
@@ -482,6 +494,19 @@ function applyInitialFiltersFromUrl() {
   const categorySelect = document.getElementById('filter-category');
   const statusParam = query.get('status');
   const categoryParam = query.get('category');
+  const scoreBand = query.get('score_band');
+  const scoreSelect = document.getElementById('filter-score-band');
+  if ([...scoreSelect.options].some((option) => option.value === scoreBand)) scoreSelect.value = scoreBand;
+  const sourceLabels = { csv: 'CSV upload', live: 'Live capture', simulated: 'Simulated', all: 'All sources' };
+  const sourceParam = query.get('source');
+  const sinceParam = query.get('since');
+  if (Object.hasOwn(sourceLabels, sourceParam) && sourceParam !== 'all') historyScope.source = sourceParam;
+  if (sinceParam && toDate(sinceParam)) historyScope.since = sinceParam;
+  if (historyScope.source || historyScope.since) {
+    const label = sourceLabels[historyScope.source || 'all'] + (historyScope.since ? ` · since ${formatTime(historyScope.since)}` : ' · All time');
+    document.getElementById('history-scope-label').textContent = `Dashboard scope: ${label}`;
+    document.getElementById('history-scope').classList.remove('hidden');
+  }
   if (statusParam && [...(statusSelect?.options || [])].some((opt) => opt.value === statusParam)) {
     statusSelect.value = statusParam;
   }

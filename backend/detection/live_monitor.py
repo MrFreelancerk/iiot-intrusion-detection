@@ -36,6 +36,12 @@ burst of traffic therefore no longer blocks the sniffer (which then lost packets
 the capture driver), and the models run once per batch of windows instead of once
 per window. A queue that is full drops the newest window and counts it, so the page
 can say that analysis fell behind.
+
+One capture can listen on several interfaces of real networks at once (Wi-Fi and
+Ethernet, say). They are monitored together as one selection: its traffic is learned
+together, under the names of all chosen interfaces ("Ethernet + Wi-Fi"), and its
+devices, alerts and counters are shown together. Another selection is learned on its
+own, like another network. The test environment's loopback interface is captured alone.
 """
 
 import ipaddress
@@ -216,6 +222,10 @@ class LiveMonitor:
             "network": None,
             # Set when the adapter joined another network during this capture.
             "network_changed_at": None,
+            # Every captured interface: {"id", "name", "address", "network", "packets"}.
+            "interfaces": [],
+            # Frames two interfaces both delivered; counted once.
+            "duplicate_packets": 0,
         }
 
     # ------------------------------------------------------------------ status
@@ -260,6 +270,7 @@ class LiveMonitor:
                 "network_changed_at": None, "started_at": None,
                 "packets_captured": 0, "windows_processed": 0, "last_window_at": None,
                 "last_error": None, "windows_analysed": None, "windows_waiting": 0, "windows_skipped": 0,
+                "interfaces": [], "duplicate_packets": 0,
             })
         return status
 
@@ -403,14 +414,19 @@ class LiveMonitor:
             self._ensure_learned("the learned limits were forgotten")
         return self.baseline_status(user_id)
 
-    def start(self, interface=None, operator_id=None, learn_seconds=None):
+    def start(self, interface=None, operator_id=None, learn_seconds=None, interfaces=None):
+        """Start a capture on one interface, or on several (`interfaces`) at once."""
         if not self.settings.capture_authorized:
             raise PermissionError(
                 "Live capture is disabled. Set IIOT_CAPTURE_AUTHORIZED=true only on a "
                 "network you are authorized to monitor."
             )
-        interface = (interface or self.settings.capture_interface).strip()
-        if not interface:
+        if isinstance(interfaces, str):
+            interfaces = [interfaces]
+        requested = [str(item).strip() for item in (interfaces or ()) if str(item or "").strip()]
+        if not requested:
+            requested = [item for item in [(interface or self.settings.capture_interface or "").strip()] if item]
+        if not requested:
             raise ValueError("No capture interface configured (IIOT_CAPTURE_INTERFACE).")
         # How long this capture learns when nothing learned applies to its network.
         learn_seconds = None if learn_seconds is None else learning_seconds(learn_seconds)
@@ -418,15 +434,31 @@ class LiveMonitor:
         # Validate here: Scapy checks the interface inside its own sniffer
         # thread, so an unknown name would otherwise fail silently and the
         # UI would show "capturing" forever with zero packets.
-        chosen = find_interface(interface, available)
-        if chosen is None:
-            names = ", ".join(sorted(item["name"] for item in available))
-            raise ValueError(f"Unknown network interface {interface!r}. Available: {names}")
+        selected = []
+        for wanted in requested:
+            found = find_interface(wanted, available)
+            if found is None:
+                names = ", ".join(sorted(item["name"] for item in available))
+                raise ValueError(f"Unknown network interface {wanted!r}. Available: {names}")
+            if all(found["id"] != item["id"] for item in selected):
+                selected.append(found)
+        if len(selected) > 1 and any(item["loopback"] for item in selected):
+            raise ValueError("The test environment (loopback) is captured on its own. "
+                             "Choose the interfaces of real networks only.")
+        # A selection has the same name whatever the order it was chosen in: what was
+        # learned for "Ethernet + Wi-Fi" is found again.
+        selected.sort(key=lambda item: item["name"].lower())
+        chosen = selected[0]
+        label = " + ".join(item["name"] for item in selected)
         origin = "simulated" if chosen["loopback"] else "network"
         # Which network the adapter is on now. Limits learned on another one are not used
         # here. The test environment is always the same simulated network.
-        network = None if chosen["loopback"] else (
-            interface_networks(chosen.get("addresses") or [chosen["address"]], chosen["id"]) or None)
+        captured = [{"id": item["id"], "name": item["name"], "address": item["address"], "packets": 0,
+                     "network": None if item["loopback"] else (interface_networks(
+                         item.get("addresses") or [item["address"]], item["id"]) or None)}
+                    for item in selected]
+        # Several interfaces: the networks of all of them, each named once.
+        network = sorted({block for item in captured for block in item["network"] or ()}) or None
         with self._lock:
             if self._status["running"]:
                 raise RuntimeError("Live monitoring is already running.")
@@ -434,7 +466,8 @@ class LiveMonitor:
             self._origin = origin
             self._learn_seconds = learn_seconds
             self._status.update({
-                "running": True, "interface": chosen["name"], "interface_id": chosen["id"],
+                "running": True, "interface": label, "interface_id": chosen["id"],
+                "interfaces": captured, "duplicate_packets": 0,
                 "origin": origin, "network": network, "network_changed_at": None, "packets_captured": 0,
                 "windows_processed": 0, "last_window_at": None, "last_error": None,
                 "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -453,7 +486,7 @@ class LiveMonitor:
         self.stats.reset(broadcasts)
         self.baseline.use_broadcasts(broadcasts)
         # Limits learned earlier for this adapter on this network come into use again.
-        self.baseline.use_network(network, origin, chosen["name"])
+        self.baseline.use_network(network, origin, label)
         self.confirmation.reset(broadcasts)
         # Before the first packet: a network without limits of its own is learned first.
         self._ensure_learned()
@@ -463,7 +496,9 @@ class LiveMonitor:
                                               name="iiot-live-analysis")
         self._analysis = analysis
         analysis["thread"].start()
-        self._thread = threading.Thread(target=self._run, args=(chosen["id"], analysis), daemon=True,
+        # One interface is passed as before; several as a list.
+        target = chosen["id"] if len(selected) == 1 else [item["id"] for item in selected]
+        self._thread = threading.Thread(target=self._run, args=(target, analysis), daemon=True,
                                         name="iiot-live-monitor")
         self._thread.start()
         return self.status()
@@ -528,6 +563,13 @@ class LiveMonitor:
                 with self._lock:
                     self._status["packets_captured"] = capture.packets_captured
                     self._status["windows_processed"] = capture.windows_emitted
+                    several = len(capture.interfaces) > 1
+                    # A new list each time: a status that was already handed out stays as it was.
+                    self._status["interfaces"] = [
+                        {**item, "packets": capture.packets_by_interface.get(item["id"], 0)
+                         if several else capture.packets_captured}
+                        for item in self._status["interfaces"]]
+                    self._status["duplicate_packets"] = capture.duplicates_skipped
         except Exception as error:  # keep the reason visible in the UI
             with self._lock:
                 self._status["last_error"] = f"{type(error).__name__}: {error}"
@@ -563,14 +605,26 @@ class LiveMonitor:
         anomalous batches start again, and a learning period begins unless this network
         was learned before. An adapter that is on no network right now (between two
         networks) changes nothing. Returns True when the network changed.
+
+        With several captured interfaces the networks of all of them are compared; while
+        one that was on a network is on none, nothing changes.
         """
-        current = interface_networks(interface=interface)
+        identifiers = [interface] if isinstance(interface, str) else list(interface)
+        attached = {item: interface_networks(interface=item) for item in identifiers}
+        with self._lock:
+            before = {item["id"]: item["network"] for item in self._status["interfaces"]}
+        if any(before.get(item) and not blocks for item, blocks in attached.items()):
+            current = []        # an adapter between two networks: wait until it has joined one
+        else:
+            current = sorted({block for blocks in attached.values() for block in blocks})
         with self._lock:
             known, name = self._status["network"], self._status["interface"]
             if not current or current == known or not self._status["running"]:
                 return False
             self._status["network"] = current
             self._status["network_changed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            self._status["interfaces"] = [{**item, "network": attached.get(item["id"]) or None}
+                                          for item in self._status["interfaces"]]
         broadcasts = local_broadcasts(refresh=True)
         # Scores of two networks in one learning period would describe neither.
         self.baseline.cancel("Learning was cancelled because the adapter joined another network.")

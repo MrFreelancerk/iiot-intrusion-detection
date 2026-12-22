@@ -22,6 +22,8 @@ import ipaddress
 import socket
 import threading
 import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 LIMITED_BROADCAST = "255.255.255.255"
 BROADCAST_REFRESH_SECONDS = 300       # the routing table is read again after five minutes
@@ -32,6 +34,61 @@ _cache = {"read_at": None, "addresses": frozenset()}
 # through. Pages name them ("This computer", "Router") so that a person need not know them.
 IDENTITY_REFRESH_SECONDS = 60
 _identity = {"read_at": None, "own": frozenset(), "gateways": frozenset()}
+
+# DNS resolution runs independently of capture and request processing. Bound both
+# the work in flight and the cache so a capture with many public IPs stays responsive.
+_HOSTNAME_TTL = 3600
+_HOSTNAME_FAILURE_TTL = 300
+_HOSTNAME_CACHE_LIMIT = 4096
+_HOSTNAME_PENDING_LIMIT = 16
+_hostname_lock = threading.Lock()
+_hostname_cache = OrderedDict()
+_hostname_pending = set()
+_hostname_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="iiot-dns")
+
+
+def _resolve_public_hostname(address):
+    hostname = None
+    try:
+        name = socket.gethostbyaddr(address)[0].rstrip(".")
+        if name and name != address:
+            hostname = name
+    except (OSError, UnicodeError):
+        pass
+    finally:
+        ttl = _HOSTNAME_TTL if hostname else _HOSTNAME_FAILURE_TTL
+        with _hostname_lock:
+            _hostname_cache[address] = (time.monotonic() + ttl, hostname)
+            _hostname_cache.move_to_end(address)
+            while len(_hostname_cache) > _HOSTNAME_CACHE_LIMIT:
+                _hostname_cache.popitem(last=False)
+            _hostname_pending.discard(address)
+
+
+def public_hostnames(addresses):
+    """Return cached PTR hostnames and queue missing public IPs without waiting for DNS."""
+    now = time.monotonic()
+    result = {}
+    with _hostname_lock:
+        for address in addresses:
+            try:
+                parsed = ipaddress.ip_address(address)
+            except ValueError:
+                continue
+            if not parsed.is_global or parsed.is_multicast:
+                result[address] = {"hostname": None, "hostname_status": "unavailable"}
+                continue
+            cached = _hostname_cache.get(address)
+            if cached and cached[0] > now:
+                _hostname_cache.move_to_end(address)
+                hostname = cached[1]
+                result[address] = {"hostname": hostname, "hostname_status": "resolved" if hostname else "unavailable"}
+                continue
+            if address not in _hostname_pending and len(_hostname_pending) < _HOSTNAME_PENDING_LIMIT:
+                _hostname_pending.add(address)
+                _hostname_executor.submit(_resolve_public_hostname, address)
+            result[address] = {"hostname": None, "hostname_status": "pending"}
+    return result
 
 
 def peer_kind(address, broadcasts=frozenset()):
