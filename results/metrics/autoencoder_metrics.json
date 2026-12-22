@@ -1,71 +1,71 @@
 {
-  "run_id": "final-03",
+  "run_id": "final-04",
   "development": false,
-  "test_rows": 815882,
+  "test_rows": 4058489,
   "evaluation_partition": "test",
   "decision_rule": "two_stage",
   "binary_attack_rule": "Reconstruction error > frozen threshold",
   "binary": {
-    "accuracy": 0.9782100843014063,
-    "macro_precision": 0.811115705428833,
-    "macro_recall": 0.9024385476255157,
-    "macro_f1": 0.8503402831191823,
-    "weighted_f1": 0.9796034824838888,
+    "accuracy": 0.9687410758043202,
+    "macro_precision": 0.7848372109497567,
+    "macro_recall": 0.9282756343483197,
+    "macro_f1": 0.8400712981828975,
+    "weighted_f1": 0.9718771621443466,
     "classes": [
       "BENIGN",
       "ATTACK"
     ],
     "confusion_matrix": [
       [
-        21976,
-        4780
+        145653,
+        19069
       ],
       [
-        12998,
-        776128
+        107795,
+        3785972
       ]
     ],
     "class_wise": [
       {
         "category": "BENIGN",
-        "precision": 0.6283524904214559,
-        "recall": 0.8213484825833458,
-        "f1": 0.7120038878989147,
-        "support": 26756
+        "precision": 0.574685931630946,
+        "recall": 0.8842352569784242,
+        "f1": 0.6966209914628022,
+        "support": 164722
       },
       {
         "category": "ATTACK",
-        "precision": 0.9938789204362102,
-        "recall": 0.9835286126676855,
-        "f1": 0.9886766783394499,
-        "support": 789126
+        "precision": 0.9949884902685674,
+        "recall": 0.9723160117182152,
+        "f1": 0.9835216049029928,
+        "support": 3893767
       }
     ],
     "metric_policy": "Undefined class ratios are null and contribute zero to averages. Confusion matrices use actual rows and predicted columns.",
-    "false_positive_rate": 0.17865151741665422,
-    "false_negative_rate": 0.016471387332314485,
-    "roc_auc": 0.9833059011380769
+    "false_positive_rate": 0.11576474302157574,
+    "false_negative_rate": 0.02768398828178471,
+    "roc_auc": 0.9797546433319188
   },
   "gate_diagnostics": {
     "decision_rule": "two_stage",
-    "threshold": 0.7122351929613637,
+    "threshold": 0.02092406945381976,
     "ann_attack_threshold": null,
-    "anomalous_rows": 780908,
-    "gate_missed_attacks": 12998,
-    "gate_benign_false_alarms": 4780,
-    "anomalies_classified_benign": 3777,
-    "attack_anomalies_classified_benign": 777,
-    "ann_detections_outside_gate": 8917
+    "anomalous_rows": 3805041,
+    "gate_missed_attacks": 107795,
+    "gate_benign_false_alarms": 19069,
+    "anomalies_classified_benign": 14889,
+    "attack_anomalies_classified_benign": 3108,
+    "ann_detections_outside_gate": 81133
   },
   "test_class_counts": {
-    "BENIGN": 26756,
-    "RECON": 8597,
-    "DOS": 171905,
-    "DDOS": 538710,
-    "MITM": 11901,
-    "MALWARE": 57108,
-    "WEB": 597,
-    "BRUTEFORCE": 308
+    "BENIGN": 164722,
+    "RECON": 53061,
+    "DOS": 928337,
+    "DDOS": 2520981,
+    "MITM": 72958,
+    "MALWARE": 312747,
+    "WEB": 3724,
+    "BRUTEFORCE": 1959
   },
   "limitations": "Within-benchmark evaluation with whole capture sessions held out where the data identifies them. Unseen-attack and deployment generalization are untested. No session information was used, so near-duplicate records from one capture may cross partitions; these metrics are for development only.",
   "sampling": "No sampling or synthetic balancing. Validation and test follow the split distribution.",
@@ -75,60 +75,60 @@
       "batch_size": 1,
       "repetitions": 20,
       "batch_ms": [
-        6.3887699998304015,
-        6.870100000014645,
-        6.517706000067847,
-        6.253825999920082,
-        6.794496000111394,
-        6.6160540000055335,
-        6.592896000256587,
-        6.814987000325345,
-        6.76590099965324,
-        6.258291999984067,
-        6.701135000184877,
-        6.678576000012981,
-        6.306612000116729,
-        6.813299999976152,
-        6.700603999888699,
-        6.355073000122502,
-        6.536662000144133,
-        6.559629000093992,
-        6.311596000159625,
-        6.839441000010993
+        7.105511998815928,
+        7.097714000337874,
+        7.438758999342099,
+        7.460201000867528,
+        7.118869998521404,
+        6.866843001262168,
+        7.090021999829332,
+        7.242136000058963,
+        7.251701999848592,
+        6.930607998583582,
+        7.281344000148238,
+        7.112294999387814,
+        7.100972999978694,
+        7.036061000690097,
+        7.305290000658715,
+        7.232607000332791,
+        7.371744999545626,
+        7.02516500132333,
+        7.312024999919231,
+        7.040039999992587
       ],
-      "median_batch_ms": 6.60447500013106,
-      "p95_batch_ms": 6.8409739500111755,
-      "median_batch_ms_per_row": 6.60447500013106
+      "median_batch_ms": 7.115582498954609,
+      "p95_batch_ms": 7.43983109941837,
+      "median_batch_ms_per_row": 7.115582498954609
     },
     {
       "model": "autoencoder",
       "batch_size": 256,
       "repetitions": 20,
       "batch_ms": [
-        7.000451999829238,
-        7.525479999912932,
-        7.289705999937723,
-        7.512940999731654,
-        7.452311000179179,
-        7.49891600025876,
-        7.4680419998003345,
-        7.191312000031758,
-        7.110393000402837,
-        7.373367000127473,
-        7.525582000198483,
-        7.288364000032743,
-        7.196762000148738,
-        7.630323999819666,
-        7.7791310000066005,
-        7.397225999739021,
-        7.323352999719646,
-        7.706260999839287,
-        7.766047000131948,
-        7.872724999742786
+        7.9193199999281205,
+        8.190959999410552,
+        8.040057999096462,
+        7.665446999453707,
+        8.41097800002899,
+        8.588169001086499,
+        7.901093000327819,
+        7.98283999938576,
+        7.925975998659851,
+        8.00175299991679,
+        8.077152000623755,
+        8.139945999573683,
+        8.09468900115462,
+        7.974500998898293,
+        7.377519001238397,
+        7.33684500119125,
+        6.9510499997704756,
+        7.161457999245613,
+        7.253034000314074,
+        7.26186400061124
       ],
-      "median_batch_ms": 7.460176499989757,
-      "p95_batch_ms": 7.78381069999341,
-      "median_batch_ms_per_row": 0.029141314453084988
+      "median_batch_ms": 7.950238498779072,
+      "p95_batch_ms": 8.419837550081866,
+      "median_batch_ms_per_row": 0.03105561913585575
     }
   ]
 }
