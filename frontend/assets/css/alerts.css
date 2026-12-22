@@ -139,7 +139,10 @@
 .ea-label-row label { margin: 0; }
 .ea-count { color: var(--muted); font-family: var(--font-mono); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
 .ea-count[data-full="true"] { color: var(--warning); }
-.ea-recipient-list { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--border); background: var(--input-bg); }
+.ea-recipient-list {
+  list-style: none; margin: 0 0 8px; padding: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius-control, 0); background: var(--input-bg);
+}
 .ea-recipient {
   display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px;
   padding: 9px 8px 9px 10px;

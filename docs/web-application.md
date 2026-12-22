@@ -1314,9 +1314,13 @@ Picture: `docs/screenshots/email-alerts-desktop.png` (the account and emails in 
 ### Slightly rounded controls (2026-12-22)
 
 Buttons, text fields, selects, the file drop zone, segmented choices and the switch of the Email
-Alerts page have a 4 px radius (2 px for small controls and for the parts inside a control, such
+Alerts page and its recipient list have a 4 px radius (2 px for small controls and for the parts inside a control, such
 as the highlight of a segmented choice and the thumb of the switch). Panels, cards, tables, KPI
 strips and badges keep their sharp edges. The two sizes are tokens (`--radius-control`,
 `--radius-control-sm`) at the end of `frontend/assets/css/styles.css`. Checked in headless Edge on
 the sign-in, Dashboard, Monitoring, Dataset Upload and Email Alerts pages, light and dark, without
 a script error.
+
+Pictures: `docs/screenshots/email-alerts-desktop.png` (light),
+`docs/screenshots/email-alerts-desktop-dark.png` (dark) and
+`docs/screenshots/controls-closeup-light-dark.png` (the controls at twice the size).
