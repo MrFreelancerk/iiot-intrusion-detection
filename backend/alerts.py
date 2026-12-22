@@ -568,6 +568,22 @@ class AlertNotifier:
                 "SELECT id, origin, subject, role, started_at, last_seen_at, batches, categories,"
                 " start_notified_at FROM alert_incidents WHERE user_id = ? AND ended_at IS NULL"
                 " ORDER BY started_at", (user_id,))]
+            # Counts for the status cards of the page: the hourly limit counts every alert email
+            # written in the last hour, as the throttle in _compose does.
+            now = self._clock()
+            counts = con.execute(
+                "SELECT"
+                " COALESCE(SUM(kind = 'incident' AND created_at >= ?), 0),"
+                " COALESCE(SUM(kind = 'incident' AND status = 'sent' AND created_at >= ?), 0),"
+                " COALESCE(SUM(status = 'failed' AND created_at >= ?), 0),"
+                " COALESCE(SUM(status = 'pending'), 0),"
+                " MAX(CASE WHEN kind = 'incident' THEN created_at END)"
+                " FROM alert_emails WHERE user_id = ?",
+                (_text(now - timedelta(hours=1)), _text(now - timedelta(days=1)),
+                 _text(now - timedelta(days=1)), user_id)).fetchone()
+            last_test = con.execute(
+                "SELECT created_at, status, sent_at, error FROM alert_emails WHERE user_id = ?"
+                " AND kind = 'test' ORDER BY id DESC LIMIT 1", (user_id,)).fetchone()
         for incident in open_incidents:
             incident["categories"] = json.loads(incident["categories"])
         return {
@@ -598,6 +614,11 @@ class AlertNotifier:
                 "max_incidents_listed": MAX_INCIDENTS_LISTED, "retry_seconds": list(RETRY_SECONDS),
                 "reminder_choices": list(REMINDER_CHOICES), "allowed_ports": list(ALLOWED_PORTS),
                 "max_recipients": MAX_RECIPIENTS, "delivery_choices": list(DELIVERY_CHOICES),
+            },
+            "summary": {
+                "alerts_last_hour": counts[0], "alerts_sent_24h": counts[1], "failed_24h": counts[2],
+                "waiting": counts[3], "last_alert_at": counts[4],
+                "last_test": dict(last_test) if last_test else None,
             },
             "open_incidents": open_incidents,
             "emails": emails,

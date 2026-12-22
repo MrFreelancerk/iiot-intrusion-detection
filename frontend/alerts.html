@@ -7,6 +7,7 @@
   <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.dataset.sidebar = localStorage.getItem('iiot-sidebar') === 'collapsed' ? 'collapsed' : 'open'</script>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/css/styles.css">
+  <link rel="stylesheet" href="/assets/css/alerts.css">
 </head>
 <body data-page="alerts" data-title="Email Alerts"
       data-subtitle="Suspected attacks found by live monitoring, sent to your mailbox without flooding it.">
@@ -15,169 +16,298 @@
     <main class="main">
       <header class="topbar" id="topbar"></header>
 
-      <div id="alerts-status" class="alert info">Loading email alert settings…</div>
-
-      <section class="grid grid-sidebar">
-        <div class="card">
-          <form id="alerts-form" autocomplete="off" novalidate>
-            <div class="card-header">
-              <h2>Who receives the alerts</h2>
-              <span class="badge muted" id="alerts-state">Off</span>
-            </div>
-            <label class="remember" for="alerts-enabled">
-              <input type="checkbox" id="alerts-enabled" name="enabled">
-              Email suspected attacks found by live monitoring
-            </label>
-            <div class="field">
-              <label for="alerts-recipients">Send to</label>
-              <input type="text" id="alerts-recipients" name="recipients" inputmode="email"
-                     placeholder="security@example.com, you@example.com">
-              <p class="hint" id="recipients-hint">Up to 5 addresses, separated by commas.</p>
-            </div>
-            <div class="field">
-              <label for="alerts-reminder">Reminder while an attack goes on</label>
-              <select id="alerts-reminder" name="reminder_minutes">
-                <option value="0">Never: one email when it starts, one when it ends</option>
-                <option value="30">Every 30 minutes</option>
-                <option value="60">Every hour</option>
-                <option value="240">Every 4 hours</option>
-              </select>
-            </div>
-            <label class="remember" for="alerts-simulated">
-              <input type="checkbox" id="alerts-simulated" name="include_simulated">
-              Also email attacks of the test environment (simulated devices); they are marked as tests
-            </label>
-
-            <div class="card-header" style="margin-top:22px">
-              <h2>How the emails are sent</h2>
-            </div>
-            <div class="field">
-              <label for="alerts-delivery">Sending service</label>
-              <select id="alerts-delivery" name="delivery">
-                <option value="brevo">Brevo email API (free, 300 emails a day)</option>
-                <option value="smtp">SMTP mail server (Gmail with an app password, or another)</option>
-              </select>
-            </div>
-
-            <div id="brevo-fields">
-              <div class="field">
-                <ol class="hint" style="padding-left:18px;margin:0 0 8px;line-height:1.6">
-                  <li>Create a free account at <a href="https://www.brevo.com" target="_blank" rel="noopener">brevo.com</a>.</li>
-                  <li>Under <strong>Senders</strong>, add the address the alerts come from and confirm the email
-                    Brevo sends to it.</li>
-                  <li>Under <strong>SMTP &amp; API</strong>, <strong>API keys</strong>, generate an API key and paste
-                    it below (it starts with <span class="mono">xkeysib-</span>).</li>
-                </ol>
-                <p class="hint">Without a domain of your own, Brevo sends a Gmail or other free sender address under
-                  one of its own addresses, and the first alerts may land in spam: mark them as not spam. If the test
-                  reports an unrecognised IP address, follow the link in the message to allow this computer in
-                  Brevo.</p>
-              </div>
-              <div class="field">
-                <label for="alerts-api-key">Brevo API key</label>
-                <div class="password-field">
-                  <input type="password" id="alerts-api-key" name="api_key" autocomplete="off" spellcheck="false"
-                         placeholder="xkeysib-...">
-                  <button type="button" class="password-toggle" data-toggles="alerts-api-key"
-                          aria-controls="alerts-api-key" aria-pressed="false">Show</button>
-                </div>
-                <p class="hint" id="api-key-hint">Stored on this computer only and never shown again.</p>
-              </div>
-            </div>
-
-            <div id="smtp-fields" class="hidden">
-              <div class="field">
-                <p class="hint" style="margin-top:0">For Gmail, turn on 2-Step Verification and create an app
-                  password (Google Account, Security, App passwords); the normal password is refused.</p>
-              </div>
-              <div class="field">
-                <label for="alerts-provider">Mail provider</label>
-                <select id="alerts-provider">
-                  <option value="gmail">Gmail (smtp.gmail.com)</option>
-                  <option value="other">Other mail server</option>
-                </select>
-              </div>
-              <div class="grid grid-2" style="gap:12px">
-                <div class="field">
-                  <label for="alerts-host">Mail server (SMTP)</label>
-                  <input type="text" id="alerts-host" name="smtp_host" placeholder="smtp.gmail.com" spellcheck="false">
-                </div>
-                <div class="field">
-                  <label for="alerts-port">Port</label>
-                  <select id="alerts-port" name="smtp_port">
-                    <option value="587">587 (submission, STARTTLS)</option>
-                    <option value="465">465 (SSL/TLS)</option>
-                    <option value="25">25 (relay)</option>
-                    <option value="2525">2525 (alternative)</option>
-                    <option value="1025">1025 (local test relay)</option>
-                  </select>
-                </div>
-              </div>
-              <div class="field">
-                <label for="alerts-security">Connection security</label>
-                <select id="alerts-security" name="smtp_security">
-                  <option value="starttls">STARTTLS (port 587)</option>
-                  <option value="ssl">SSL/TLS (port 465)</option>
-                  <option value="none">None (only a relay on this computer)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="alerts-username">User name</label>
-                <input type="text" id="alerts-username" name="smtp_username" placeholder="you@gmail.com"
-                       spellcheck="false" autocomplete="off">
-              </div>
-              <div class="field">
-                <label for="alerts-password">Password or app password</label>
-                <div class="password-field">
-                  <input type="password" id="alerts-password" name="smtp_password" autocomplete="new-password">
-                  <button type="button" class="password-toggle" data-toggles="alerts-password"
-                          aria-controls="alerts-password" aria-pressed="false">Show</button>
-                </div>
-                <p class="hint" id="password-hint">Stored on this computer only and never shown again.</p>
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="alerts-sender">Sender address</label>
-              <input type="text" id="alerts-sender" name="sender" inputmode="email" placeholder="you@gmail.com"
-                     spellcheck="false">
-              <p class="hint" id="sender-hint">The address the alerts come from.</p>
-            </div>
-            <div class="field">
-              <label for="alerts-sender-name">Sender name</label>
-              <input type="text" id="alerts-sender-name" name="sender_name" placeholder="IIoT Intrusion Detection">
-            </div>
-            <div class="btn-row">
-              <button class="btn" type="submit" id="alerts-save">Save</button>
-              <button class="btn secondary" type="button" id="alerts-test">Save and send a test email</button>
-            </div>
-            <div id="alerts-form-message" class="alert hidden" style="margin-top:14px" role="status"></div>
-          </form>
+      <!-- Status and the main switch -->
+      <section class="ea-hero" id="ea-hero" data-state="loading" aria-labelledby="ea-hero-title">
+        <span class="ea-hero-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3.5 6l8.5 7 8.5-7"/>
+          </svg>
+        </span>
+        <div class="ea-hero-text">
+          <p class="ea-eyebrow">Status</p>
+          <h2 id="ea-hero-title">Loading…</h2>
+          <p id="ea-hero-sub" class="ea-hero-sub" role="status"></p>
         </div>
-
-        <div class="card">
-          <div class="card-header"><h2>How alerts are grouped</h2></div>
-          <p class="hint">An attack produces hundreds of suspected attack batches a minute. Your mailbox receives
-            the attack, not the batches:</p>
-          <ol class="alert-rules" id="alert-rules"></ol>
-
-          <div class="card-header" style="margin-top:20px">
-            <h2>Being reported now</h2>
-            <span class="badge muted" id="open-count">0</span>
-          </div>
-          <div id="open-incidents"><p class="empty">No suspected attack is going on.</p></div>
-        </div>
+        <label class="ea-switch" for="alerts-enabled">
+          <input type="checkbox" id="alerts-enabled" role="switch" aria-describedby="ea-hero-sub">
+          <span class="ea-switch-track" aria-hidden="true"><span class="ea-switch-thumb"></span></span>
+          <span class="ea-switch-label" id="alerts-enabled-label">Off</span>
+        </label>
       </section>
 
-      <section class="card" style="margin-top:18px">
+      <!-- Status cards -->
+      <section class="ea-kpis" aria-label="Email alert status">
+        <article class="ea-kpi" id="kpi-recipients">
+          <header><h3>Recipients</h3>
+            <svg class="ea-kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.5c1.6.7 2.6 2.2 3 4.5"/></svg>
+          </header>
+          <p class="ea-kpi-value">—</p>
+          <p class="ea-kpi-sub">—</p>
+        </article>
+        <article class="ea-kpi" id="kpi-service">
+          <header><h3>Sending service</h3>
+            <svg class="ea-kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg>
+          </header>
+          <p class="ea-kpi-value">—</p>
+          <p class="ea-kpi-sub">—</p>
+        </article>
+        <article class="ea-kpi" id="kpi-hour">
+          <header><h3>Alert emails this hour</h3>
+            <svg class="ea-kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </header>
+          <p class="ea-kpi-value">—</p>
+          <p class="ea-kpi-sub">—</p>
+        </article>
+        <article class="ea-kpi" id="kpi-open">
+          <header><h3>Being reported now</h3>
+            <svg class="ea-kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 16.5v.5"/></svg>
+          </header>
+          <p class="ea-kpi-value">—</p>
+          <p class="ea-kpi-sub">—</p>
+        </article>
+      </section>
+
+      <div class="ea-layout">
+        <!-- The three set-up steps -->
+        <form class="card ea-setup" id="alerts-form" autocomplete="off" novalidate>
+          <div class="ea-setup-head">
+            <h2>Set up</h2>
+            <p id="setup-note">Three steps. Nothing is emailed until alerts are switched on above.</p>
+          </div>
+
+          <section class="ea-step" id="step-recipients" data-done="false" aria-labelledby="step-recipients-title">
+            <div class="ea-step-marker" aria-hidden="true">
+              <span class="ea-step-num">1</span>
+              <svg class="ea-step-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+            <div class="ea-step-body">
+              <h3 id="step-recipients-title">Who receives the alerts</h3>
+              <div class="field">
+                <label for="alerts-recipients">Email addresses</label>
+                <input type="text" id="alerts-recipients" name="recipients" inputmode="email" spellcheck="false"
+                       placeholder="security@example.com, you@example.com">
+                <div class="ea-chips" id="recipient-chips" aria-live="polite"></div>
+                <p class="hint" id="recipients-hint">Up to 5 addresses, separated by commas.</p>
+              </div>
+              <fieldset class="field ea-fieldset">
+                <legend>Reminder while an attack goes on</legend>
+                <div class="ea-seg">
+                  <label><input type="radio" name="reminder_minutes" value="0"><span>Never</span></label>
+                  <label><input type="radio" name="reminder_minutes" value="30"><span>30 min</span></label>
+                  <label><input type="radio" name="reminder_minutes" value="60" checked><span>1 hour</span></label>
+                  <label><input type="radio" name="reminder_minutes" value="240"><span>4 hours</span></label>
+                </div>
+                <p class="hint" id="reminder-hint">One reminder per hour while the attack traffic is still seen.</p>
+              </fieldset>
+              <label class="ea-check" for="alerts-simulated">
+                <input type="checkbox" id="alerts-simulated" name="include_simulated">
+                <span>Also email attacks of the test environment
+                  <small>Simulated devices. These emails are marked as tests.</small></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="ea-step" id="step-service" data-done="false" aria-labelledby="step-service-title">
+            <div class="ea-step-marker" aria-hidden="true">
+              <span class="ea-step-num">2</span>
+              <svg class="ea-step-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+            <div class="ea-step-body">
+              <h3 id="step-service-title">How the emails are sent</h3>
+              <div class="ea-choices" role="radiogroup" aria-label="Sending service">
+                <label class="ea-choice">
+                  <input type="radio" name="delivery" value="brevo" checked>
+                  <span class="ea-choice-top"><strong>Brevo email API</strong><span class="ea-tag">Recommended</span></span>
+                  <span class="ea-choice-sub">Free, 300 emails a day. No mail server needed.</span>
+                </label>
+                <label class="ea-choice">
+                  <input type="radio" name="delivery" value="smtp">
+                  <span class="ea-choice-top"><strong>SMTP mail server</strong></span>
+                  <span class="ea-choice-sub">Gmail with an app password, or your own server.</span>
+                </label>
+              </div>
+
+              <div id="brevo-fields" class="ea-service">
+                <ol class="ea-guide">
+                  <li><span class="ea-guide-num">1</span><span>Create a free account at
+                    <a href="https://www.brevo.com" target="_blank" rel="noopener">brevo.com&nbsp;↗</a></span></li>
+                  <li><span class="ea-guide-num">2</span><span>Under <strong>Senders</strong>, add the sender address
+                    and confirm the email Brevo sends to it</span></li>
+                  <li><span class="ea-guide-num">3</span><span>Under <strong>SMTP &amp; API</strong>, <strong>API
+                    keys</strong>, generate a key and paste it below</span></li>
+                </ol>
+                <div class="field">
+                  <label for="alerts-api-key">Brevo API key</label>
+                  <div class="password-field">
+                    <input type="password" id="alerts-api-key" name="api_key" autocomplete="off" spellcheck="false"
+                           placeholder="xkeysib-...">
+                    <button type="button" class="password-toggle" data-toggles="alerts-api-key"
+                            aria-controls="alerts-api-key" aria-pressed="false">Show</button>
+                  </div>
+                  <p class="hint" id="api-key-hint">Stored on this computer only and never shown again.</p>
+                </div>
+                <details class="ea-note">
+                  <summary>First emails in spam, or "unrecognised IP address"?</summary>
+                  <p>Without a domain of your own, Brevo sends a Gmail or other free sender address under one of its
+                    own addresses, so the first alerts may land in spam: mark them as not spam. If the test reports an
+                    unrecognised IP address, follow the link in the message to allow this computer in Brevo.</p>
+                </details>
+              </div>
+
+              <div id="smtp-fields" class="ea-service hidden">
+                <div class="ea-grid-2">
+                  <div class="field">
+                    <label for="alerts-provider">Mail provider</label>
+                    <select id="alerts-provider">
+                      <option value="gmail">Gmail (smtp.gmail.com)</option>
+                      <option value="other">Other mail server</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="alerts-security">Connection security</label>
+                    <select id="alerts-security" name="smtp_security">
+                      <option value="starttls">STARTTLS (port 587)</option>
+                      <option value="ssl">SSL/TLS (port 465)</option>
+                      <option value="none">None (only a relay on this computer)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="ea-grid-2 ea-grid-host">
+                  <div class="field">
+                    <label for="alerts-host">Mail server (SMTP)</label>
+                    <input type="text" id="alerts-host" name="smtp_host" placeholder="smtp.gmail.com" spellcheck="false">
+                  </div>
+                  <div class="field">
+                    <label for="alerts-port">Port</label>
+                    <select id="alerts-port" name="smtp_port">
+                      <option value="587">587 (STARTTLS)</option>
+                      <option value="465">465 (SSL/TLS)</option>
+                      <option value="25">25 (relay)</option>
+                      <option value="2525">2525 (alternative)</option>
+                      <option value="1025">1025 (local test relay)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="ea-grid-2">
+                  <div class="field">
+                    <label for="alerts-username">User name</label>
+                    <input type="text" id="alerts-username" name="smtp_username" placeholder="you@gmail.com"
+                           spellcheck="false" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="alerts-password">Password or app password</label>
+                    <div class="password-field">
+                      <input type="password" id="alerts-password" name="smtp_password" autocomplete="new-password">
+                      <button type="button" class="password-toggle" data-toggles="alerts-password"
+                              aria-controls="alerts-password" aria-pressed="false">Show</button>
+                    </div>
+                  </div>
+                </div>
+                <p class="hint ea-hint-block" id="password-hint">Stored on this computer only and never shown again.</p>
+                <details class="ea-note">
+                  <summary>Using Gmail?</summary>
+                  <p>Turn on 2-Step Verification in your Google Account and create an app password (Google Account,
+                    Security, App passwords). The normal Gmail password is refused.</p>
+                </details>
+              </div>
+
+              <div class="ea-grid-2 ea-from">
+                <div class="field">
+                  <label for="alerts-sender-name">Sender name</label>
+                  <input type="text" id="alerts-sender-name" name="sender_name" placeholder="IIoT Intrusion Detection">
+                </div>
+                <div class="field">
+                  <label for="alerts-sender">Sender address</label>
+                  <input type="text" id="alerts-sender" name="sender" inputmode="email" placeholder="you@gmail.com"
+                         spellcheck="false">
+                  <p class="hint" id="sender-hint">The address the alerts come from.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="ea-step" id="step-test" data-done="false" aria-labelledby="step-test-title">
+            <div class="ea-step-marker" aria-hidden="true">
+              <span class="ea-step-num">3</span>
+              <svg class="ea-step-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+            <div class="ea-step-body">
+              <h3 id="step-test-title">Test, then switch on</h3>
+              <p class="ea-step-text" id="test-text">Send a test email to the recipients. When it arrives, switch
+                alerts on at the top of the page.</p>
+              <div class="btn-row">
+                <button class="btn" type="button" id="alerts-test">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg>
+                  Save and send a test email
+                </button>
+                <button class="btn secondary" type="submit" id="alerts-save">Save</button>
+              </div>
+              <div id="alerts-form-message" class="alert hidden" role="status"></div>
+            </div>
+          </section>
+        </form>
+
+        <aside class="ea-side">
+          <section class="card" aria-labelledby="preview-title">
+            <div class="card-header">
+              <h2 id="preview-title">What recipients receive</h2>
+              <span class="badge muted">Example</span>
+            </div>
+            <div class="ea-mail" aria-hidden="true">
+              <div class="ea-mail-meta">
+                <span><b>From</b> <span id="preview-from">IIoT Intrusion Detection</span></span>
+                <span><b>Subject</b> [IIoT IDS] Suspected attack started: 192.168.1.66 (DOS)</span>
+              </div>
+              <div class="ea-mail-head">
+                <span class="ea-mail-badge">ATTACK STARTED</span>
+                <strong>Suspected attack started</strong>
+                <small>Local device · 192.168.1.66</small>
+              </div>
+              <div class="ea-mail-body">
+                <div class="ea-mail-kpis">
+                  <div><small>Attack type</small><b>DOS</b></div>
+                  <div><small>Attack batches</small><b>10</b></div>
+                  <div><small>Started</small><b>09:30:30</b></div>
+                  <div><small>Going on for</small><b>30 s</b></div>
+                </div>
+                <div class="ea-mail-card">
+                  <span class="ea-mail-chip">STARTED</span>
+                  <b>Local device</b> <code>192.168.1.66</code>
+                  <small>sends suspected attack traffic to 192.168.1.10</small>
+                </div>
+                <span class="ea-mail-button">Open Detection &amp; History</span>
+              </div>
+            </div>
+            <p class="hint ea-hint-block">The KPI cards come first, so the recipient sees the attack at a glance. A
+              plain-text version is included for mail programs that show no formatting.</p>
+          </section>
+
+          <section class="card" aria-labelledby="rules-title">
+            <div class="card-header"><h2 id="rules-title">When an email is sent</h2></div>
+            <ol class="ea-timeline" id="alert-rules"></ol>
+            <ul class="ea-limits" id="alert-limits" aria-label="Limits"></ul>
+            <p class="hint ea-hint-block" id="alert-never"></p>
+          </section>
+
+          <section class="card" aria-labelledby="open-title">
+            <div class="card-header">
+              <h2 id="open-title">Being reported now</h2>
+              <span class="badge muted" id="open-count">0</span>
+            </div>
+            <div id="open-incidents"></div>
+          </section>
+        </aside>
+      </div>
+
+      <section class="card ea-history" aria-labelledby="history-title">
         <div class="card-header">
-          <h2>Emails from this account</h2>
+          <h2 id="history-title">Recent emails</h2>
           <span class="badge muted" id="email-count">0</span>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Time (IST)</th><th>Kind</th><th>Subject</th><th>Sent to</th><th>Status</th></tr></thead>
-            <tbody id="email-body"><tr><td colspan="5" class="empty">No email has been sent yet.</td></tr></tbody>
+            <thead><tr><th>Time (IST)</th><th>Type</th><th>Subject</th><th>Sent to</th><th>Status</th></tr></thead>
+            <tbody id="email-body"></tbody>
           </table>
         </div>
       </section>

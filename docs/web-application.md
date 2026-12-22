@@ -1272,5 +1272,38 @@ used, only an invalid key): whether Brevo accepts the first request from a new I
 the first emails land must be seen with the test button. How each mail program draws the cards was seen only in a
 browser.
 
-Pictures: `docs/screenshots/email-alerts-desktop.png` (page with Brevo selected),
+Pictures: `docs/screenshots/email-alerts-desktop.png` (the page, redesigned below),
 `docs/screenshots/email-alert-started.png`, `docs/screenshots/email-alert-ended.png`.
+
+### The Email Alerts page redesigned (2026-12-22)
+
+The first version of the page was one long form beside a column of rules in prose, with a banner
+for the state. It now reads from top to bottom like the other pages of the application:
+
+- **Status and switch.** A status panel says whether alerts are on, to how many recipients and
+  through which service, and when the last alert email went out; its colour follows the state
+  (grey off, blue ready to switch on, green on, amber when the last alert was not delivered or is
+  waiting for a retry). The switch saves at once; when something is missing, the server's message
+  ("To switch email alerts on, enter ...") is shown and the switch goes back.
+- **Four status cards**: recipients (of 5), sending service (key or server saved), alert emails
+  this hour (of the hourly limit, with sent, not delivered and waiting in the last 24 hours) and
+  attacks being reported now (red when there is one). `GET /api/alerts` returns the counts in
+  `summary`.
+- **Set-up in three numbered steps** (who receives, how the emails are sent, test and switch
+  on), each ticked when what it needs is entered or saved, and the test step when the last test
+  email was accepted. Recipients appear as chips and invalid addresses are marked while typing; the
+  reminder is a segmented choice; the two sending services are selectable cards, Brevo marked as
+  recommended; the Brevo and Gmail hints are folded away.
+- **Beside it**: an example of the email with its KPI cards (the sender name follows the field),
+  the rules as a timeline (starts, still going on, stops) with the limits as four figures, and the
+  attacks being reported.
+- **Recent emails** with a type label, a coloured status and the error under a failed email.
+
+The page has its own style sheet (`frontend/assets/css/alerts.css`) on the design tokens of the
+application, so light and dark themes follow. **Checked** in headless Edge at 1,600, 1,100 and
+400 px, light and dark, without a script error or horizontal scrolling: a new account (all
+steps open, switch refused with the server's message and set back), a configured account with
+alerts on, an open attack and sent emails, an email not delivered (amber state), and the switch
+to SMTP (its fields shown, Gmail filled in).
+
+Picture: `docs/screenshots/email-alerts-desktop.png` (the account and emails in it are examples).
