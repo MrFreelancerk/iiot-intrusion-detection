@@ -1310,3 +1310,13 @@ alerts on, an open attack and sent emails, an email not delivered (amber state),
 to SMTP (its fields shown, Gmail filled in).
 
 Picture: `docs/screenshots/email-alerts-desktop.png` (the account and emails in it are examples).
+
+### Slightly rounded controls (2026-12-22)
+
+Buttons, text fields, selects, the file drop zone, segmented choices and the switch of the Email
+Alerts page have a 4 px radius (2 px for small controls and for the parts inside a control, such
+as the highlight of a segmented choice and the thumb of the switch). Panels, cards, tables, KPI
+strips and badges keep their sharp edges. The two sizes are tokens (`--radius-control`,
+`--radius-control-sm`) at the end of `frontend/assets/css/styles.css`. Checked in headless Edge on
+the sign-in, Dashboard, Monitoring, Dataset Upload and Email Alerts pages, light and dark, without
+a script error.

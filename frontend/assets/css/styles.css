@@ -56,7 +56,8 @@
 /* ---------------------------------------------------------------------------
    Design tokens. Dark theme is the default; [data-theme="light"] overrides it.
    Key palette: #101015 (deep obsidian), #506385 (steel slate), #F1F0E1 (cream).
-   Strictly sharp 90-degree edges with Emil Kowalski motion tokens.
+   Sharp 90-degree panels; controls get a 2-4 px radius (end of file).
+   Emil Kowalski motion tokens.
    Semantic colors: success = benign, danger = attack, warning = anomaly.
    --------------------------------------------------------------------------- */
 :root {
@@ -1895,4 +1896,22 @@ body[data-page="dashboard"] .dash-section-5 { animation-delay: 225ms; }
     from { opacity: 0; }
     to { opacity: 1; }
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Soft corners on controls (2026-12-22). Panels, cards, tables and badges keep
+   their sharp edges; what can be clicked or typed into gets a 2-4 px radius.
+   --------------------------------------------------------------------------- */
+:root {
+  --radius-control: 4px;    /* buttons, inputs, selects, switches, segmented groups */
+  --radius-control-sm: 2px; /* small controls and the parts inside a control */
+}
+.btn, .theme-toggle, .icon-btn,
+input[type="text"], input[type="password"], input[type="email"], input[type="search"],
+input[type="number"], input[type="file"], select, textarea,
+.file-drop, .segmented {
+  border-radius: var(--radius-control);
+}
+.password-toggle, .file-clear, .segmented button, .seg-highlight {
+  border-radius: var(--radius-control-sm);
 }

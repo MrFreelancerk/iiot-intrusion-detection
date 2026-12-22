@@ -293,7 +293,8 @@ function wireSidebarToggle() {
 }
 
 /* Segmented controls: slide a clip-path highlight pill smoothly between active buttons
-   without mutating layout properties. Re-syncs instantaneously on resize or count updates. */
+   without mutating layout properties. Re-syncs instantaneously on resize or count updates.
+   The clip has the rounded corners of a small control (--radius-control-sm). */
 function syncSegmented(container, instant = false) {
   if (!container) return;
   let highlight = container.querySelector(':scope > .seg-highlight');
@@ -315,7 +316,7 @@ function syncSegmented(container, instant = false) {
   if (instant || container.dataset.ready !== 'true') {
     container.dataset.instant = 'true';
   }
-  highlight.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+  highlight.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round var(--radius-control-sm, 0px))`;
   container.dataset.ready = 'true';
   if (container.dataset.instant === 'true') {
     requestAnimationFrame(() => { delete container.dataset.instant; });
