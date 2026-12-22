@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Email Alerts · IIoT Intrusion Detection</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('iiot-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); document.documentElement.dataset.sidebar = localStorage.getItem('iiot-sidebar') === 'collapsed' ? 'collapsed' : 'open'</script>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body data-page="alerts" data-title="Email Alerts"
+      data-subtitle="Suspected attacks found by live monitoring, sent to your mailbox without flooding it.">
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar" id="topbar"></header>
+
+      <div id="alerts-status" class="alert info">Loading email alert settings…</div>
+
+      <section class="grid grid-sidebar">
+        <div class="card">
+          <form id="alerts-form" autocomplete="off" novalidate>
+            <div class="card-header">
+              <h2>Who receives the alerts</h2>
+              <span class="badge muted" id="alerts-state">Off</span>
+            </div>
+            <label class="remember" for="alerts-enabled">
+              <input type="checkbox" id="alerts-enabled" name="enabled">
+              Email suspected attacks found by live monitoring
+            </label>
+            <div class="field">
+              <label for="alerts-recipients">Send to</label>
+              <input type="text" id="alerts-recipients" name="recipients" inputmode="email"
+                     placeholder="security@example.com, you@example.com">
+              <p class="hint" id="recipients-hint">Up to 5 addresses, separated by commas.</p>
+            </div>
+            <div class="field">
+              <label for="alerts-reminder">Reminder while an attack goes on</label>
+              <select id="alerts-reminder" name="reminder_minutes">
+                <option value="0">Never: one email when it starts, one when it ends</option>
+                <option value="30">Every 30 minutes</option>
+                <option value="60">Every hour</option>
+                <option value="240">Every 4 hours</option>
+              </select>
+            </div>
+            <label class="remember" for="alerts-simulated">
+              <input type="checkbox" id="alerts-simulated" name="include_simulated">
+              Also email attacks of the test environment (simulated devices); they are marked as tests
+            </label>
+
+            <div class="card-header" style="margin-top:22px">
+              <h2>Sending mail account</h2>
+            </div>
+            <p class="hint">The alerts are sent through a mail account you own. For Gmail, turn on 2-Step
+              Verification and create an app password (Google Account, Security, App passwords); the normal
+              password is refused.</p>
+            <div class="field">
+              <label for="alerts-provider">Mail provider</label>
+              <select id="alerts-provider">
+                <option value="gmail">Gmail (smtp.gmail.com)</option>
+                <option value="other">Other mail server</option>
+              </select>
+            </div>
+            <div class="grid grid-2" style="gap:12px">
+              <div class="field">
+                <label for="alerts-host">Mail server (SMTP)</label>
+                <input type="text" id="alerts-host" name="smtp_host" placeholder="smtp.gmail.com" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="alerts-port">Port</label>
+                <select id="alerts-port" name="smtp_port">
+                  <option value="587">587 (submission, STARTTLS)</option>
+                  <option value="465">465 (SSL/TLS)</option>
+                  <option value="25">25 (relay)</option>
+                  <option value="2525">2525 (alternative)</option>
+                  <option value="1025">1025 (local test relay)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="alerts-security">Connection security</label>
+              <select id="alerts-security" name="smtp_security">
+                <option value="starttls">STARTTLS (port 587)</option>
+                <option value="ssl">SSL/TLS (port 465)</option>
+                <option value="none">None (only a relay on this computer)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="alerts-username">User name</label>
+              <input type="text" id="alerts-username" name="smtp_username" placeholder="you@gmail.com"
+                     spellcheck="false" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="alerts-password">Password or app password</label>
+              <div class="password-field">
+                <input type="password" id="alerts-password" name="smtp_password" autocomplete="new-password">
+                <button type="button" class="password-toggle" id="alerts-password-toggle"
+                        aria-controls="alerts-password" aria-pressed="false">Show</button>
+              </div>
+              <p class="hint" id="password-hint">Stored on this computer only and never shown again.</p>
+            </div>
+            <div class="field">
+              <label for="alerts-sender">Sender address</label>
+              <input type="text" id="alerts-sender" name="sender" inputmode="email" placeholder="you@gmail.com"
+                     spellcheck="false">
+              <p class="hint">Usually the address of the mail account. Empty uses the user name.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn" type="submit" id="alerts-save">Save</button>
+              <button class="btn secondary" type="button" id="alerts-test">Save and send a test email</button>
+            </div>
+            <div id="alerts-form-message" class="alert hidden" style="margin-top:14px" role="status"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>How alerts are grouped</h2></div>
+          <p class="hint">An attack produces hundreds of suspected attack batches a minute. Your mailbox receives
+            the attack, not the batches:</p>
+          <ol class="alert-rules" id="alert-rules"></ol>
+
+          <div class="card-header" style="margin-top:20px">
+            <h2>Being reported now</h2>
+            <span class="badge muted" id="open-count">0</span>
+          </div>
+          <div id="open-incidents"><p class="empty">No suspected attack is going on.</p></div>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <div class="card-header">
+          <h2>Emails from this account</h2>
+          <span class="badge muted" id="email-count">0</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Time (IST)</th><th>Kind</th><th>Subject</th><th>Sent to</th><th>Status</th></tr></thead>
+            <tbody id="email-body"><tr><td colspan="5" class="empty">No email has been sent yet.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/assets/js/common.js"></script>
+  <script src="/assets/js/alerts.js"></script>
+</body>
+</html>

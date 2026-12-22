@@ -136,6 +136,20 @@ class Settings:
         self.log_level = os.environ.get("IIOT_LOG_LEVEL", "INFO").strip() or "INFO"
         self.log_file = os.environ.get("IIOT_LOG_FILE", "").strip() or None
 
+        # Email alerts (backend/alerts.py). The mail account and the recipients are set by
+        # each account on the Email Alerts page; these only tune the grouping of alerts.
+        # The address the links in alert emails point to; by default the address served here
+        # ("localhost" when the server only listens on this computer).
+        default_host = "localhost" if self.host in ("127.0.0.1", "0.0.0.0", "::", "") else self.host
+        self.public_url = (os.environ.get("IIOT_PUBLIC_URL", "").strip()
+                           or f"http://{default_host}:{self.port}").rstrip("/")
+        # Seconds after the first batch of a new attack before its email is written.
+        self.alert_gather_seconds = _integer("IIOT_ALERT_GATHER_SECONDS", 30, minimum=0)
+        # Seconds without a suspected attack batch after which an attack counts as ended.
+        self.alert_quiet_seconds = _integer("IIOT_ALERT_QUIET_SECONDS", 900, minimum=60)
+        # Alert emails per account in any hour at most.
+        self.alert_max_per_hour = _integer("IIOT_ALERT_MAX_PER_HOUR", 6, minimum=1)
+
     @property
     def graph_directory(self):
         return self.results_directory / "graphs"

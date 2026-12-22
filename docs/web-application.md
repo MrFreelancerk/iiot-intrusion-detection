@@ -1149,3 +1149,67 @@ hours after the bundle's export is not trusted and not recorded.
   files and the locally made latency graph untouched and replaced the copy times with the export
   times; a copy of the bundle zipped on a computer 5:30 ahead of UTC gave the same times; a copy
   re-zipped later with one time for every file recorded none, so the page shows the bundle's time.
+
+## 26. Email alerts without flooding the mailbox (2026-12-22)
+
+Suspected attacks found by live monitoring can now be emailed. The difficulty is not sending an
+email but sending few: a flood produces hundreds of confirmed batches a minute, and an email per
+batch (or per minute) would bury the recipient during the very attack it reports. The alerts are
+therefore grouped into **incidents**, and incidents, not batches, are emailed
+(`backend/alerts.py`, module text).
+
+| Rule | Value | Why |
+|---|---|---|
+| An incident is one device and the suspected attack traffic it sends; when many senders flood one local device, the traffic that device receives | | One attack, one incident, whichever device confirmed its batches (§10) |
+| One email when it starts | 30 s after its first confirmed batch | The first counts are known, and devices that start together share one email |
+| Nothing while it continues; a reminder | every hour by default (30 min, 4 h or never) | Only while its traffic was seen in the last 2 minutes |
+| One email when it ends | 15 min without a suspected attack batch, or the account's capture stopped | A shorter pause belongs to the same attack; a stopped capture is reported as "end not known" |
+| At most per account | 6 emails an hour, one every 2 minutes, 10 incidents listed per email | Held-back events go into the next email, which says it was delayed; the email that reaches the limit says until when |
+| Never emailed | isolated anomalies, the learning period, CSV uploads; the test environment unless chosen (then marked "[Test environment]") | The same rule as the alerts on the pages |
+| Not delivered | tried again after 1, 5 and 15 minutes, then marked "Not delivered" | Waiting messages hold incidents, so they never pile up |
+
+The grouping follows alert routers such as Prometheus Alertmanager (group wait, repeat interval,
+resolved notifications). The three times are settings (`IIOT_ALERT_GATHER_SECONDS`,
+`IIOT_ALERT_QUIET_SECONDS`, `IIOT_ALERT_MAX_PER_HOUR`).
+
+**How it is built.** A background thread reads the new confirmed live detections from the
+database every 5 seconds, so the capture never waits for a mail server and the capture code is
+unchanged. Incidents, emails and the position in the detections table are stored
+(`alert_incidents`, `alert_emails`, `alert_state`), so a restart neither repeats emails nor loses
+an incident; on the first start nothing older is emailed. Each account sets its recipients (up to
+5) and its own mail account on the new page **Email Alerts** (`/alerts`, `GET`/`PUT /api/alerts`,
+`POST /api/alerts/test`). The password is never sent back to the browser; on Windows it is
+encrypted with DPAPI for the Windows account that runs the server. Only mail ports are accepted
+(25, 465, 587, 1025, 2525), and a password that would cross the network unencrypted is refused.
+Mail server errors are shown in plain words (for example a refused Gmail password: "Gmail needs an
+app password").
+
+**Checked.**
+
+- 17 scenario checks with a simulated clock and synthetic detections, all passed: an attack of
+  3 hours (about 18,000 batches) gave 5 emails (start, 3 hourly reminders, end); a 10-minute pause
+  gave no extra email; an attack that stopped 5 minutes before a reminder gave start and end
+  only; 2-minute bursts every 20 minutes for 3 hours never gave more than 6 emails in an hour and
+  reported every start and end; 30 devices starting within 10 seconds gave one email listing 10
+  and "20 more"; batches confirmed by sender and by target formed one incident; a flood of one
+  device from 50 addresses formed one incident about the target; isolated anomalies, learning,
+  uploads, normal traffic and the unchosen test environment gave no email; a stopped capture
+  ended the incident within about a minute; an attack shorter than 30 seconds followed by a
+  stopped capture gave one email "started and ended"; a mail server down for two attempts
+  delivered the email once on the third, one down for good marked it "Not delivered" after 4
+  attempts and sent the next email when it was back; attacks while alerts were off were not
+  emailed later; a restart during an attack repeated nothing; two accounts each received only
+  their own attacks; a seventh new attack within an hour waited and was combined into the next
+  email.
+- End to end on the project laptop with a local test mail server and shortened times (10 s
+  gathering, 60 s quiet): a wrong password gave the plain error, the right one delivered the test
+  email; a simulated port scan gave the "started" email 11 seconds after it began; a UDP flood
+  by the same device 35 seconds later joined the incident without a new email; the "ended" email
+  followed 60 seconds after the last batch (219 suspected attack batches, 2 emails).
+- The page in headless Edge, light and dark, 1,600 and 400 px wide, without a script error.
+
+**Not checked.** Delivery through a real mail provider (Gmail and others): the end-to-end check
+used a local test mail server, so whether a provider accepts, delays or files the messages as
+spam was not observed. STARTTLS and SSL/TLS connections were not exercised end to end.
+
+Picture: `docs/screenshots/email-alerts-desktop.png`.

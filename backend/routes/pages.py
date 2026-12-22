@@ -17,6 +17,7 @@ PAGES = {
     "monitoring": "monitoring.html",
     "detection": "detection.html",
     "about": "about.html",
+    "alerts": "alerts.html",
 }
 
 

@@ -162,6 +162,7 @@ const ICONS = {
   monitoring: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2.2"/><path d="M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
   detection: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>',
   about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>',
+  alerts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14"/><path d="m3 7 9 6 9-6"/></svg>',
 };
 
 const NAV = [
@@ -170,6 +171,7 @@ const NAV = [
   { page: 'detection', href: '/detection', label: 'Detection & History' },
   { page: 'upload', href: '/upload', label: 'Dataset Upload' },
   { page: 'evaluation', href: '/evaluation', label: 'Model Evaluation' },
+  { page: 'alerts', href: '/alerts', label: 'Email Alerts' },
   { page: 'about', href: '/about', label: 'About Project' },
 ];
 

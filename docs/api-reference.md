@@ -86,6 +86,18 @@ Table 6 describes the three endpoints that deliver the stored evaluation results
 | `/api/graphs/<folder>/<file>` | GET | One graph picture | Path: `folder` = `graphs` or `dataset`; file name | PNG picture | 404 unknown graph |
 | `/api/evaluation/report.csv` | GET | All stored metrics as one table | None | CSV with model, section, metric, value | 404 no metrics stored |
 
-## 8. Pages
+## 8. Email alerts
 
-The server also delivers the pages `/login`, `/register`, `/dashboard`, `/monitoring`, `/detection`, `/upload`, `/evaluation` and `/about`, the static files under `/assets`, and redirects `/` to the dashboard or the sign-in page and `/history` to `/detection`. A protected page redirects to `/login` without a session.
+Table 7 describes the endpoints of the Email Alerts page. Each account sees and changes only its own settings; the mail password is accepted but never returned.
+
+**Table 7** Email alert endpoints
+
+| Endpoint | Method | Purpose | Request parameters | Response | Errors |
+|---|---|---|---|---|---|
+| `/api/alerts` | GET | Settings, grouping rules, attacks being reported and recent emails of the account | None | `settings` (enabled, recipients, smtp_host, smtp_port, smtp_security, smtp_username, sender, include_simulated, reminder_minutes, has_password, password_readable, password_encrypted, updated_at), `rules` (gather_seconds, quiet_seconds, max_per_hour, min_gap_seconds, max_incidents_listed, retry_seconds, reminder_choices, allowed_ports, max_recipients), `open_incidents` (subject, role, origin, started_at, last_seen_at, batches, categories, start_notified_at), `emails` (latest 15: kind, created_at, subject, recipients, status `pending`/`sent`/`failed`/`cancelled`, attempts, next_attempt_at, error) | None |
+| `/api/alerts` | PUT | Save the settings | JSON: `enabled`, `recipients` (up to 5, comma separated), `smtp_host`, `smtp_port` (25, 465, 587, 1025 or 2525), `smtp_security` (`starttls`, `ssl` or `none`), `smtp_username`, `smtp_password` (empty keeps the saved one), `sender` (empty uses the user name), `include_simulated`, `reminder_minutes` (0, 30, 60 or 240) | As GET | 400 invalid address, port or security, a password that would travel unencrypted, or alerts switched on without recipients, server or sender |
+| `/api/alerts/test` | POST | Send a test email now with the saved settings | None | As GET, with the test email in `emails` | 400 settings incomplete or a second test within 30 seconds; 502 with `error` in plain words when the mail server refused or could not be reached |
+
+## 9. Pages
+
+The server also delivers the pages `/login`, `/register`, `/dashboard`, `/monitoring`, `/detection`, `/upload`, `/evaluation`, `/alerts` and `/about`, the static files under `/assets`, and redirects `/` to the dashboard or the sign-in page and `/history` to `/detection`. A protected page redirects to `/login` without a session.

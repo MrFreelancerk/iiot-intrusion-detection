@@ -76,6 +76,7 @@ again while it runs only opens the browser.
 | Detection & History | Every analysed batch with the model's evidence; filter and export to CSV. |
 | Dataset Upload | Analyse a CICIoT2023-format CSV file. |
 | Model Evaluation | The model's measured accuracy, confusion matrices and graphs, each with the time the training notebook exported it, from the installed model bundle. |
+| Email Alerts | Suspected attacks found by live monitoring sent to up to five addresses, through a mail account you enter (Gmail with an app password, or any SMTP server). Test button and the list of sent emails. |
 
 **Live monitoring.** Choose the interface (for example "Wi-Fi") and press **Start capture**.
 The first capture on a network first *learns the network's normal traffic* (3 minutes by
@@ -117,6 +118,17 @@ attacks can be started from the page. This shows how the monitor works; it says 
 the accuracy on a real network. The results of the test environment and of real networks are
 shown apart: a simulated attack is never counted on the "Real network" view.
 
+**Email alerts.** On the **Email Alerts** page, enter the recipients and the sending mail account,
+press **Save and send a test email**, then switch alerts on. A long attack is not one email per batch:
+one email when it starts (30 seconds after its first suspected attack batch, so devices that start
+together share one email), nothing while it continues apart from an optional reminder (hourly by
+default), and one email when it stops (15 minutes without suspected attack traffic, or when the
+capture is stopped). At most 6 emails an hour; whatever has to wait is combined into the next email.
+Isolated anomalies, the learning period and uploaded files are never emailed; the test environment
+only when you tick it. A message the mail server does not accept is tried again after 1, 5 and 15
+minutes. On Windows the mail password is stored encrypted for the Windows account that runs the
+server (DPAPI); on Linux it is stored as entered in the database.
+
 **Accounts.** Each account has its own workspace: its dashboard, history, alerts and learned
 normal traffic cover only the files it uploaded and the captures it started. The server runs
 one capture at a time; while one account captures, the others see "In use by another account".
@@ -137,6 +149,8 @@ one capture at a time; while one account captures, the others see "In use by ano
 | `IIOT_DATABASE_PATH` | `backend/database/iiot.sqlite3` | Where results and accounts are stored. |
 | `IIOT_LOG_FILE` | none (console) | Also write the log, including the audit log, to this file. |
 | `IIOT_SECURE_COOKIES` | `false` | Set to `true` when users reach the app over HTTPS. |
+| `IIOT_PUBLIC_URL` | `http://localhost:<port>` | Address the links in alert emails point to. Set it when the app is reached under another name. |
+| `IIOT_ALERT_GATHER_SECONDS` / `IIOT_ALERT_QUIET_SECONDS` / `IIOT_ALERT_MAX_PER_HOUR` | `30` / `900` / `6` | Grouping of alert emails: wait after an attack starts, quiet time after which it has ended, emails per hour at most. |
 
 ## Administration
 
@@ -159,7 +173,7 @@ Everything about the project is in `docs/`:
 | Document | What it covers |
 |---|---|
 | `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, diagrams and figures |
-| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 98 questions with answers, and what to settle before the submission and the viva |
+| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 99 questions with answers, and what to settle before the submission and the viva |
 | `docs/requirements-traceability.md` | Every client requirement with its implementation, evidence and status |
 | `docs/feature-dictionary.md` | The 46 dataset columns and the 25 the models read |
 | `docs/api-reference.md` | The JSON interface of the web application |

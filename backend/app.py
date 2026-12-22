@@ -4,10 +4,12 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from backend.alerts import AlertNotifier
 from backend.config import FRONTEND_DIR, SESSION_LIFETIME, Settings
 from backend.database import db
 from backend.detection.live_monitor import LiveMonitor
 from backend.detection.service import DetectionService
+from backend.routes.alerts import alerts_bp
 from backend.routes.api import api_bp
 from backend.routes.auth import auth_bp
 from backend.routes.pages import pages_bp
@@ -47,12 +49,17 @@ def create_app(settings=None, predictor=None):
 
     db.init_db(settings.database_path)
     service = DetectionService(settings, predictor=predictor)
+    monitor = LiveMonitor(service, settings)
+    # Emails suspected attacks of live monitoring in a background thread (backend/alerts.py).
+    alerts = AlertNotifier(settings, monitor)
     app.extensions["iiot"] = {
         "settings": settings,
         "service": service,
-        "monitor": LiveMonitor(service, settings),
+        "monitor": monitor,
         "simulator": None,
+        "alerts": alerts,
     }
+    alerts.start()
     if settings.simulator_enabled:
         # The loopback-only device simulator is a test environment; it is created
         # only when IIOT_SIMULATOR_ENABLED=true and started from the monitoring page.
@@ -63,6 +70,7 @@ def create_app(settings=None, predictor=None):
     app.register_blueprint(auth_bp)
     app.register_blueprint(pages_bp)
     app.register_blueprint(api_bp)
+    app.register_blueprint(alerts_bp)
 
     @app.errorhandler(413)
     def too_large(_error):

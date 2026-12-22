@@ -58,6 +58,14 @@ All settings are environment variables. Defaults suit a single user on `localhos
 | `IIOT_INFERENCE_BATCH` | `2048` | Rows per model call and per database transaction. Changes speed only: on 20,000 rows, batch 256 and 2048 gave identical categories and flags. |
 | `IIOT_LOGIN_MAX_ATTEMPTS`, `IIOT_LOGIN_LOCKOUT_SECONDS` | `5`, `60` | Sign-in throttling per username and client address. |
 | `IIOT_CAPTURE_INTERFACE`, `IIOT_CAPTURE_AUTHORIZED` | unset, `false` | Live capture, see `docs/live-monitoring.md`. |
+| `IIOT_PUBLIC_URL` | `http://localhost:<port>` (or `IIOT_HOST`) | Address used in the links of alert emails. Set it to the address users open behind a proxy. |
+| `IIOT_ALERT_GATHER_SECONDS`, `IIOT_ALERT_QUIET_SECONDS`, `IIOT_ALERT_MAX_PER_HOUR` | `30`, `900`, `6` | Grouping of alert emails (`backend/alerts.py`). The mail accounts themselves are entered by each account on the Email Alerts page. |
+
+Alert emails leave the server through the SMTP account each user enters (ports 25, 465, 587,
+1025 and 2525 only, so the page cannot be used to probe other services). On Windows the password
+is encrypted with DPAPI for the Windows account that runs the server; a database copied to another
+computer or account keeps the settings, and the page asks for the password again. On Linux it is
+stored as entered: restrict read access to the database file.
 
 Invalid numbers (for example `IIOT_PORT=eighty`) stop the server at start-up with a clear
 message instead of failing later.
