@@ -1122,3 +1122,30 @@ Pictures: `docs/screenshots/dashboard-no-attack-desktop.png`,
 `docs/screenshots/dashboard-attack-desktop.png`, `docs/screenshots/new-account-dashboard-desktop.png`;
 the three panels alone: `docs/screenshots/dashboard-panels-no-attack-desktop.png` and
 `docs/screenshots/dashboard-panels-attack-desktop.png`.
+
+## 25. Graph export times follow the installed bundle (2026-12-20)
+
+The Model Evaluation page showed the graphs without saying when they were made, and the files
+carried the time they were copied on this computer. The installer (`backend/artifacts.py`) now
+keeps the times the training notebook exported each file. A zip stores the clock time of the
+computer that packed it, without its time zone; the offset is found by comparing the stored
+time of `model_metadata.json` with its `exported_utc`, rounded to a quarter of an hour. Each
+installation writes `results/installed_bundle.json` (run, export time, zip name and size,
+installation time, the export time of every result file). A time outside a day before to twelve
+hours after the bundle's export is not trusted and not recorded.
+
+- The page names the bundle above the graphs ("From the model bundle of run final-04, exported
+  ... Installed on this computer from ciciot2023_artifacts_final-04.zip on ..."), and every graph
+  shows "Exported <time>". A graph without a time of its own shows the bundle's export time; a
+  graph made on this computer says so. Run provenance lists the zip and the installation time.
+- `--setup` (run by `run.ps1`/`run.sh`) reads the results again when the installed model came
+  from an earlier installation that recorded nothing, without touching the model files or files
+  made on this computer. `GET /api/evaluation` returns `bundle` and, per graph, `exported_utc`
+  and `time_source` (`file`, `bundle` or `local`); a graph address carries the file time, so a
+  browser loads the pictures of a newly installed bundle.
+- Checked: installing `ciciot2023_artifacts_final-04.zip` recorded 29 of 29 export times (the
+  graphs from 15:36:46 IST to 16:08:36 IST, the dataset graph at 12:06:30 IST), and a second start
+  changed nothing; reading `final-03` again over an installation of 13 December left the model
+  files and the locally made latency graph untouched and replaced the copy times with the export
+  times; a copy of the bundle zipped on a computer 5:30 ahead of UTC gave the same times; a copy
+  re-zipped later with one time for every file recorded none, so the page shows the bundle's time.

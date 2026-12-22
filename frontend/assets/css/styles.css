@@ -1337,6 +1337,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent-text); }
 .graph-card { background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
 .graph-card img { width: 100%; display: block; background: #fff; min-height: 120px; }
 .graph-card .caption { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; font-size: 0.8rem; }
+/* A graph's name with the time it was exported underneath. */
+.graph-card .caption-text { display: grid; gap: 2px; min-width: 0; }
+.graph-card .caption-time { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); }
 
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; font-size: 0.84rem; }
 .kv dt { color: var(--muted); }

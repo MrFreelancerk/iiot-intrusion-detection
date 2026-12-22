@@ -11,15 +11,22 @@ database cache that makes an exported zip large.
     python -m backend.artifacts --bundle ~/Downloads/ciciot2023_artifacts_final-01.zip
 
 The start scripts use `--setup`: it installs the newest `ciciot*.zip` placed in the
-application folder unless exactly that model is already installed, so a client receives
+application folder unless exactly that bundle is already installed, so a client receives
 the application and the trained model separately and only has to drop the zip in:
 
     python -m backend.artifacts --setup
+
+Every installation writes a record beside the results (`installed_bundle.json`): which
+bundle was installed, when, and when each graph and metrics file was exported by the
+training notebook. Those times are taken from the bundle itself, so the Model Evaluation
+page shows the export times of the zip that was installed, whenever that happened.
 """
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -35,6 +42,12 @@ RESULT_FOLDERS = ("metrics", "graphs", "dataset", "predictions", "training_histo
 # split are several hundred megabytes and only serve the report, so --setup leaves them out.
 APP_RESULT_FOLDERS = ("metrics", "graphs", "dataset")
 BUNDLE_PATTERN = "ciciot*.zip"
+# The record of the last installation, written into the results folder.
+INSTALL_RECORD = "installed_bundle.json"
+# A file of a bundle was exported around the moment the bundle was: the dataset graphs
+# some hours before (they are drawn first), the unknown-attack test up to an hour after.
+# A file time outside this window says something else (a folder that was copied later).
+EXPORT_WINDOW = (timedelta(hours=-24), timedelta(hours=12))
 
 
 def _manifest_under(root, depth=3):
@@ -65,8 +78,46 @@ def _from_directory(source):
     return candidates[0]
 
 
+def _exported_moment(text):
+    """The export time of a bundle (`exported_utc` of its metadata) as an aware datetime, or None."""
+    try:
+        moment = datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+    return moment.astimezone(timezone.utc) if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _archive_clock_offset(archive, metadata_member):
+    """Seconds by which the clock times stored in a zip are ahead of UTC, or None.
+
+    A zip stores the local clock time of the computer that packed it, without the zone.
+    The model metadata is written at the moment of export, which the metadata itself
+    gives in UTC, so the difference between the two, rounded to a quarter of an hour as
+    time zones are, is that computer's offset (0 on the notebook services, which run on
+    UTC). None when the two do not fit: the archive was packed again later and its times
+    say nothing about the export.
+    """
+    try:
+        stored = datetime(*archive.getinfo(metadata_member).date_time)
+        exported = _exported_moment(json.loads(archive.read(metadata_member)).get("exported_utc"))
+    except (KeyError, ValueError, TypeError):
+        return None
+    if exported is None:
+        return None
+    difference = (stored - exported.replace(tzinfo=None)).total_seconds()
+    offset = round(difference / 900) * 900
+    if abs(offset) > 14 * 3600 or abs(difference - offset) > 600:
+        return None
+    return offset
+
+
 def _from_archive(source, directory, result_folders=RESULT_FOLDERS):
-    """Extract only the model bundle and that run's results, never the audit cache."""
+    """Extract only the model bundle and that run's results, never the audit cache.
+
+    Each extracted file is given the time it was written by the training notebook (the
+    time stored in the zip, brought to UTC), so the installation can record it. Returns
+    the bundle folder and whether those times could be established.
+    """
     with zipfile.ZipFile(source) as archive:
         manifests = [name for name in archive.namelist() if name.endswith(MANIFEST)]
         if len(manifests) != 1:
@@ -77,9 +128,33 @@ def _from_archive(source, directory, result_folders=RESULT_FOLDERS):
         wanted = [name for name in archive.namelist()
                   if name.startswith(prefix) or f"/models/{run_id}/" in f"/{name}"
                   or any(f"/results/{run_id}/{folder}/" in f"/{name}" for folder in result_folders)]
+        offset = _archive_clock_offset(archive, prefix + "model_metadata.json")
         for name in wanted:
-            archive.extract(name, directory)
-    return _from_directory(directory)
+            extracted = Path(archive.extract(name, directory))
+            if offset is not None and extracted.is_file():
+                stored = datetime(*archive.getinfo(name).date_time, tzinfo=timezone.utc)
+                written = (stored - timedelta(seconds=offset)).timestamp()
+                os.utime(extracted, (written, written))
+    # Without an offset the files keep the time of this extraction, which is no export time.
+    return _from_directory(directory), offset is not None
+
+
+def _exported_time(path, exported):
+    """When a file of a bundle was exported (UTC ISO text), from its file time; None when unknown."""
+    if exported is None:
+        return None
+    written = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    earliest, latest = (exported + limit for limit in EXPORT_WINDOW)
+    return written.isoformat(timespec="seconds") if earliest <= written <= latest else None
+
+
+def install_record(results_directory=RESULTS_DIR):
+    """The record of the last installation into `results_directory`, or None."""
+    try:
+        record = json.loads((Path(results_directory) / INSTALL_RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) and isinstance(record.get("files"), dict) else None
 
 
 def _split_metadata(path):
@@ -102,20 +177,25 @@ def _copy(source, target):
 
 
 def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=RESULTS_DIR,
-                   allow_development=False, result_folders=RESULT_FOLDERS, replace_results=False):
+                   allow_development=False, result_folders=RESULT_FOLDERS, replace_results=False,
+                   install_model=True):
     """Install one exported run and return a summary of what was written.
 
     `result_folders` limits which result folders are installed. With `replace_results`
     each of them is emptied first, so graphs of an earlier run never mix with this one.
+    `install_model=False` leaves the model files alone and installs the results only
+    (the same model is installed already). The installed files keep the times they were
+    exported at, and the installation is recorded in `INSTALL_RECORD`.
     """
     source = Path(source).expanduser()
     if not source.exists():
         raise FileNotFoundError(f"Nothing to install at {source}")
     with tempfile.TemporaryDirectory(prefix="iiot-import-") as directory:
+        times_known = True
         if source.is_dir():
             bundle_directory = _from_directory(source)
         elif source.suffix.lower() == ".zip":
-            bundle_directory = _from_archive(source, Path(directory), result_folders)
+            bundle_directory, times_known = _from_archive(source, Path(directory), result_folders)
         else:
             raise ValueError("Pass the exported .zip or the folder that contains models/<run-id>.")
 
@@ -129,10 +209,17 @@ def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=
             )
 
         model_directory, results_directory = Path(model_directory), Path(results_directory)
-        for name in BUNDLE_FILES:
-            _copy(bundle_directory / name, model_directory / name)
+        if install_model:
+            for name in BUNDLE_FILES:
+                _copy(bundle_directory / name, model_directory / name)
 
-        copied = {}
+        try:
+            exported_text = json.loads(
+                (bundle_directory / "model_metadata.json").read_text(encoding="utf-8")).get("exported_utc")
+        except (OSError, ValueError, AttributeError):
+            exported_text = None
+        exported = _exported_moment(exported_text) if times_known else None
+        copied, exported_files = {}, {}
         if run_root is not None:
             run_id = manifest["run_id"]
             for folder in result_folders:
@@ -142,8 +229,23 @@ def install_bundle(source, model_directory=DEFAULT_MODEL_DIR, results_directory=
                 if replace_results and (results_directory / folder).is_dir():
                     shutil.rmtree(results_directory / folder)
                 for path in sorted(item for item in origin.rglob("*") if item.is_file()):
-                    _copy(path, results_directory / folder / path.relative_to(origin))
+                    relative = path.relative_to(origin)
+                    _copy(path, results_directory / folder / relative)
                     copied[folder] = copied.get(folder, 0) + 1
+                    exported_files[f"{folder}/{relative.as_posix()}"] = _exported_time(path, exported)
+        if copied:
+            # What the Model Evaluation page says about where its graphs came from.
+            record = {
+                "run_id": manifest["run_id"],
+                "exported_utc": exported_text,
+                "installed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "bundle": source.name,
+                "bundle_bytes": source.stat().st_size if source.is_file() else None,
+                "sha256": manifest["sha256"],
+                "files": exported_files,
+            }
+            results_directory.mkdir(parents=True, exist_ok=True)
+            (results_directory / INSTALL_RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
 
         split = _split_metadata(bundle_directory / "model_metadata.json")
         return {"run_id": manifest["run_id"], "development": manifest["development"],
@@ -178,8 +280,12 @@ def setup(folder, bundle=None, model_directory=DEFAULT_MODEL_DIR, results_direct
     """Install the model bundle the client placed in `folder`; return a process exit code.
 
     The newest `ciciot*.zip` in `folder` (or `bundle`) is installed unless exactly that
-    model is installed already. 0: a verified model is installed. 1: the bundle could not
-    be installed and no usable model is installed. 3: there is no model and no bundle.
+    bundle is installed already. When its model is installed but the results were not
+    recorded from this bundle (an installation by an earlier version, or another export
+    of the same model), only the evaluation results are read again, so the Model
+    Evaluation page shows the graphs and export times of the zip in the folder.
+    0: a verified model is installed. 1: the bundle could not be installed and no usable
+    model is installed. 3: there is no model and no bundle.
     """
     folder = Path(folder)
     current = installed_manifest(model_directory)
@@ -200,8 +306,21 @@ def setup(folder, bundle=None, model_directory=DEFAULT_MODEL_DIR, results_direct
         print(f"Found {len(candidates)} model bundles; using the newest, {chosen.name}.")
     try:
         manifest = bundle_manifest(chosen)
-        if current and current["sha256"] == manifest["sha256"]:
+        same_model = bool(current) and current["sha256"] == manifest["sha256"]
+        record = install_record(results_directory)
+        recorded = (record is not None and record.get("sha256") == manifest["sha256"]
+                    and record.get("bundle") == chosen.name
+                    and record.get("bundle_bytes") == chosen.stat().st_size)
+        if same_model and recorded:
             print(f"Model {current['run_id']} is installed ({chosen.name}).")
+            return 0
+        if same_model:
+            # The model stays as it is; files made on this computer beside the results stay too.
+            print(f"Model {current['run_id']} is installed. Reading its evaluation results from {chosen.name} ...")
+            report = install_bundle(chosen, model_directory, results_directory,
+                                    result_folders=APP_RESULT_FOLDERS, install_model=False)
+            print(f"Updated {sum(report['result_files'].values())} result files and their export times."
+                  if report["results_found"] else "The bundle has no evaluation results.")
             return 0
         print(f"Installing model {manifest['run_id']} from {chosen.name} ...")
         report = install_bundle(chosen, model_directory, results_directory,

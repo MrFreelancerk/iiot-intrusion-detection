@@ -75,7 +75,7 @@ again while it runs only opens the browser.
 | Real-Time Monitoring | Captures a network interface and checks the traffic as it arrives. Results for the last 15 minutes, hour, day, week or month. |
 | Detection & History | Every analysed batch with the model's evidence; filter and export to CSV. |
 | Dataset Upload | Analyse a CICIoT2023-format CSV file. |
-| Model Evaluation | The model's measured accuracy, confusion matrices and graphs. |
+| Model Evaluation | The model's measured accuracy, confusion matrices and graphs, each with the time the training notebook exported it, from the installed model bundle. |
 
 **Live monitoring.** Choose the interface (for example "Wi-Fi") and press **Start capture**.
 The first capture on a network first *learns the network's normal traffic* (3 minutes by

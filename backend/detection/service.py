@@ -8,6 +8,7 @@ every request.
 
 import json
 import threading
+from datetime import datetime, timezone
 from time import perf_counter
 
 import pandas as pd
@@ -258,15 +259,38 @@ class DetectionService:
                 )
             else:
                 missing.append(f"metrics/{name}")
-        graphs = []
-        for folder in (self.settings.graph_directory, self.settings.dataset_graph_directory):
-            for path in sorted(folder.glob("*.png")) if folder.is_dir() else []:
-                graphs.append({"name": path.stem, "url": f"/api/graphs/{folder.name}/{path.name}"})
         metadata_path = self.settings.model_directory / "model_metadata.json"
         threshold_path = self.settings.model_directory / "threshold.json"
         latency_path = self.settings.metrics_directory / "local_cpu_latency.json"
         metadata = (json.loads(metadata_path.read_text(encoding="utf-8"))
                     if metadata_path.is_file() else None)
+        # Where the graphs came from: the bundle that was installed, and when the training
+        # notebook exported each of them (backend/artifacts.py records both at installation).
+        from backend.artifacts import install_record
+        record = install_record(self.settings.results_directory)
+        bundle_exported = (record or {}).get("exported_utc") or (metadata or {}).get("exported_utc")
+        graphs = []
+        for folder in (self.settings.graph_directory, self.settings.dataset_graph_directory):
+            for path in sorted(folder.glob("*.png")) if folder.is_dir() else []:
+                modified = path.stat().st_mtime
+                listed = record is not None and f"{folder.name}/{path.name}" in record["files"]
+                if listed and record["files"][f"{folder.name}/{path.name}"]:
+                    exported, time_source = record["files"][f"{folder.name}/{path.name}"], "file"
+                elif record is not None and not listed:
+                    # Not part of the bundle: made on this computer, at the time of the file.
+                    exported = datetime.fromtimestamp(modified, timezone.utc).isoformat(timespec="seconds")
+                    time_source = "local"
+                else:
+                    # No time of its own is known: the export time of the bundle as a whole.
+                    exported, time_source = bundle_exported, "bundle"
+                graphs.append({
+                    "name": path.stem,
+                    # The file time in the address makes a browser fetch the picture again
+                    # after another bundle was installed under the same file names.
+                    "url": f"/api/graphs/{folder.name}/{path.name}?v={int(modified)}",
+                    "exported_utc": exported,
+                    "time_source": time_source,
+                })
         threshold = (json.loads(threshold_path.read_text(encoding="utf-8"))
                      if threshold_path.is_file() else None)
         local_cpu_latency = (json.loads(latency_path.read_text(encoding="utf-8"))
@@ -274,6 +298,13 @@ class DetectionService:
         return {
             "metrics": metrics,
             "graphs": graphs,
+            "bundle": {
+                "run_id": (record or {}).get("run_id") or (metadata or {}).get("run_id"),
+                "exported_utc": bundle_exported,
+                # None for a model installed before installations were recorded.
+                "file": (record or {}).get("bundle"),
+                "installed_utc": (record or {}).get("installed_utc"),
+            },
             "missing": missing,
             "model_metadata": metadata,
             "threshold": threshold,
