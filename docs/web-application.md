@@ -1213,3 +1213,64 @@ used a local test mail server, so whether a provider accepts, delays or files th
 spam was not observed. STARTTLS and SSL/TLS connections were not exercised end to end.
 
 Picture: `docs/screenshots/email-alerts-desktop.png`.
+
+### Sending without a mail server, emails with KPI cards (2026-12-22)
+
+**Why.** Many users have no mail server, and a Gmail account accepts the application only with
+2-Step Verification and an app password. Alerts are therefore sent by default through the
+**Brevo** email API: its free plan sends 300 emails a day, needs no domain of one's own to start,
+and is reached with one HTTPS request, so nothing has to be installed. SMTP stays available as the
+second sending service on the same page (for example Gmail with an app password, which delivers
+best from a Gmail address).
+
+**Setting it up.** Create a free Brevo account, add and confirm the sender address under
+**Senders**, generate an API key under **SMTP & API**, **API keys** (it starts with `xkeysib-`),
+paste it on the Email Alerts page and press **Save and send a test email**. Two Brevo behaviours
+are explained on the page: without a domain of one's own, Brevo sends a Gmail or other free sender
+address under one of its own addresses, so the first alerts may land in spam until they are marked
+as not spam; and Brevo may block a request from an IP address it does not know yet, which the test
+reports with Brevo's own message and link.
+
+**How it is built** (`backend/alerts.py`). `send_email` passes the email to `_send_brevo`
+(`POST https://api.brevo.com/v3/smtp/email`, header `api-key`, sender name and address,
+recipients, subject and the HTML body; 20 s timeout) or to `_send_smtp` (one text and one HTML
+part, sender shown with its name). Brevo's answers are put in words: a wrong key, a sender that is
+not confirmed, an unknown IP address, no credits left and too many requests, each with Brevo's
+message quoted; a Brevo SMTP key (`xsmtpsib-`) pasted by mistake is refused with a hint. The key is
+stored like the password (DPAPI on Windows) and never returned to the browser. The tables gain the
+columns `delivery`, `api_key` and `sender_name` (`alert_settings`) and `html` (`alert_emails`) when
+the server starts; an account saved before keeps SMTP, a new account is offered Brevo. The
+grouping and throttling rules above are unchanged.
+
+**The email.** Recipients skip long text, so the content is laid out as cards:
+
+- a dark header with a coloured badge (ATTACK STARTED and STILL GOING ON in red, ATTACK ENDED in
+  green, STARTED AND ENDED, TEST ENVIRONMENT) and the device;
+- four KPI cards: for one attack *Attack type*, *Attack batches*, *Started*, *Going on for* (or
+  *Lasted*); for several attacks *Attacks*, *Attack batches*, *Main attack type*, *Devices
+  involved*;
+- one card per attack with a state chip (STARTED, GOING ON, ENDED), its peers and its facts, up to
+  10 cards and "n more";
+- a button to Detection & History (`IIOT_PUBLIC_URL`) and short notes on what happens next.
+
+It is built from tables with inline styles, at most 600 px wide, because mail programs such as
+Gmail and Outlook drop style sheets; the text version is kept for mail programs that show no HTML.
+
+**Checked.** 28 checks in a scratch script, all passed: the throttling scenarios again (start,
+reminders, end, burst limit, stopped capture), the KPI labels, colours and button of each kind of
+email, escaping of device names, the validation of keys and services, the Brevo request (path,
+`api-key` header, sender, recipients, HTML body) and each Brevo error against a local stand-in
+for the Brevo API, an unreachable Brevo, and the upgrade of an existing table. Through the running application, a
+request with an invalid key to the real Brevo API was refused (401, "Key not found") and shown as
+"Brevo refused the API key", and the saved key was never returned to the browser. The SMTP path sent a
+text and an HTML part with STARTTLS and login to a stand-in server. The emails were rendered in
+headless Edge at 680 and 375 px without horizontal scrolling, and the page in light and dark at
+1,600 and 400 px without a script error.
+
+**Not checked.** Delivery through the real Brevo service and real mailboxes (no Brevo account was
+used, only an invalid key): whether Brevo accepts the first request from a new IP address and where
+the first emails land must be seen with the test button. How each mail program draws the cards was seen only in a
+browser.
+
+Pictures: `docs/screenshots/email-alerts-desktop.png` (page with Brevo selected),
+`docs/screenshots/email-alert-started.png`, `docs/screenshots/email-alert-ended.png`.

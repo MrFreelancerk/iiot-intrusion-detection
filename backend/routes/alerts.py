@@ -32,10 +32,14 @@ def save_alert_settings():
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
     settings = described["settings"]
-    audit_log.info("Email alert settings saved by %r: %s, %d recipient(s), server %s:%s",
+    if settings["delivery"] == "brevo":
+        service = "Brevo API"
+    else:
+        service = f"SMTP {settings['smtp_host'] or '-'}:{settings['smtp_port']}"
+    audit_log.info("Email alert settings saved by %r: %s, %d recipient(s), through %s",
                    session.get("username"), "on" if settings["enabled"] else "off",
                    len([item for item in settings["recipients"].split(",") if item.strip()]),
-                   settings["smtp_host"] or "-", settings["smtp_port"])
+                   service)
     return jsonify(described)
 
 

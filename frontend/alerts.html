@@ -49,61 +49,103 @@
             </label>
 
             <div class="card-header" style="margin-top:22px">
-              <h2>Sending mail account</h2>
+              <h2>How the emails are sent</h2>
             </div>
-            <p class="hint">The alerts are sent through a mail account you own. For Gmail, turn on 2-Step
-              Verification and create an app password (Google Account, Security, App passwords); the normal
-              password is refused.</p>
             <div class="field">
-              <label for="alerts-provider">Mail provider</label>
-              <select id="alerts-provider">
-                <option value="gmail">Gmail (smtp.gmail.com)</option>
-                <option value="other">Other mail server</option>
+              <label for="alerts-delivery">Sending service</label>
+              <select id="alerts-delivery" name="delivery">
+                <option value="brevo">Brevo email API (free, 300 emails a day)</option>
+                <option value="smtp">SMTP mail server (Gmail with an app password, or another)</option>
               </select>
             </div>
-            <div class="grid grid-2" style="gap:12px">
+
+            <div id="brevo-fields">
               <div class="field">
-                <label for="alerts-host">Mail server (SMTP)</label>
-                <input type="text" id="alerts-host" name="smtp_host" placeholder="smtp.gmail.com" spellcheck="false">
+                <ol class="hint" style="padding-left:18px;margin:0 0 8px;line-height:1.6">
+                  <li>Create a free account at <a href="https://www.brevo.com" target="_blank" rel="noopener">brevo.com</a>.</li>
+                  <li>Under <strong>Senders</strong>, add the address the alerts come from and confirm the email
+                    Brevo sends to it.</li>
+                  <li>Under <strong>SMTP &amp; API</strong>, <strong>API keys</strong>, generate an API key and paste
+                    it below (it starts with <span class="mono">xkeysib-</span>).</li>
+                </ol>
+                <p class="hint">Without a domain of your own, Brevo sends a Gmail or other free sender address under
+                  one of its own addresses, and the first alerts may land in spam: mark them as not spam. If the test
+                  reports an unrecognised IP address, follow the link in the message to allow this computer in
+                  Brevo.</p>
               </div>
               <div class="field">
-                <label for="alerts-port">Port</label>
-                <select id="alerts-port" name="smtp_port">
-                  <option value="587">587 (submission, STARTTLS)</option>
-                  <option value="465">465 (SSL/TLS)</option>
-                  <option value="25">25 (relay)</option>
-                  <option value="2525">2525 (alternative)</option>
-                  <option value="1025">1025 (local test relay)</option>
+                <label for="alerts-api-key">Brevo API key</label>
+                <div class="password-field">
+                  <input type="password" id="alerts-api-key" name="api_key" autocomplete="off" spellcheck="false"
+                         placeholder="xkeysib-...">
+                  <button type="button" class="password-toggle" data-toggles="alerts-api-key"
+                          aria-controls="alerts-api-key" aria-pressed="false">Show</button>
+                </div>
+                <p class="hint" id="api-key-hint">Stored on this computer only and never shown again.</p>
+              </div>
+            </div>
+
+            <div id="smtp-fields" class="hidden">
+              <div class="field">
+                <p class="hint" style="margin-top:0">For Gmail, turn on 2-Step Verification and create an app
+                  password (Google Account, Security, App passwords); the normal password is refused.</p>
+              </div>
+              <div class="field">
+                <label for="alerts-provider">Mail provider</label>
+                <select id="alerts-provider">
+                  <option value="gmail">Gmail (smtp.gmail.com)</option>
+                  <option value="other">Other mail server</option>
                 </select>
               </div>
-            </div>
-            <div class="field">
-              <label for="alerts-security">Connection security</label>
-              <select id="alerts-security" name="smtp_security">
-                <option value="starttls">STARTTLS (port 587)</option>
-                <option value="ssl">SSL/TLS (port 465)</option>
-                <option value="none">None (only a relay on this computer)</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="alerts-username">User name</label>
-              <input type="text" id="alerts-username" name="smtp_username" placeholder="you@gmail.com"
-                     spellcheck="false" autocomplete="off">
-            </div>
-            <div class="field">
-              <label for="alerts-password">Password or app password</label>
-              <div class="password-field">
-                <input type="password" id="alerts-password" name="smtp_password" autocomplete="new-password">
-                <button type="button" class="password-toggle" id="alerts-password-toggle"
-                        aria-controls="alerts-password" aria-pressed="false">Show</button>
+              <div class="grid grid-2" style="gap:12px">
+                <div class="field">
+                  <label for="alerts-host">Mail server (SMTP)</label>
+                  <input type="text" id="alerts-host" name="smtp_host" placeholder="smtp.gmail.com" spellcheck="false">
+                </div>
+                <div class="field">
+                  <label for="alerts-port">Port</label>
+                  <select id="alerts-port" name="smtp_port">
+                    <option value="587">587 (submission, STARTTLS)</option>
+                    <option value="465">465 (SSL/TLS)</option>
+                    <option value="25">25 (relay)</option>
+                    <option value="2525">2525 (alternative)</option>
+                    <option value="1025">1025 (local test relay)</option>
+                  </select>
+                </div>
               </div>
-              <p class="hint" id="password-hint">Stored on this computer only and never shown again.</p>
+              <div class="field">
+                <label for="alerts-security">Connection security</label>
+                <select id="alerts-security" name="smtp_security">
+                  <option value="starttls">STARTTLS (port 587)</option>
+                  <option value="ssl">SSL/TLS (port 465)</option>
+                  <option value="none">None (only a relay on this computer)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="alerts-username">User name</label>
+                <input type="text" id="alerts-username" name="smtp_username" placeholder="you@gmail.com"
+                       spellcheck="false" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="alerts-password">Password or app password</label>
+                <div class="password-field">
+                  <input type="password" id="alerts-password" name="smtp_password" autocomplete="new-password">
+                  <button type="button" class="password-toggle" data-toggles="alerts-password"
+                          aria-controls="alerts-password" aria-pressed="false">Show</button>
+                </div>
+                <p class="hint" id="password-hint">Stored on this computer only and never shown again.</p>
+              </div>
             </div>
+
             <div class="field">
               <label for="alerts-sender">Sender address</label>
               <input type="text" id="alerts-sender" name="sender" inputmode="email" placeholder="you@gmail.com"
                      spellcheck="false">
-              <p class="hint">Usually the address of the mail account. Empty uses the user name.</p>
+              <p class="hint" id="sender-hint">The address the alerts come from.</p>
+            </div>
+            <div class="field">
+              <label for="alerts-sender-name">Sender name</label>
+              <input type="text" id="alerts-sender-name" name="sender_name" placeholder="IIoT Intrusion Detection">
             </div>
             <div class="btn-row">
               <button class="btn" type="submit" id="alerts-save">Save</button>

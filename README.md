@@ -76,7 +76,7 @@ again while it runs only opens the browser.
 | Detection & History | Every analysed batch with the model's evidence; filter and export to CSV. |
 | Dataset Upload | Analyse a CICIoT2023-format CSV file. |
 | Model Evaluation | The model's measured accuracy, confusion matrices and graphs, each with the time the training notebook exported it, from the installed model bundle. |
-| Email Alerts | Suspected attacks found by live monitoring sent to up to five addresses, through a mail account you enter (Gmail with an app password, or any SMTP server). Test button and the list of sent emails. |
+| Email Alerts | Suspected attacks found by live monitoring sent to up to five addresses as an email with KPI cards (attack type, attack batches, start, duration). Sent through the free Brevo email API (no mail server needed) or any SMTP account (Gmail with an app password). Test button and the list of sent emails. |
 
 **Live monitoring.** Choose the interface (for example "Wi-Fi") and press **Start capture**.
 The first capture on a network first *learns the network's normal traffic* (3 minutes by
@@ -118,16 +118,27 @@ attacks can be started from the page. This shows how the monitor works; it says 
 the accuracy on a real network. The results of the test environment and of real networks are
 shown apart: a simulated attack is never counted on the "Real network" view.
 
-**Email alerts.** On the **Email Alerts** page, enter the recipients and the sending mail account,
-press **Save and send a test email**, then switch alerts on. A long attack is not one email per batch:
+**Email alerts.** On the **Email Alerts** page, enter the recipients and how the emails are sent,
+press **Save and send a test email**, then switch alerts on. No mail server of your own is needed:
+the default sending service is the Brevo email API, free for 300 emails a day. Create a free
+account at brevo.com, add and confirm the sender address under **Senders**, generate an API key
+under **SMTP & API**, **API keys** (it starts with `xkeysib-`) and paste it on the page. Without a
+domain of your own, Brevo sends a Gmail or other free sender address under one of its own addresses
+and the first alerts may land in spam; if the test reports an unrecognised IP address, allow the
+computer through the link in the message. An SMTP account remains available instead (Gmail with an
+app password delivers best from a Gmail address).
+
+Each email opens with KPI cards (attack type, attack batches, when it started, how long it has gone
+on) and a card per attack, coloured by its state, with a button to Detection & History; a plain-text
+version is included for mail programs that show no HTML. A long attack is not one email per batch:
 one email when it starts (30 seconds after its first suspected attack batch, so devices that start
 together share one email), nothing while it continues apart from an optional reminder (hourly by
 default), and one email when it stops (15 minutes without suspected attack traffic, or when the
 capture is stopped). At most 6 emails an hour; whatever has to wait is combined into the next email.
 Isolated anomalies, the learning period and uploaded files are never emailed; the test environment
-only when you tick it. A message the mail server does not accept is tried again after 1, 5 and 15
-minutes. On Windows the mail password is stored encrypted for the Windows account that runs the
-server (DPAPI); on Linux it is stored as entered in the database.
+only when you tick it. A message the sending service does not accept is tried again after 1, 5 and
+15 minutes. On Windows the API key and the mail password are stored encrypted for the Windows account
+that runs the server (DPAPI); on Linux they are stored as entered in the database.
 
 **Accounts.** Each account has its own workspace: its dashboard, history, alerts and learned
 normal traffic cover only the files it uploaded and the captures it started. The server runs
@@ -173,7 +184,7 @@ Everything about the project is in `docs/`:
 | Document | What it covers |
 |---|---|
 | `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, diagrams and figures |
-| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 99 questions with answers, and what to settle before the submission and the viva |
+| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 100 questions with answers, and what to settle before the submission and the viva |
 | `docs/requirements-traceability.md` | Every client requirement with its implementation, evidence and status |
 | `docs/feature-dictionary.md` | The 46 dataset columns and the 25 the models read |
 | `docs/api-reference.md` | The JSON interface of the web application |

@@ -61,11 +61,16 @@ All settings are environment variables. Defaults suit a single user on `localhos
 | `IIOT_PUBLIC_URL` | `http://localhost:<port>` (or `IIOT_HOST`) | Address used in the links of alert emails. Set it to the address users open behind a proxy. |
 | `IIOT_ALERT_GATHER_SECONDS`, `IIOT_ALERT_QUIET_SECONDS`, `IIOT_ALERT_MAX_PER_HOUR` | `30`, `900`, `6` | Grouping of alert emails (`backend/alerts.py`). The mail accounts themselves are entered by each account on the Email Alerts page. |
 
-Alert emails leave the server through the SMTP account each user enters (ports 25, 465, 587,
-1025 and 2525 only, so the page cannot be used to probe other services). On Windows the password
-is encrypted with DPAPI for the Windows account that runs the server; a database copied to another
-computer or account keeps the settings, and the page asks for the password again. On Linux it is
-stored as entered: restrict read access to the database file.
+Alert emails leave the server in one of two ways, chosen by each account on the Email Alerts
+page. With **Brevo** (the default) the server calls `https://api.brevo.com/v3/smtp/email` over
+HTTPS, so only outbound port 443 to `api.brevo.com` must be open; the free Brevo plan sends 300
+emails a day. Brevo may block calls from an IP address it has not seen before (Brevo: Security,
+Authorised IPs): the test email then reports it with Brevo's link. With **SMTP** the server
+connects to the account's mail server (ports 25, 465, 587, 1025 and 2525 only, so the page cannot
+be used to probe other services). On Windows the API key and the password are encrypted with DPAPI
+for the Windows account that runs the server; a database copied to another computer or account
+keeps the settings, and the page asks for the key or password again. On Linux they are stored as
+entered: restrict read access to the database file.
 
 Invalid numbers (for example `IIOT_PORT=eighty`) stop the server at start-up with a clear
 message instead of failing later.

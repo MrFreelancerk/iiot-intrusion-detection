@@ -8,6 +8,9 @@ const fields = {
   recipients: document.getElementById('alerts-recipients'),
   reminder: document.getElementById('alerts-reminder'),
   simulated: document.getElementById('alerts-simulated'),
+  delivery: document.getElementById('alerts-delivery'),
+  apiKey: document.getElementById('alerts-api-key'),
+  senderName: document.getElementById('alerts-sender-name'),
   provider: document.getElementById('alerts-provider'),
   host: document.getElementById('alerts-host'),
   port: document.getElementById('alerts-port'),
@@ -34,8 +37,37 @@ function showMessage(text, kind = 'info') {
 }
 
 /* The form is filled once and after a save, never by the periodic refresh, so typing is kept. */
+/* Only the fields of the chosen sending service are shown. */
+function showDelivery() {
+  const brevo = fields.delivery.value === 'brevo';
+  document.getElementById('brevo-fields').classList.toggle('hidden', !brevo);
+  document.getElementById('smtp-fields').classList.toggle('hidden', brevo);
+  document.getElementById('sender-hint').textContent = brevo
+    ? 'The address you added and confirmed under Senders in Brevo.'
+    : 'Usually the address of the mail account. Empty uses the user name.';
+}
+
+function secretHint(has, readable, encrypted, what) {
+  if (has && !readable) {
+    return `The saved ${what} cannot be read on this computer (it was saved by another Windows account or computer). `
+      + 'Enter it again.';
+  }
+  if (has) {
+    return encrypted
+      ? `A ${what} is saved, encrypted for the Windows account that runs the server. Leave empty to keep it.`
+      : `A ${what} is saved on this computer. Leave empty to keep it.`;
+  }
+  return 'Stored on this computer only and never shown again.';
+}
+
 function fillForm(settings) {
   fields.enabled.checked = settings.enabled;
+  fields.delivery.value = settings.delivery;
+  fields.apiKey.value = '';
+  fields.apiKey.placeholder = settings.has_api_key ? 'Saved · leave empty to keep' : 'xkeysib-...';
+  fields.senderName.value = settings.sender_name;
+  document.getElementById('api-key-hint').textContent = secretHint(settings.has_api_key, settings.api_key_readable,
+    settings.api_key_encrypted, 'API key');
   fields.recipients.value = settings.recipients;
   fields.reminder.value = String(settings.reminder_minutes);
   fields.simulated.checked = settings.include_simulated;
@@ -47,17 +79,10 @@ function fillForm(settings) {
   fields.password.value = '';
   fields.provider.value = !settings.smtp_host || settings.smtp_host === PROVIDERS.gmail.host ? 'gmail' : 'other';
   if (!settings.smtp_host) applyProvider();
-  let passwordHint = 'Stored on this computer only and never shown again.';
-  if (settings.has_password && !settings.password_readable) {
-    passwordHint = 'The saved password cannot be read on this computer (it was saved by another Windows '
-      + 'account or computer). Enter it again.';
-  } else if (settings.has_password) {
-    passwordHint = settings.password_encrypted
-      ? 'A password is saved, encrypted for the Windows account that runs the server. Leave empty to keep it.'
-      : 'A password is saved on this computer. Leave empty to keep it.';
-  }
   fields.password.placeholder = settings.has_password ? 'Saved · leave empty to keep' : '';
-  document.getElementById('password-hint').textContent = passwordHint;
+  document.getElementById('password-hint').textContent = secretHint(settings.has_password, settings.password_readable,
+    settings.password_encrypted, 'password');
+  showDelivery();
 }
 
 function applyProvider() {
@@ -71,6 +96,9 @@ function applyProvider() {
 function payload() {
   return {
     enabled: fields.enabled.checked,
+    delivery: fields.delivery.value,
+    api_key: fields.apiKey.value,
+    sender_name: fields.senderName.value,
     recipients: fields.recipients.value,
     reminder_minutes: Number(fields.reminder.value),
     include_simulated: fields.simulated.checked,
@@ -113,7 +141,7 @@ function renderState(described) {
   const last = described.emails.find((email) => email.kind === 'incident');
   if (!settings.enabled) {
     status.className = 'alert warn';
-    status.textContent = 'Email alerts are off. Enter the recipients and a mail account, send a test email, '
+    status.textContent = 'Email alerts are off. Enter the recipients and the sending service, send a test email, '
       + 'then switch them on.';
   } else {
     status.className = 'alert success';
@@ -203,17 +231,21 @@ form.addEventListener('submit', (event) => {
 });
 document.getElementById('alerts-test').addEventListener('click', () => save({ test: true }));
 fields.provider.addEventListener('change', applyProvider);
+fields.delivery.addEventListener('change', showDelivery);
 fields.port.addEventListener('change', () => {
   if (fields.port.value === '465') fields.security.value = 'ssl';
   else if (fields.port.value === '587') fields.security.value = 'starttls';
 });
 fields.reminder.addEventListener('change', () => load(false));
-document.getElementById('alerts-password-toggle').addEventListener('click', (event) => {
-  const shown = fields.password.type === 'text';
-  fields.password.type = shown ? 'password' : 'text';
-  event.currentTarget.textContent = shown ? 'Show' : 'Hide';
-  event.currentTarget.setAttribute('aria-pressed', String(!shown));
-});
+for (const toggle of document.querySelectorAll('[data-toggles]')) {
+  toggle.addEventListener('click', () => {
+    const input = document.getElementById(toggle.dataset.toggles);
+    const shown = input.type === 'text';
+    input.type = shown ? 'password' : 'text';
+    toggle.textContent = shown ? 'Show' : 'Hide';
+    toggle.setAttribute('aria-pressed', String(!shown));
+  });
+}
 
 load(true);
 // The list of emails and the attacks being reported follow the server; the form does not.
