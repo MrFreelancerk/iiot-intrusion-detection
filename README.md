@@ -122,7 +122,7 @@ shown apart: a simulated attack is never counted on the "Real network" view.
 press **Save and send a test email**, then switch alerts on. No mail server of your own is needed:
 the default sending service is the Brevo email API, free for 300 emails a day. Create a free
 account at brevo.com, add and confirm the sender address under **Senders**, generate an API key
-under **SMTP & API**, **API keys** (it starts with `xkeysib-`) and paste it on the page. Without a
+under **SMTP & API**, **API keys** (it starts with `xkeysib-`) and paste it on the page (field **Brevo API key**, see `docs/screenshots/brevo-api-key-where.png`; there is no `.env` file, the key is stored encrypted per account). Without a
 domain of your own, Brevo sends a Gmail or other free sender address under one of its own addresses
 and the first alerts may land in spam; if the test reports an unrecognised IP address, allow the
 computer through the link in the message. An SMTP account remains available instead (Gmail with an
