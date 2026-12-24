@@ -278,6 +278,9 @@ function renderDetectionKpis(status) {
   const rule = status.confirmation;
   // Batches are grouped into attacks by the server: one attack is a run of suspected attack
   // batches of one device, so a flood of hundreds of batches counts once.
+  // A server older than this page sends no grouping (it was not restarted after an update):
+  // then the tile shows batches and says so, instead of presenting batches as attacks.
+  const grouped = Boolean(status.activity?.attack_runs);
   const runs = status.activity?.attack_runs || { count: attacks, batches: attacks, devices: 0, gap_seconds: 60 };
   let explanation = 'An attack is a sustained run of suspected attack batches from one device; a pause of more '
     + `than ${runs.gap_seconds} seconds starts a new attack. Each batch is a few seconds of traffic, so one `
@@ -297,6 +300,7 @@ function renderDetectionKpis(status) {
   let attackLine = 'None confirmed';
   if (!checked) attackLine = 'Sustained anomalies only';
   else if (learning) attackLine = 'Held until learning ends';
+  else if (!grouped && attacks) attackLine = 'Attack batches · restart the app to count attacks';
   else if (runs.count === 1 && runs.latest) attackLine = `${batchWord(runs.batches)} · from ${runs.latest.device}`;
   else if (runs.count > 1) {
     attackLine = `${batchWord(runs.batches)} · ${runs.devices} ${runs.devices === 1 ? 'device' : 'devices'}`;
