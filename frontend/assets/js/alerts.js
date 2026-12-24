@@ -444,15 +444,20 @@ function renderEmails() {
   }
   byId('email-body').innerHTML = emails.map((email) => {
     const retrying = email.status === 'pending' && email.attempts > 0;
+    // "Sent" would overclaim: the service accepted the email; the mailbox is a later step.
+    const accepted = { brevo: 'Accepted by Brevo', smtp: 'Accepted by mail server' }[email.provider] || 'Sent';
     const word = retrying ? `Retrying at ${formatClock(email.next_attempt_at)}`
-      : STATUS_WORDS[email.status] || email.status;
+      : email.status === 'sent' ? accepted : STATUS_WORDS[email.status] || email.status;
+    const acceptedTitle = email.status === 'sent' && email.provider === 'brevo'
+      ? ` title="Brevo accepted this email${email.provider_id ? ` (message ${escapeHtml(email.provider_id)})` : ''}. `
+        + `Whether the mailbox received it is shown in Brevo: Transactional, Logs."` : '';
     const test = email.kind === 'test';
     return `<tr>
       <td class="mono">${escapeHtml(formatTime(email.created_at, { zone: false }))}</td>
       <td><span class="ea-type${test ? '' : ' alert'}">${test ? 'Test' : 'Alert'}</span></td>
       <td class="ea-subject">${escapeHtml(email.subject)}</td>
       <td class="ea-recipients">${email.recipients.split(/,\s*/).map((item) => escapeHtml(item)).join('<br>')}</td>
-      <td><span class="ea-status" data-status="${escapeHtml(email.status)}">${escapeHtml(word)}</span>`
+      <td><span class="ea-status" data-status="${escapeHtml(email.status)}"${acceptedTitle}>${escapeHtml(word)}</span>`
       + `${email.error ? `<div class="ea-error">${escapeHtml(email.error)}</div>` : ''}</td>
     </tr>`;
   }).join('');

@@ -1395,3 +1395,16 @@ connection flood from 08:26:57 IST), shown in headless Edge in light and dark wi
 error.
 
 Picture: `docs/screenshots/monitoring-attacks-kpi.png`.
+
+### "Accepted by Brevo" instead of "Sent" (2026-12-24)
+
+An alert email marked "Sent" did not reach the inbox: "Sent" meant that Brevo had accepted the
+request (HTTP 201), not that Gmail had delivered the message. The list of emails now says
+**Accepted by Brevo** (or **Accepted by mail server** for SMTP), keeps Brevo's `messageId` in
+`alert_emails.provider_id` (shown in the tooltip) and explains under the table where delivery is
+seen: the spam and Promotions folders, then Brevo under Transactional, Logs (delivered, deferred,
+blocked or bounced, with the reason). Emails stored before are marked with the account's sending
+service. Checked with a stand-in for the Brevo API (the id is kept for a test email; an SMTP email
+has none; an existing table gains the columns). At the time, Brevo's API answered every request
+with HTTP 522 (its servers behind Cloudflare could not be reached), so the delivery log of that
+email could not be read through the API.

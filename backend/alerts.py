@@ -161,6 +161,8 @@ ADDED_COLUMNS = (
     ("alert_settings", "api_key", "TEXT NOT NULL DEFAULT ''"),
     ("alert_settings", "sender_name", "TEXT NOT NULL DEFAULT ''"),
     ("alert_emails", "html", "TEXT"),
+    ("alert_emails", "provider", "TEXT"),       # 'brevo' or 'smtp': who accepted it
+    ("alert_emails", "provider_id", "TEXT"),    # Brevo's messageId, to find it in Brevo's logs
 )
 
 ADDRESS_PATTERN = re.compile(r"^[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
@@ -389,7 +391,7 @@ def send_email(account, recipients, subject, body, html_body=None):
     """Deliver one message through the account's service. Raises RuntimeError in plain words."""
     subject = re.sub(r"[\r\n]+", " ", subject)[:240]
     if account.get("delivery") == "brevo":
-        _send_brevo(account, recipients, subject, body, html_body)
+        return _send_brevo(account, recipients, subject, body, html_body)
     else:
         _send_smtp(account, recipients, subject, body, html_body)
 
@@ -446,11 +448,17 @@ def _send_brevo(account, recipients, subject, body, html_body):
     try:
         with urllib.request.urlopen(request, timeout=SMTP_TIMEOUT_SECONDS,
                                     context=ssl.create_default_context()) as response:
-            response.read()
+            answer = response.read()
     except urllib.error.HTTPError as error:
         raise RuntimeError(_brevo_error(error)) from error
     except (urllib.error.URLError, OSError) as error:
         raise RuntimeError("Brevo could not be reached. Check the internet connection of this computer.") from error
+    # Brevo answers {"messageId": "<...@smtp-relay.mailin.fr>"}: it accepted the email, which
+    # says nothing yet about the recipient's mailbox. The id finds it in Brevo's logs.
+    try:
+        return str(json.loads(answer or b"{}").get("messageId") or "") or None
+    except (ValueError, AttributeError):
+        return None
 
 
 def _brevo_error(error):
@@ -501,6 +509,9 @@ class AlertNotifier:
                 present = {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}
                 if column not in present:
                     con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                    if (table, column) == ("alert_emails", "provider"):
+                        con.execute("UPDATE alert_emails SET provider = (SELECT delivery FROM alert_settings"
+                                    " WHERE alert_settings.user_id = alert_emails.user_id) WHERE status = 'sent'")
 
     @property
     def path(self):
@@ -563,7 +574,8 @@ class AlertNotifier:
         with db.connection(self.path) as con:
             emails = [dict(row) for row in con.execute(
                 "SELECT id, kind, created_at, subject, recipients, status, attempts, sent_at, error,"
-                " next_attempt_at FROM alert_emails WHERE user_id = ? ORDER BY id DESC LIMIT 15", (user_id,))]
+                " next_attempt_at, provider, provider_id FROM alert_emails WHERE user_id = ?"
+                " ORDER BY id DESC LIMIT 15", (user_id,))]
             open_incidents = [dict(row) for row in con.execute(
                 "SELECT id, origin, subject, role, started_at, last_seen_at, batches, categories,"
                 " start_notified_at FROM alert_incidents WHERE user_id = ? AND ended_at IS NULL"
@@ -660,11 +672,11 @@ class AlertNotifier:
             link=None)
         email_id = self._store_email(user_id, "test", subject, body, recipients, html_body)
         try:
-            self._send(account, recipients, subject, body, html_body)
+            accepted_id = self._send(account, recipients, subject, body, html_body)
         except RuntimeError as error:
             self._finish(email_id, error=str(error), final=True)
             raise
-        self._finish(email_id)
+        self._finish(email_id, provider=account["delivery"], provider_id=accepted_id)
         return email_id
 
     # -------------------------------------------------------- incidents
@@ -857,15 +869,17 @@ class AlertNotifier:
                 (user_id, kind, _text(self._clock()), subject, body, ", ".join(recipients), html_body))
             return cursor.lastrowid
 
-    def _finish(self, email_id, error=None, final=False):
-        """Record the outcome of one delivery attempt."""
+    def _finish(self, email_id, error=None, final=False, provider=None, provider_id=None):
+        """Record the outcome of one delivery attempt (and, when accepted, who accepted it)."""
         now = self._clock()
         with db.connection(self.path) as con:
             row = con.execute("SELECT attempts FROM alert_emails WHERE id = ?", (email_id,)).fetchone()
             attempts = (row["attempts"] if row else 0) + 1
             if error is None:
                 con.execute("UPDATE alert_emails SET status = 'sent', attempts = ?, sent_at = ?, error = NULL,"
-                            " next_attempt_at = NULL WHERE id = ?", (attempts, _text(now), email_id))
+                            " next_attempt_at = NULL, provider = ?, provider_id = ? WHERE id = ?",
+                            (attempts, _text(now), provider, provider_id if isinstance(provider_id, str) else None,
+                             email_id))
             elif final or attempts > len(RETRY_SECONDS):
                 con.execute("UPDATE alert_emails SET status = 'failed', attempts = ?, error = ?,"
                             " next_attempt_at = NULL WHERE id = ?", (attempts, error, email_id))
@@ -889,13 +903,13 @@ class AlertNotifier:
                                 ("Email alerts were switched off before it was sent.", email["id"]))
                 continue
             try:
-                self._send(account, parse_recipients(email["recipients"]), email["subject"], email["body"],
-                           email["html"])
+                accepted_id = self._send(account, parse_recipients(email["recipients"]), email["subject"],
+                                         email["body"], email["html"])
             except RuntimeError as error:
                 self._finish(email["id"], error=str(error))
                 log.warning("Alert email %s to %s not delivered: %s", email["id"], email["recipients"], error)
                 continue
-            self._finish(email["id"])
+            self._finish(email["id"], provider=account["delivery"], provider_id=accepted_id)
             audit_log.info("Alert email %s sent to %s: %s", email["id"], email["recipients"], email["subject"])
 
     # ------------------------------------------------------------ wording
