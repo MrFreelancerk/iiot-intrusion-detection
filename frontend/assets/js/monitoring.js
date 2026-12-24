@@ -276,27 +276,34 @@ function renderDetectionKpis(status) {
   setTone(anomalyTile, learning ? 'warn' : '');
   // The rule that turns anomalies into a suspected attack, as the server applies it.
   const rule = status.confirmation;
+  // Batches are grouped into attacks by the server: one attack is a run of suspected attack
+  // batches of one device, so a flood of hundreds of batches counts once.
+  const runs = status.activity?.attack_runs || { count: attacks, batches: attacks, devices: 0, gap_seconds: 60 };
+  let explanation = 'An attack is a sustained run of suspected attack batches from one device; a pause of more '
+    + `than ${runs.gap_seconds} seconds starts a new attack. Each batch is a few seconds of traffic, so one `
+    + 'attack usually has many batches.';
   if (rule) {
-    attackTile.title = `Anomalous batches with an attack category that are part of a sustained run: at least `
-      + `${rule.minimum_flagged} from one device within ${rule.window_seconds} seconds, and at least `
+    explanation += ` A batch counts when it is part of a sustained run: at least ${rule.minimum_flagged} `
+      + `anomalous batches from one device within ${rule.window_seconds} seconds, and at least `
       + `${Math.round(rule.minimum_share * 100)}% of that device's batches. A single unusual batch is an `
       + 'isolated anomaly, not an attack.'
       + (rule.minimum_flagged_unlearned
         ? ` A device that was not there while normal traffic was learned needs ${rule.minimum_flagged_unlearned}: `
           + 'being new is not an attack, a flood or a scan is.' : '');
   }
+  attackTile.title = explanation;
 
-  document.getElementById('mon-attacks-count').textContent = (!checked || learning) ? '—' : formatNumber(attacks);
-  document.getElementById('mon-attacks').textContent = !checked
-    ? 'Sustained anomalies only'
-    : learning
-      ? 'Held until learning ends'
-      : attacks
-        ? `${attacks === 1 ? 'Batch' : 'Batches'} of a sustained run`
-        : isolated
-          ? `None confirmed · ${formatNumber(isolated)} isolated`
-          : 'None confirmed';
-  setTone(attackTile, !learning && checked && attacks > 0 ? 'attack' : '');
+  const batchWord = (count) => `${formatNumber(count)} ${count === 1 ? 'batch' : 'batches'}`;
+  let attackLine = 'None confirmed';
+  if (!checked) attackLine = 'Sustained anomalies only';
+  else if (learning) attackLine = 'Held until learning ends';
+  else if (runs.count === 1 && runs.latest) attackLine = `${batchWord(runs.batches)} · from ${runs.latest.device}`;
+  else if (runs.count > 1) {
+    attackLine = `${batchWord(runs.batches)} · ${runs.devices} ${runs.devices === 1 ? 'device' : 'devices'}`;
+  } else if (isolated) attackLine = `None confirmed · ${formatNumber(isolated)} isolated`;
+  document.getElementById('mon-attacks-count').textContent = (!checked || learning) ? '—' : formatNumber(runs.count);
+  document.getElementById('mon-attacks').textContent = attackLine;
+  setTone(attackTile, !learning && checked && runs.count > 0 ? 'attack' : '');
 
   const note = document.getElementById('monitoring-range-note');
   // With a test environment there are two sources; the figures belong to the one shown.
@@ -653,7 +660,7 @@ function drawTimeline(activity) {
   const any = totals.normal + totals.isolated + totals.unclassified + totals.attacks + totals.learning > 0;
   summary.textContent = any
     ? `${formatNumber(totals.normal)} normal · ${formatNumber(totals.isolated)} isolated anomalies · `
-      + `${formatNumber(totals.unclassified)} unclassified · ${formatNumber(totals.attacks)} suspected attacks`
+      + `${formatNumber(totals.unclassified)} unclassified · ${formatNumber(totals.attacks)} suspected attack batches`
       + (totals.learning ? ` · ${formatNumber(totals.learning)} while learning (no verdict)` : '')
     : '';
   document.getElementById('monitoring-outcome-window').textContent = rangeLabel();
@@ -835,7 +842,7 @@ function drawWindowBreakdowns(activity) {
     ? (!judged
         ? 'Learning normal traffic'
         : totals.attacks
-          ? `${formatNumber(totals.attacks)} suspected ${totals.attacks === 1 ? 'attack' : 'attacks'}`
+          ? `${formatNumber(totals.attacks)} suspected attack ${totals.attacks === 1 ? 'batch' : 'batches'}`
           : 'No suspected attacks')
     : rangeLabel();
   const count = judged || total;
@@ -1161,7 +1168,7 @@ function renderDeviceCards(traffic, running, simulated) {
     const counts = [
       ['Packets sent', device.packets],
       ['Batches checked', device.batches],
-      ['Suspected attacks', device.suspected_attacks],
+      ['Attack batches', device.suspected_attacks],
       ['Isolated anomalies', device.isolated || 0],
       ['Unclassified anomalies', device.needs_review],
       ['Times targeted', device.targeted],

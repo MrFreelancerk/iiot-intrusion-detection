@@ -1373,3 +1373,25 @@ a script error.
 Pictures: `docs/screenshots/email-alerts-desktop.png` (light),
 `docs/screenshots/email-alerts-desktop-dark.png` (dark) and
 `docs/screenshots/controls-closeup-light-dark.png` (the controls at twice the size).
+
+### Suspected attacks counted as attacks, not batches (2026-12-24)
+
+The Monitoring page showed "Suspected attacks 294" for one simulated UDP flood that lasted 18
+seconds: the figure counted batches (a batch is a few seconds of one device's traffic), so one
+attack read as hundreds. The tile now counts **attacks**: a run of suspected attack batches of one
+device in which no two consecutive batches are more than 60 seconds apart (the gap of the
+Dashboard's attack events). The device is the one the batches were confirmed for, as in the alert
+emails: the sender, or the target when many senders flooded one device. The line under the number
+gives the batches and devices ("498 batches · 1 device"; "294 batches · from 127.0.10.66" for a
+single attack), and the tooltip explains the grouping. `GET /api/monitoring/status` returns it in
+`activity.attack_runs` (`count`, `devices`, `batches`, `gap_seconds`, `latest`), computed in
+`live_attack_runs` (`backend/database/db.py`). Labels that count batches now say so: "suspected
+attack batches" in the activity summary and the classification badge, "Attack batches" on the
+device cards.
+
+Checked on the account's own capture of 24 December (a copy of the database): 498 suspected attack
+batches of 127.0.10.66 gave 2 attacks (294 batches of a UDP flood from 08:23:15, 204 of a
+connection flood from 08:26:57 IST), shown in headless Edge in light and dark without a script
+error.
+
+Picture: `docs/screenshots/monitoring-attacks-kpi.png`.

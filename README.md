@@ -184,7 +184,7 @@ Everything about the project is in `docs/`:
 | Document | What it covers |
 |---|---|
 | `docs/academic-report/` | The full project report (`Academic-Project-Reference.pdf`, `.docx` and `.md`), its chapters, diagrams and figures |
-| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 100 questions with answers, and what to settle before the submission and the viva |
+| `docs/academic-report/Viva-Guide.pdf` | The viva guide: demonstration sequence, 101 questions with answers, and what to settle before the submission and the viva |
 | `docs/requirements-traceability.md` | Every client requirement with its implementation, evidence and status |
 | `docs/feature-dictionary.md` | The 46 dataset columns and the 25 the models read |
 | `docs/api-reference.md` | The JSON interface of the web application |

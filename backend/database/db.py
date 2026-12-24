@@ -1066,7 +1066,8 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None, origin=
     `normal`, `isolated` (above the limit but not part of a sustained run), `unclassified`
     (sustained, without an attack category) and `attacks` batches and the batches judged
     while normal traffic was learned (`learning`, no verdict). `categories` counts the suspected attacks
-    per type, `totals` adds the buckets up. Only live captures are counted, of one account
+    per type, `totals` adds the buckets up. `attack_runs` groups the suspected attack batches
+    into attacks (`live_attack_runs`). Only live captures are counted, of one account
     when `user_id` is given and of one source ("network" or "simulated") when `origin` is
     given. The grouping runs in SQLite, so a month costs one pass over
     the time index rather than one row per batch in Python.
@@ -1112,6 +1113,15 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None, origin=
               AND d.detection_status = ?
             GROUP BY bucket
         """, (start_text, bucket_seconds, start_text, end_text, *account_params, ISOLATED_STATUS)).fetchall()
+        attack_rows = con.execute(f"""
+            SELECT d.source_ip, d.destination_ip, d.detected_at, d.predicted_category,
+                   json_extract(d.detail_json, '$.confirmation.basis') AS basis
+            FROM detections AS d INDEXED BY idx_detections_scope
+            JOIN batches AS b ON b.id = d.batch_id
+            WHERE d.detected_at >= ? AND d.detected_at < ? AND b.mode = 'live' AND b.learning = 0{account}
+              AND d.traffic_status = 'ANOMALY' AND d.predicted_category <> 'BENIGN'
+            ORDER BY d.detected_at
+        """, (start_text, end_text, *account_params)).fetchall()
     counted = {row["bucket"]: dict(row) for row in rows}
     for row in isolated:
         entry = counted.setdefault(row["bucket"], {})
@@ -1130,7 +1140,45 @@ def live_activity(path, since, bucket_seconds, user_id=None, until=None, origin=
         "buckets": buckets,
         "categories": [dict(row) for row in categories],
         "totals": {key: sum(bucket[key] for bucket in buckets) for key in keys},
+        "attack_runs": live_attack_runs(attack_rows),
     }
+
+
+def live_attack_runs(rows, gap_seconds=ATTACK_EVENT_GAP_SECONDS):
+    """Suspected attack batches of a capture grouped into attacks, for the monitoring page.
+
+    Hundreds of batches can belong to one attack, so a count of batches reads as hundreds of
+    attacks. An attack is a run of suspected attack batches of one device in which no two
+    consecutive batches are more than `gap_seconds` apart (the gap of the dashboard's attack
+    events). The device is the one the batches were confirmed for, as in the alert emails:
+    the sender, or the target when many senders flooded one device. `rows` hold source_ip,
+    destination_ip, detected_at, predicted_category and basis, oldest first.
+    """
+    last_seen, current, runs = {}, {}, []
+    for row in rows:
+        device = (row["destination_ip"] if row["basis"] == "destination" else row["source_ip"]) or "unknown"
+        moment = datetime.fromisoformat(str(row["detected_at"])).timestamp()
+        if device not in last_seen or moment - last_seen[device] > gap_seconds:
+            current[device] = {"device": device, "started_at": row["detected_at"], "batches": 0, "types": {}}
+            runs.append(current[device])
+        run = current[device]
+        run["batches"] += 1
+        run["last_seen_at"] = row["detected_at"]
+        run["types"][row["predicted_category"]] = run["types"].get(row["predicted_category"], 0) + 1
+        last_seen[device] = moment
+    latest = max(runs, key=lambda run: run["last_seen_at"]) if runs else None
+    return {
+        "count": len(runs),
+        "devices": len({run["device"] for run in runs}),
+        "batches": sum(run["batches"] for run in runs),
+        "gap_seconds": gap_seconds,
+        "latest": None if latest is None else {
+            "device": latest["device"], "started_at": latest["started_at"],
+            "last_seen_at": latest["last_seen_at"], "batches": latest["batches"],
+            "type": max(latest["types"], key=latest["types"].get),
+        },
+    }
+
 
 def live_monitor_stats(path, window=60, user_id=None, origin=None):
     """Counts over the most recent captured windows, used for the monitoring header."""
